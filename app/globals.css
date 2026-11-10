@@ -186,6 +186,8 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 .card-sub { margin: var(--s-1) 0 0; font-size: var(--type-small); line-height: 1.5; color: var(--muted); }
 .card-note { margin: var(--s-4) 0 0; font-size: var(--type-small); line-height: 1.5; color: var(--soft-ink); }
 .empty-note { margin: 0; font-size: var(--type-body); color: var(--muted); }
+.funnel { display: grid; gap: var(--s-2); }
+.f-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 48px; align-items: center; gap: var(--s-4); }
 .f-label { display: grid; gap: 2px; }
 .f-name { font-size: var(--type-body); font-weight: 700; line-height: 1.3; color: var(--ink); }
 .f-count { font-size: var(--type-caption); line-height: 1.4; color: var(--muted); }
@@ -360,3 +362,40 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 }
 .dev-card { margin-top: var(--s-4); border: 1px dashed var(--warn); }
 .dev-btn { display: block; margin-top: var(--s-2); color: var(--accent); }
+/* Vertical bars (sessions, months) */
+.vbars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); align-items: end; margin-top: var(--s-4); }
+.vbar { display: grid; justify-items: center; gap: var(--s-1); min-width: 0; }
+.vbar-val { font-size: var(--type-caption); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.vbar-track { position: relative; width: 100%; max-width: 44px; height: 160px; }
+.vbar-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--chart-1); border-radius: var(--r-xs) var(--r-xs) 0 0; }
+.vbar:hover .vbar-fill { filter: brightness(1.15); }
+.vbar-label { font-size: var(--type-caption); font-weight: 700; color: var(--soft-ink); white-space: nowrap; }
+.vbar-sub { font-size: var(--type-caption); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vbar-sub.is-low { color: var(--ink); font-weight: 700; }
+@media (max-width: 560px) { .vbar-val { font-size: 10px; } .vbar-track { height: 120px; } }
+/* Table headers here are plain text (the draft wrapped them in sort buttons that carried the padding) */
+.db-table thead th { padding: var(--s-2) var(--s-3); font-size: var(--type-caption); font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+.pf-table thead th:empty { min-width: 0; }
+.vbar-sub { min-height: 1.5em; }
+.f-row { margin-top: 0; }
+/* Trend (line charts) */
+.trend-tools { display: flex; justify-content: flex-end; margin-top: calc(-1 * var(--s-6)); margin-bottom: var(--s-3); }
+.trend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); margin-top: var(--s-4); }
+.panel-title { margin: 0 0 var(--s-2); font-size: var(--type-small); font-weight: 700; color: var(--ink); }
+.panel-title .muted { font-weight: 500; }
+.chart { position: relative; height: auto; padding-bottom: 18px; }   /* overrides the draft's fixed 176px */
+.chart svg { display: block; width: 100%; height: 170px; touch-action: pan-y; cursor: crosshair; }
+.chart .grid { stroke: var(--chart-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .area { fill: var(--chart-band); }
+.chart .series { fill: none; stroke: var(--chart-1); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chart .series.is-thin { stroke-width: 1.5; }
+.chart .cross { stroke: var(--guide); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.chart .cross.is-idle { display: none; }
+.chart-overlay { position: absolute; inset: 0 0 18px 0; pointer-events: none; }
+.chart-overlay .y-tick { position: absolute; left: 0; width: 36px; transform: translateY(-50%); text-align: right; font-size: 11px; color: var(--chart-axis); font-variant-numeric: tabular-nums; }
+.chart-overlay .x-tick { position: absolute; top: 100%; transform: translateX(-50%); font-size: 11px; color: var(--chart-axis); white-space: nowrap; }
+.chart-overlay .x-tick.is-last { transform: translateX(-100%); }
+.chart-overlay .dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--chart-1); box-shadow: 0 0 0 2px var(--surface); transform: translate(-50%, -50%); }
+.chart-overlay .tip { position: absolute; transform: translate(10px, -130%); white-space: nowrap; padding: 3px 8px; border-radius: var(--r-sm); background: var(--tip-bg); color: var(--tip-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart-overlay .tip.is-left { transform: translate(calc(-100% - 10px), -130%); }
+@media (max-width: 900px) { .trend { grid-template-columns: minmax(0, 1fr); } .trend-tools { margin-top: 0; justify-content: flex-start; } .chart svg { height: 150px; } }

@@ -1,7 +1,8 @@
 // lib/lms/figures.ts — the live Launchpad half of the dashboard, read at the
 // time of the latest Slack run so both show the same cutoff.
 import { readOnly } from "./client";
-import { LATEST_SNAPSHOT, QUALITY_CHAIN, SLACK_LAUNCHPAD_COUNTS } from "./sql";
+import { LATEST_SNAPSHOT, QUALITY_CHAIN, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY } from "./sql";
+import type { DailyRow, TrendKind } from "@/lib/kpi/trend";
 import type { Snapshot, Stage } from "@/lib/kpi/combine";
 
 type Row = Record<string, string | number | null>;
@@ -46,4 +47,10 @@ export async function qualityChain(t: string): Promise<QualityRow> {
 export async function slackRecount(takenAt: string) {
   const [r] = await readOnly<Row>(SLACK_LAUNCHPAD_COUNTS, [takenAt]);
   return { participants: n(r.participants)!, graduates: n(r.graduates)!, certificates: n(r.certificates)! };
+}
+
+/** Launchpad people per Jakarta day: signed up, started, completed (at T). */
+export async function trendDaily(t: string): Promise<DailyRow[]> {
+  const rows = await readOnly<Row>(TREND_DAILY, [t]);
+  return rows.map((r) => ({ kind: String(r.kind) as TrendKind, day: String(r.day), n: n(r.n)! }));
 }

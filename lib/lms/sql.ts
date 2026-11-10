@@ -138,3 +138,29 @@ SELECT (SELECT string_agg(program_id::text, ',' ORDER BY program_id) FROM t1) AS
   (SELECT round(sum(pre), 4) FROM pers) AS sum_pre,
   (SELECT round(sum(post), 4) FROM pers) AS sum_post
 FROM rep r;`;
+
+// The Trend charts: Launchpad people by Jakarta day they signed up (joined_at),
+// started (first completion record, same records and filters as `ev`) and
+// completed (first issued Track 1 certificate of a completer). Same people as
+// QUALITY_CHAIN: its CTEs unchanged, two more added, then a new final SELECT.
+// Each kind adds up to sign-ups, starters and completers (checked before use).
+const CHAIN_SELECT = "\nSELECT (SELECT string_agg";
+if (!QUALITY_CHAIN.includes(CHAIN_SELECT)) throw new Error("QUALITY_CHAIN changed: update TREND_DAILY");
+export const TREND_DAILY = QUALITY_CHAIN.slice(0, QUALITY_CHAIN.indexOf(CHAIN_SELECT)) + `,
+fev AS (SELECT pid, min(ts) AS first_at FROM (
+    SELECT v.profile_id AS pid, coalesce(v.completed_at, v.created_at) AS ts FROM video_progress v JOIN acct ON acct.pid = v.profile_id JOIN st8 ON st8.video_id = v.video_id
+     WHERE v.created_at <= (SELECT t FROM params) AND (v.is_completed OR v.max_progress_ratio >= 100) AND (v.completed_at IS NULL OR v.completed_at <= (SELECT t FROM params))
+    UNION ALL SELECT r.profile_id, r.submitted_at FROM survey_responses r JOIN acct ON acct.pid = r.profile_id JOIN st8 ON st8.survey_id = r.survey_id WHERE r.submitted_at <= (SELECT t FROM params)
+    UNION ALL SELECT a.profile_id, a.submitted_at FROM quiz_attempts a JOIN acct ON acct.pid = a.profile_id JOIN st8 ON st8.quiz_id = a.quiz_id WHERE a.submitted_at <= (SELECT t FROM params)
+    UNION ALL SELECT pp.profile_id, pp.completed_at FROM practice_progress pp JOIN acct ON acct.pid = pp.profile_id JOIN st8 ON st8.practice_id = pp.practice_id WHERE pp.completed_at <= (SELECT t FROM params)
+    UNION ALL SELECT sp.profile_id, coalesce(sp.completed_at, sp.updated_at) FROM step_progress sp JOIN acct ON acct.pid = sp.profile_id JOIN smap ON smap.step_id = sp.step_id
+     WHERE sp.is_completed AND coalesce(sp.completed_at, sp.updated_at) <= (SELECT t FROM params)
+  ) x GROUP BY pid),
+pcert AS (SELECT a.person, min(c.created_at) AS cert_at FROM acct a JOIN certificate_issues c ON c.profile_id = a.pid
+          WHERE c.program_id IN (SELECT program_id FROM t1) AND c.created_at <= (SELECT t FROM params) AND c.status = 'issued' GROUP BY 1)
+SELECT 'join' AS kind, to_char(r.joined_at + interval '7 hours', 'YYYY-MM-DD') AS day, count(*) AS n FROM rep r GROUP BY 2
+UNION ALL
+SELECT 'start', to_char(f.first_at + interval '7 hours', 'YYYY-MM-DD'), count(*) FROM rep r JOIN fev f ON f.pid = r.pid WHERE r.nsteps > 0 GROUP BY 2
+UNION ALL
+SELECT 'complete', to_char(pc.cert_at + interval '7 hours', 'YYYY-MM-DD'), count(*) FROM rep r JOIN pcert pc ON pc.person = r.person
+ WHERE r.nsteps > 0 AND r.is_edu GROUP BY 2`;

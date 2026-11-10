@@ -5,7 +5,10 @@
 //      Data Labs Launchpad column exactly.
 //   2. Slack: the latest ops_run_snapshots row, and the Slack query recounted at
 //      its taken_at, must agree; the dashboard's totals must equal the post.
-import "dotenv/config";
+import { config } from "dotenv";
+
+// Same files as `next dev`: .env.local first, then .env (shell variables win over both).
+config({ path: [".env.local", ".env"], quiet: true });
 import { closeLms } from "@/lib/lms/client";
 import { latestSnapshot, qualityChain, slackRecount } from "@/lib/lms/figures";
 import { alertTotals, combine } from "@/lib/kpi/combine";

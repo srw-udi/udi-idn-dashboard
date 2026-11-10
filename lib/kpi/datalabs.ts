@@ -6,6 +6,7 @@ import type { Run } from "./run";
 
 export const DATALABS_RUN: Run = {
   source: "datalabs",
+  trend: null,   // Data Labs did not publish Launchpad by day
   computedAt: "2026-11-09T00:00:00.000Z",
   snapshot: {
     takenAt: "2026-11-08 08:00:53.000000",

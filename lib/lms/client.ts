@@ -5,13 +5,17 @@
 //   transaction, so a write fails here even if the role were wrong.
 import { Pool } from "pg";
 
-const g = globalThis as unknown as { lmsPool?: Pool };
+const g = globalThis as unknown as { lmsPool?: Pool; lmsUrl?: string };
 
+// The pool follows the variable: `next dev` reloads .env.local without a
+// restart, and a pool kept from the old URL would keep using the old login.
 function pool(): Pool {
-  if (!g.lmsPool) {
-    const url = process.env.LMS_READONLY_DATABASE_URL;
-    if (!url) throw new Error("LMS_READONLY_DATABASE_URL is not set");
+  const url = process.env.LMS_READONLY_DATABASE_URL;
+  if (!url) throw new Error("LMS_READONLY_DATABASE_URL is not set");
+  if (!g.lmsPool || g.lmsUrl !== url) {
+    void g.lmsPool?.end().catch(() => {});
     g.lmsPool = new Pool({ connectionString: url, max: 2, ssl: { rejectUnauthorized: false } });
+    g.lmsUrl = url;
   }
   return g.lmsPool;
 }
@@ -35,4 +39,5 @@ export async function readOnly<T>(sql: string, params: unknown[] = []): Promise<
 export async function closeLms() {
   await g.lmsPool?.end();
   g.lmsPool = undefined;
+  g.lmsUrl = undefined;
 }

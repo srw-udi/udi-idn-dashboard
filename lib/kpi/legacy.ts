@@ -22,6 +22,12 @@ export const LEGACY = {
     validCompleters: { legacy: 833,  adjustment: 1 },
     paired:          { legacy: 2109, adjustment: 6 },
   } satisfies Record<Stage, LegacyRow>,
+  // People reaching Sessions 3–8 (Combine with Launchpad sheet). Sessions 1–2 are
+  // starters and reachedS2 in `quality`.
+  sessions: [
+    { legacy: 2356, adjustment: 8 }, { legacy: 2313, adjustment: 7 }, { legacy: 2271, adjustment: 6 },
+    { legacy: 2225, adjustment: 6 }, { legacy: 2211, adjustment: 6 }, { legacy: 2204, adjustment: 6 },
+  ],
   // Pre/post sums of person averages (spec §8), Legacy LMS + adjustment, for k3.
   prePost: { legacy: { paired: 2109, sumPre: 7621.2, sumPost: 8327.9333 }, adjustment: { paired: 6, sumPre: 20.3, sumPost: 22.1667 } },
   alert: {

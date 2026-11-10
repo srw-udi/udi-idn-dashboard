@@ -6,6 +6,10 @@ import { latestRun, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
 import { BENCHMARKS, STAGES, alertTotals, combine, kpis, learningGain, rankIssues, status, type Status } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
+import { sessionSeries } from "@/lib/kpi/charts";
+import { trendMatches } from "@/lib/kpi/trend";
+import { FunnelBars, SessionBars } from "@/components/Charts";
+import { TrendCharts } from "@/components/TrendCharts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;   // the first view after a Slack run computes the quality chain
@@ -46,6 +50,30 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
   const alert = alertTotals(s, LEGACY.alert.certificateOverlap);
   const issues = rankIssues(c);
   const kstDate = (iso: string) => utcToKst(iso.replace("T", " ").replace("Z", ""));
+  const sessions = sessionSeries(q, LEGACY);
+  // Shown only when the days add up to the Launchpad totals of the funnel.
+  const trend = run.trend && trendMatches(run.trend, q.launchpad) ? run.trend : null;
+
+  // Funnel bars: the loss written above each stage, flagged when it is the
+  // first or second issue of the ranking (the ranking decides, not this list).
+  const flagOf = (id: string) => {
+    const r = issues.ranked.findIndex((i) => i.id === id);
+    return r === 0 ? t("issues.urgent") : r === 1 ? t("issues.next") : undefined;
+  };
+  const step = (from: number | null, to: number | null, issue: string) =>
+    from === null || to === null ? {} : {
+      lostNote: t("chart.lost", { n: fmtInt(from - to), p: fmtPct(from ? (from - to) / from : null) }),
+      flag: flagOf(issue),
+    };
+  const funnelRows = [
+    { label: t("stage.signups"), total: c.signups.total },
+    { label: t("stage.starters"), total: c.starters.total, ...step(c.signups.total, c.starters.total, "start") },
+    { label: t("stage.reachedS2"), total: c.reachedS2.total, ...step(c.starters.total, c.reachedS2.total, "s1") },
+    { label: t("stage.finishers"), total: c.finishers.total, ...step(c.reachedS2.total, c.finishers.total, "mid") },
+    { label: t("stage.completers"), total: c.completers.total, ...step(c.finishers.total, c.completers.total, "cert") },
+    { label: t("stage.validCompleters") + " *", total: c.validCompleters.total, ...step(c.completers.total, c.validCompleters.total, "out") },
+  ];
+  const sessionLabels = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", t("chart.finished")];
 
   const statusRows: { key: Key; cur: number | null; bench: number | null; st: Status }[] = [
     { key: "k.g1", cur: k.startRate, bench: BENCHMARKS.g1, st: status(k.startRate, BENCHMARKS.g1, "goal") },
@@ -59,7 +87,7 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
     <>
       <section className="hero">
         <p className="scope">{t("app.scope")}</p>
-        <h2 className="verdict">{t("kpi.asOf", { kst: utcToKst(s.t) })}</h2>
+        <h2 className="verdict">{t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(s.t) })}</h2>
         <p className="lead">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
       </section>
 
@@ -75,6 +103,11 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
 
       <section className="db-section db-grid">
         <article className="db-card col-7">
+          <h2 className="card-title">{t("chart.funnel.title")}</h2>
+          <p className="card-sub">{t("chart.funnel.sub")}</p>
+          <FunnelBars rows={funnelRows} />
+        </article>
+        <article className="db-card col-5">
           <h2 className="card-title">{t("issues.title")}</h2>
           <p className="card-sub">{t("issues.sub")}</p>
           {issues.ranked.length === 0 ? <p>{t("issues.none")}</p> : (
@@ -92,6 +125,14 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
           <p className="card-note">{t("issues.cert", { n: fmtInt(issues.cert.n), p: fmtPct(issues.cert.rate) })}</p>
         </article>
 
+      </section>
+
+      <section className="db-section db-grid">
+        <article className="db-card col-7">
+          <h2 className="card-title">{t("chart.sessions.title")}</h2>
+          <p className="card-sub">{t("chart.sessions.sub")}</p>
+          <SessionBars points={sessions} labels={sessionLabels} keptLabel={(p) => t("chart.kept", { p })} />
+        </article>
         <article className="db-card col-5">
           <h2 className="card-title">{t("alert.title")}</h2>
           <p className="card-sub">{t("alert.sub")}</p>
@@ -108,7 +149,26 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
 
       <section className="db-section">
         <article className="db-card">
-          <h2 className="card-title">{t("funnel.title")}</h2>
+          <h2 className="card-title">{t("trend.title")}</h2>
+          <p className="card-sub">{t(trend ? "trend.sub" : run.trend ? "trend.mismatch" : "trend.none")}</p>
+          {trend && (
+            <TrendCharts rows={trend} cutoffDay={utcToKst(s.t).slice(0, 10)} labels={{
+              grains: { day: t("trend.daily"), week: t("trend.weekly"), month: t("trend.monthly") },
+              weekOf: t("trend.weekOf"),
+              windowTotal: { day: t("trend.total.day"), week: t("trend.total.week"), month: t("trend.total.month") },
+              titles: {
+                day: { join: t("trend.join.day"), start: t("trend.start.day"), complete: t("trend.complete.day") },
+                week: { join: t("trend.join.week"), start: t("trend.start.week"), complete: t("trend.complete.week") },
+                month: { join: t("trend.join.month"), start: t("trend.start.month"), complete: t("trend.complete.month") },
+              },
+            }} />
+          )}
+        </article>
+      </section>
+
+      <section className="db-section">
+        <article className="db-card">
+          <h2 className="card-title">{t("funnel.tableTitle")}</h2>
           <p className="card-sub">{t("funnel.sub")}</p>
           <div className="table-wrap">
             <table className="db-table">
