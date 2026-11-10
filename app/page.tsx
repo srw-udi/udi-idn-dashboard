@@ -1,12 +1,12 @@
 // The Action AI tab: the layout of the v0.3 HTML draft (hero, headline cards,
-// learner funnel + platform split, trend, scorecard, next actions) with real
+// learner funnel + platform split, trend, next actions) with real
 // figures under the Data Labs definitions (Started, Completed with certificate).
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { requireRole } from "@/lib/session";
 import { latestRun, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
-import { BENCHMARKS, STAGES, alertTotals, combine, kpis, learningGain, rankIssues, status, type Status } from "@/lib/kpi/combine";
+import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches } from "@/lib/kpi/trend";
@@ -47,14 +47,6 @@ export default async function KpiPage() {
   );
 }
 
-// Data Labs status words → the draft's chip colours.
-const CHIP: Record<Status, "ok" | "warn" | "bad" | "none"> = { good: "ok", watch: "warn", room: "warn", risk: "bad", none: "none" };
-const WORST: Status[] = ["risk", "room", "watch", "good", "none"];
-
-function Chip({ st, t }: { st: Status; t: T }) {
-  return <span className={`chip st-${CHIP[st]}`}>{t(`st.${st}` as Key)}</span>;
-}
-
 function Figures({ run, t }: { run: Run; t: T }) {
   const { snapshot: s, quality: q } = run;
   const c = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
@@ -69,16 +61,6 @@ function Figures({ run, t }: { run: Run; t: T }) {
   const day = utcToKst(run.t).slice(0, 10);
   const kstDate = (iso: string) => utcToKst(iso.replace("T", " ").replace("Z", ""));
 
-  const score: { key: Key; cur: number | null; bench: number | null; st: Status }[] = [
-    { key: "k.g1", cur: k.startRate, bench: BENCHMARKS.g1, st: status(k.startRate, BENCHMARKS.g1, "goal") },
-    { key: "k.k1", cur: k.session1Completion, bench: BENCHMARKS.k1, st: status(k.session1Completion, BENCHMARKS.k1, "goal") },
-    { key: "k.g2", cur: k.measurementRate, bench: BENCHMARKS.g2, st: status(k.measurementRate, BENCHMARKS.g2, "goal") },
-    { key: "k.k3", cur: k3, bench: BENCHMARKS.k3, st: status(k3, BENCHMARKS.k3, "goal") },
-    { key: "k.k4", cur: k.workingLinkRate, bench: null, st: status(k.workingLinkRate, null, "none") },
-  ];
-  const stOf = (key: Key) => score.find((r) => r.key === key)!;
-  const worst = WORST.find((w) => score.some((r) => r.st === w)) ?? "none";
-  const attention = score.filter((r) => r.st === "risk" || r.st === "room" || r.st === "watch").length;
   const top = issues.ranked[0];
 
   // Card deltas: people in the last 7 days (live only; Data Labs gave totals only).
@@ -126,14 +108,11 @@ function Figures({ run, t }: { run: Run; t: T }) {
       {/* 1. Are we on track? */}
       <section className="hero" aria-live="polite">
         <p className="scope">{t("app.scope")} · {t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}</p>
-        <h2 className="verdict">{attention ? t("hero.verdict", { n: attention, total: score.length }) : t("hero.verdictGood")}</h2>
+        <h2 className="verdict">{top ? t("hero.loss", { n: fmtInt(top.n), what: t(`issues.${top.id}` as Key).toLowerCase() }) : t("hero.noLoss")}</h2>
         <p className="lead">
-          {top && t("hero.why", { n: fmtInt(top.n), what: t(`issues.${top.id}` as Key).toLowerCase(), p: fmtPct(top.rate) })}{" "}
+          {top && t("hero.lossRate", { p: fmtPct(top.rate), base: fmtInt(top.base) })}{" "}
           {actions.length > 0 && <a href="#actions">{t("hero.actionsLink", { n: actions.length })}</a>}
         </p>
-        <div className="prog-strip">
-          <span className={`prog-chip st-${CHIP[worst]}`}><span className="dot" aria-hidden="true" />Action AI Track 1<span className="st">{t(`st.${worst}` as Key)}</span></span>
-        </div>
         <p className="card-note">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
       </section>
 
@@ -148,14 +127,10 @@ function Figures({ run, t }: { run: Run; t: T }) {
                 foot={t("kpi.completionRate", { p: fmtPct(k.completionRate), q: fmtPct(k.completionOfStarters) })} />
         </div>
         <div className="stat-grid">
-          {(["k.g1", "k.k1", "k.k4", "k.k3"] as Key[]).map((key) => {
-            const r = stOf(key);
-            return (
-              <Card key={key} label={t(key)} def={t(`def.${key}` as Key)} value={fmtPct(r.cur)} chip={<Chip st={r.st} t={t} />}
-                    delta={r.bench === null ? t("status.minLine") : t("card.bench", { b: fmtPct(r.bench) })}
-                    foot={t(`def.${key}` as Key)} />
-            );
-          })}
+          <Card label={t("k.g1")} def={t("def.k.g1")} value={fmtPct(k.startRate)} delta={t("card.of", { a: fmtInt(c.starters.total), b: fmtInt(c.signups.total) })} foot={t("def.k.g1")} />
+          <Card label={t("k.k1")} def={t("def.k.k1")} value={fmtPct(k.session1Completion)} delta={t("card.of", { a: fmtInt(c.reachedS2.total), b: fmtInt(c.starters.total) })} foot={t("def.k.k1")} />
+          <Card label={t("k.k4")} def={t("def.k.k4")} value={fmtPct(k.workingLinkRate)} delta={t("card.of", { a: fmtInt(c.validCompleters.total), b: fmtInt(c.completers.total) })} foot={t("def.k.k4")} />
+          <Card label={t("k.k3")} def={t("def.k.k3")} value={fmtPct(k3)} delta={t("card.paired", { n: fmtInt(c.paired.total) })} foot={t("def.k.k3")} />
         </div>
       </section>
 
@@ -218,28 +193,38 @@ function Figures({ run, t }: { run: Run; t: T }) {
         </article>
       </section>
 
-      {/* 5. Scorecard */}
+      {/* 5. Program scorecard: Action AI Track 1 now; the draft's other programs stay empty until they exist */}
       <section className="db-section">
         <article className="db-card">
           <div className="card-head"><div>
             <h2 className="card-title">{t("score.title")}</h2>
-            <p className="card-sub">{t("status.sub")}</p>
+            <p className="card-sub">{t("score.sub")}</p>
           </div></div>
           <div className="table-wrap">
             <table className="db-table">
-              <thead><tr><th>{t("status.kpi")}</th><th className="num">{t("status.current")}</th><th className="num">{t("status.bench")}</th><th>{t("status.status")}</th></tr></thead>
+              <thead><tr>
+                <th>{t("col.program")}</th><th className="num">{t("kpi.signups")}</th><th className="num">{t("kpi.starters")}</th>
+                <th className="num">{t("kpi.completers")}</th><th className="num">{t("k.g1")}</th><th className="num">{t("col.completionRate")}</th>
+              </tr></thead>
               <tbody>
-                {score.map((r) => (
-                  <tr key={r.key}>
-                    <td data-label={t("status.kpi")}>{t(r.key)}</td>
-                    <td className="num" data-label={t("status.current")}>{fmtPct(r.cur, 2)}</td>
-                    <td className="num" data-label={t("status.bench")}>{r.bench === null ? t("status.minLine") : fmtPct(r.bench, 2)}</td>
-                    <td data-label={t("status.status")}><Chip st={r.st} t={t} /></td>
+                <tr>
+                  <td data-label={t("col.program")}><b>Action AI Track 1</b></td>
+                  <td className="num" data-label={t("kpi.signups")}>{fmtInt(c.signups.total)}</td>
+                  <td className="num" data-label={t("kpi.starters")}>{fmtInt(c.starters.total)}</td>
+                  <td className="num" data-label={t("kpi.completers")}>{fmtInt(c.completers.total)}</td>
+                  <td className="num" data-label={t("k.g1")}>{fmtPct(k.startRate)}</td>
+                  <td className="num" data-label={t("col.completionRate")}>{fmtPct(k.completionRate)}</td>
+                </tr>
+                {["Startup University", "School", "Future Ready Talent", "Working Professional"].map((name) => (
+                  <tr key={name} className="is-empty">
+                    <td data-label={t("col.program")}>{name}</td>
+                    {[0, 1, 2, 3, 4].map((i) => <td key={i} className="num muted">–</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p className="card-note">{t("score.note")}</p>
         </article>
       </section>
 
@@ -338,10 +323,10 @@ function Figures({ run, t }: { run: Run; t: T }) {
   );
 }
 
-function Card({ label, def, value, delta, foot, chip }: { label: string; def: string; value: string; delta: string; foot: string; chip?: React.ReactNode }) {
+function Card({ label, def, value, delta, foot }: { label: string; def: string; value: string; delta: string; foot: string }) {
   return (
     <article className="stat-card">
-      <div className="stat-top"><span className="stat-label" title={def}>{label}</span>{chip}</div>
+      <div className="stat-top"><span className="stat-label" title={def}>{label}</span></div>
       <p className="stat-num">{value}</p>
       <p className="stat-delta">{delta}</p>
       <p className="stat-foot">{foot}</p>
