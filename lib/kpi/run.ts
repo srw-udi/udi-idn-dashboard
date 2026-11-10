@@ -3,23 +3,28 @@
 // read live, so a new Slack run shows up on the next page view.
 import { prisma } from "@/lib/db";
 import { hasDashboardDb } from "@/lib/session";
+import { DATALABS_RUN } from "./datalabs";
 import { latestSnapshot, qualityChain, type LatestSnapshot, type QualityRow } from "@/lib/lms/figures";
 
-export type Run = { snapshot: LatestSnapshot; quality: QualityRow; computedAt: string };
+/** live = Launchpad read now; datalabs = the fixed Data Labs values (no LMS connection). */
+export type Run = { snapshot: LatestSnapshot; quality: QualityRow; computedAt: string; source: "live" | "datalabs" };
+
+export const hasLmsConnection = () => !!process.env.LMS_READONLY_DATABASE_URL;
 
 export async function latestRun(): Promise<Run | null> {
+  if (!hasLmsConnection()) return DATALABS_RUN;
   const snapshot = await latestSnapshot();
   if (!snapshot) return null;
   if (!hasDashboardDb()) {
     // No dashboard database yet: compute every time, nothing is kept.
     const quality = await qualityChain(snapshot.t);
     assertRead(snapshot, quality);
-    return { snapshot, quality, computedAt: new Date().toISOString() };
+    return { snapshot, quality, computedAt: new Date().toISOString(), source: "live" };
   }
   const hit = await prisma.kpiRun.findUnique({ where: { t: snapshot.t } });
   if (hit) {
     const p = hit.payload as unknown as { quality: QualityRow };
-    return { snapshot, quality: p.quality, computedAt: hit.computedAt.toISOString() };
+    return { snapshot, quality: p.quality, computedAt: hit.computedAt.toISOString(), source: "live" };
   }
   const quality = await qualityChain(snapshot.t);
   assertRead(snapshot, quality);
@@ -28,7 +33,7 @@ export async function latestRun(): Promise<Run | null> {
     create: { t: snapshot.t, takenAt: snapshot.takenAt, payload: { snapshot, quality } },
     update: {},
   });
-  return { snapshot, quality, computedAt: row.computedAt.toISOString() };
+  return { snapshot, quality, computedAt: row.computedAt.toISOString(), source: "live" };
 }
 
 // RLS without a read grant returns empty tables, not an error. Zero sign-ups

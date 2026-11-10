@@ -3,7 +3,7 @@ import { cache } from "react";
 import { forbidden, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { SEED_MEMBERS, can, normalizeEmail, roleFor, type Action, type Member, type Role } from "@/lib/access";
+import { SEED_MEMBERS, can, normalizeEmail, publicPreviewEnabled, roleFor, type Action, type Member, type Role } from "@/lib/access";
 
 /** False until DATABASE_URL is set: members are then the seed list, read-only. */
 export const hasDashboardDb = () => !!process.env.DATABASE_URL;
@@ -21,9 +21,15 @@ export const currentUser = cache(async (): Promise<{ email: string; role: Role }
   return role ? { email: normalizeEmail(email), role } : null;
 });
 
-/** Redirects to sign-in without a session; 403 when the role is too low. */
-export async function requireRole(action: Action) {
+export type Viewer = { email: string; role: Role; anonymous?: boolean };
+
+/**
+ * Redirects to sign-in without a session; 403 when the role is too low. In an
+ * open preview (PUBLIC_PREVIEW=1) viewing works without one, nothing else does.
+ */
+export async function requireRole(action: Action): Promise<Viewer> {
   const user = await currentUser();
+  if (!user && action === "view" && publicPreviewEnabled()) return { email: "", role: "viewer", anonymous: true };
   if (!user) redirect("/signin");
   if (!can(user.role, action)) forbidden();
   return user;

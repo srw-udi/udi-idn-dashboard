@@ -8,7 +8,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
-import { ALLOWED_DOMAIN, allowDevLogin, devLoginEnabled, isAllowedGoogleProfile, normalizeEmail } from "@/lib/access";
+import { ALLOWED_DOMAIN, allowDevLogin, devLoginEnabled, isAllowedGoogleProfile, normalizeEmail, publicPreviewEnabled } from "@/lib/access";
 
 // Local only (lib/access.ts devLoginEnabled): sign in as any udimpact.ai e-mail, no password.
 const devLogin = Credentials({
@@ -32,9 +32,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (account?.provider === "dev") return allowDevLogin(user?.email ?? "");
       return account?.provider === "google" && !!profile && isAllowedGoogleProfile(profile);
     },
-    // Used by proxy.ts: any signed-in session passes; pages check the role.
+    // Used by proxy.ts: any signed-in session passes (or anyone in an open
+    // preview); pages and actions check the role themselves.
     authorized({ auth }) {
-      return !!auth?.user?.email;
+      return publicPreviewEnabled() || !!auth?.user?.email;
     },
   },
 });

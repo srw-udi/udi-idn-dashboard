@@ -60,6 +60,7 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
       <section className="hero">
         <p className="scope">{t("app.scope")}</p>
         <h2 className="verdict">{t("kpi.asOf", { kst: utcToKst(s.t) })}</h2>
+        <p className="lead">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
       </section>
 
       <section className="db-section" aria-label={t("kpi.headline")}>

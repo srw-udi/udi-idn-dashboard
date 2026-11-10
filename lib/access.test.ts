@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowDevLogin, can, checkMemberChange, devLoginEnabled, isAllowedGoogleProfile, roleFor, type Member } from "./access";
+import { allowDevLogin, can, checkMemberChange, devLoginEnabled, isAllowedGoogleProfile, publicPreviewEnabled, roleFor, type Member } from "./access";
 
 const members: Member[] = [
   { email: "sandy@udimpact.ai", role: "admin" },
@@ -60,4 +60,10 @@ test("dev login still keeps the domain rule", () => {
   assert.equal(allowDevLogin("dinda@udimpact.ai", env), true);
   assert.equal(allowDevLogin("x@gmail.com", env), false);
   assert.equal(allowDevLogin("dinda@udimpact.ai", { NODE_ENV: "production", DEV_LOGIN: "1" }), false);
+});
+
+test("open preview: only when PUBLIC_PREVIEW is exactly 1", () => {
+  assert.equal(publicPreviewEnabled({ PUBLIC_PREVIEW: "1" }), true);
+  assert.equal(publicPreviewEnabled({ PUBLIC_PREVIEW: "true" }), false);
+  assert.equal(publicPreviewEnabled({}), false);
 });

@@ -83,3 +83,12 @@ export const SEED_MEMBERS: Member[] = [
   { email: "dinda@udimpact.ai", role: "editor" },
   { email: "kusuma@udimpact.ai", role: "editor" },
 ];
+
+/**
+ * Open preview: anyone with the link can VIEW (as a viewer) without signing in,
+ * for the first deploy before the Google OAuth client exists. Editing and
+ * /admin still need a signed-in account. Only PUBLIC_PREVIEW=1 turns it on.
+ */
+export function publicPreviewEnabled(env: Env = process.env): boolean {
+  return env.PUBLIC_PREVIEW === "1";
+}
