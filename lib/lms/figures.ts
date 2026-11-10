@@ -1,0 +1,49 @@
+// lib/lms/figures.ts — the live Launchpad half of the dashboard, read at the
+// time of the latest Slack run so both show the same cutoff.
+import { readOnly } from "./client";
+import { LATEST_SNAPSHOT, QUALITY_CHAIN, SLACK_LAUNCHPAD_COUNTS } from "./sql";
+import type { Snapshot, Stage } from "@/lib/kpi/combine";
+
+type Row = Record<string, string | number | null>;
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+export type LatestSnapshot = Snapshot & { takenAt: string; t: string };
+
+export async function latestSnapshot(): Promise<LatestSnapshot | null> {
+  const [r] = await readOnly<Row>(LATEST_SNAPSHOT);
+  if (!r) return null;
+  return {
+    takenAt: String(r.taken_at), t: String(r.t),
+    track1Participants: n(r.track1_participants)!, track1Graduates: n(r.track1_graduates)!,
+    track1Certificates: n(r.track1_certificates)!, lpParticipants: n(r.lp_participants)!,
+    lpGraduates: n(r.lp_graduates)!, lpCertificates: n(r.lp_certificates)!,
+    totalParticipants: n(r.total_participants), totalGraduates: n(r.total_graduates),
+  };
+}
+
+export type QualityRow = {
+  t1Programs: string; accounts: number;
+  launchpad: Omit<Record<Stage, number>, "validCompleters">;
+  reach: number[];   // reach_s3 … reach_s8
+  sumPre: number; sumPost: number;
+};
+
+/** Spec §4 at T (UTC literal, whole seconds). */
+export async function qualityChain(t: string): Promise<QualityRow> {
+  const [r] = await readOnly<Row>(QUALITY_CHAIN, [t]);
+  return {
+    t1Programs: String(r.t1_programs), accounts: n(r.accounts)!,
+    launchpad: {
+      signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
+      finishers: n(r.course_completers)!, completers: n(r.certified_completers)!, paired: n(r.paired)!,
+    },
+    reach: ["reach_s3", "reach_s4", "reach_s5", "reach_s6", "reach_s7", "reach_s8"].map((k) => n(r[k])!),
+    sumPre: n(r.sum_pre)!, sumPost: n(r.sum_post)!,
+  };
+}
+
+/** The Slack query recounted at taken_at — must equal the snapshot's lp_* values. */
+export async function slackRecount(takenAt: string) {
+  const [r] = await readOnly<Row>(SLACK_LAUNCHPAD_COUNTS, [takenAt]);
+  return { participants: n(r.participants)!, graduates: n(r.graduates)!, certificates: n(r.certificates)! };
+}

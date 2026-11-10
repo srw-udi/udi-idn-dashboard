@@ -1,0 +1,34 @@
+// Action AI KPI dashboard — its own small Postgres database (not the LMS one).
+// Conventions follow the LMS: plural snake_case tables, enums as text.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+// URLs live in prisma.config.ts (Prisma 7): runtime DATABASE_URL, migrate DIRECT_URL.
+datasource db {
+  provider = "postgresql"
+}
+
+// Editors and admins. Every other udimpact.ai account is a viewer and needs no row.
+model Member {
+  email     String   @id                       // lower-cased
+  role      String                             // editor | admin
+  addedBy   String?  @map("added_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("members")
+}
+
+// One computed quality chain per Slack run, so the heavy query runs once per
+// cutoff instead of on every page view. Keyed by T (UTC, whole seconds).
+model KpiRun {
+  t          String   @id                      // "YYYY-MM-DD HH:MI:SS" UTC
+  takenAt    String   @map("taken_at")         // ops_run_snapshots.taken_at as text
+  payload    Json                              // { snapshot, quality }
+  computedAt DateTime @default(now()) @map("computed_at")
+
+  @@map("kpi_runs")
+}

@@ -1,0 +1,26 @@
+// lib/session.ts — the signed-in user and their role, for pages and actions.
+import { cache } from "react";
+import { forbidden, redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/db";
+import { can, normalizeEmail, roleFor, type Action, type Member, type Role } from "@/lib/access";
+
+export const listMembers = cache(async (): Promise<Member[]> =>
+  (await prisma.member.findMany({ orderBy: { email: "asc" } })).map((m) => ({ email: m.email, role: m.role as Role })),
+);
+
+export const currentUser = cache(async (): Promise<{ email: string; role: Role } | null> => {
+  const session = await auth();
+  const email = session?.user?.email;
+  if (!email) return null;
+  const role = roleFor(email, await listMembers());
+  return role ? { email: normalizeEmail(email), role } : null;
+});
+
+/** Redirects to sign-in without a session; 403 when the role is too low. */
+export async function requireRole(action: Action) {
+  const user = await currentUser();
+  if (!user) redirect("/signin");
+  if (!can(user.role, action)) forbidden();
+  return user;
+}
