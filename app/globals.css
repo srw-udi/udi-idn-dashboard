@@ -358,3 +358,5 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
   .stat-grid { --cols: 2; }
   .field input { min-width: 0; width: 100%; }
 }
+.dev-card { margin-top: var(--s-4); border: 1px dashed var(--warn); }
+.dev-btn { display: block; margin-top: var(--s-2); color: var(--accent); }

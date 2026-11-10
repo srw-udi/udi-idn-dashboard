@@ -1,11 +1,11 @@
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
-import { listMembers, requireRole } from "@/lib/session";
+import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { removeMember, saveMember } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
@@ -24,6 +24,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <p className="card-sub">{t("admin.sub")}</p>
             {err && ERRORS.includes(err) && <p className="alert" role="alert">{t(`admin.err.${err}` as Key)}</p>}
             {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
+            {!hasDashboardDb() && <p className="card-note">{t("admin.noDb")}</p>}
 
             {members.length === 0 ? <p>{t("admin.empty")}</p> : (
               <table className="db-table">

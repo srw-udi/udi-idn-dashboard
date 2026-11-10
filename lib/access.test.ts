@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { can, checkMemberChange, isAllowedGoogleProfile, roleFor, type Member } from "./access";
+import { allowDevLogin, can, checkMemberChange, devLoginEnabled, isAllowedGoogleProfile, roleFor, type Member } from "./access";
 
 const members: Member[] = [
   { email: "sandy@udimpact.ai", role: "admin" },
@@ -46,4 +46,18 @@ test("member changes: domain only, never your own role, never the last admin", (
   assert.equal(checkMemberChange(twoAdmins, { email: "b@udimpact.ai", role: null }, actor), null);
   assert.equal(checkMemberChange(members, { email: "sandy@udimpact.ai", role: null }, "b@udimpact.ai"), "last_admin");
   assert.equal(checkMemberChange(members, { email: "dinda@udimpact.ai", role: "editor" }, "dinda@udimpact.ai"), "own_role");
+});
+
+test("dev login: only in `next dev`, only when asked, never on Vercel", () => {
+  assert.equal(devLoginEnabled({ NODE_ENV: "development", DEV_LOGIN: "1" }), true);
+  assert.equal(devLoginEnabled({ NODE_ENV: "development" }), false);
+  assert.equal(devLoginEnabled({ NODE_ENV: "production", DEV_LOGIN: "1" }), false);
+  assert.equal(devLoginEnabled({ NODE_ENV: "development", DEV_LOGIN: "1", VERCEL: "1" }), false);
+});
+
+test("dev login still keeps the domain rule", () => {
+  const env = { NODE_ENV: "development", DEV_LOGIN: "1" };
+  assert.equal(allowDevLogin("dinda@udimpact.ai", env), true);
+  assert.equal(allowDevLogin("x@gmail.com", env), false);
+  assert.equal(allowDevLogin("dinda@udimpact.ai", { NODE_ENV: "production", DEV_LOGIN: "1" }), false);
 });

@@ -18,3 +18,8 @@ export async function signInWithGoogle() {
 export async function signOutAction() {
   await signOut({ redirectTo: "/signin" });
 }
+
+export async function devSignIn(formData: FormData) {
+  // The Credentials provider exists only when devLoginEnabled(); otherwise this fails.
+  await signIn("dev", { email: String(formData.get("email") ?? ""), redirectTo: "/" });
+}

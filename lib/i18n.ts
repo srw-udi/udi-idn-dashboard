@@ -110,6 +110,11 @@ const en = {
   "admin.err.last_admin": "There must be at least one admin.",
   "admin.err.bad_role": "Choose Editor or Admin.",
   "admin.saved": "Saved.",
+  "admin.err.no_db": "Changes need the dashboard database (DATABASE_URL). Until then the list below is fixed.",
+  "admin.noDb": "No dashboard database yet: this list is fixed in the code and cannot be changed here.",
+  "signin.dev.title": "Local test sign-in",
+  "signin.dev.body": "Only on this laptop (npm run dev with DEV_LOGIN=1). Pick an account to try its role.",
+  "signin.dev.button": "Sign in as {email}",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -214,6 +219,11 @@ const id: Dict = {
   "admin.err.last_admin": "Harus ada minimal satu admin.",
   "admin.err.bad_role": "Pilih Editor atau Admin.",
   "admin.saved": "Tersimpan.",
+  "admin.err.no_db": "Perubahan butuh database dashboard (DATABASE_URL). Sampai itu ada, daftar di bawah tetap.",
+  "admin.noDb": "Belum ada database dashboard: daftar ini ditulis di kode dan belum bisa diubah di sini.",
+  "signin.dev.title": "Login uji lokal",
+  "signin.dev.body": "Hanya di laptop ini (npm run dev dengan DEV_LOGIN=1). Pilih akun untuk mencoba perannya.",
+  "signin.dev.button": "Masuk sebagai {email}",
 };
 
 const ko: Dict = {
@@ -316,6 +326,11 @@ const ko: Dict = {
   "admin.err.last_admin": "관리자는 최소 1명 있어야 합니다.",
   "admin.err.bad_role": "편집자 또는 관리자를 선택하세요.",
   "admin.saved": "저장했습니다.",
+  "admin.err.no_db": "변경하려면 대시보드 데이터베이스(DATABASE_URL)가 필요합니다. 그전까지 아래 목록은 고정입니다.",
+  "admin.noDb": "아직 대시보드 데이터베이스가 없어 이 목록은 코드에 고정되어 있으며 여기서 바꿀 수 없습니다.",
+  "signin.dev.title": "로컬 테스트 로그인",
+  "signin.dev.body": "이 노트북에서만 작동합니다(DEV_LOGIN=1로 npm run dev). 계정을 골라 역할을 확인하세요.",
+  "signin.dev.button": "{email}(으)로 로그인",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

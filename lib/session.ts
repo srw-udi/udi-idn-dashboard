@@ -3,11 +3,15 @@ import { cache } from "react";
 import { forbidden, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { can, normalizeEmail, roleFor, type Action, type Member, type Role } from "@/lib/access";
+import { SEED_MEMBERS, can, normalizeEmail, roleFor, type Action, type Member, type Role } from "@/lib/access";
 
-export const listMembers = cache(async (): Promise<Member[]> =>
-  (await prisma.member.findMany({ orderBy: { email: "asc" } })).map((m) => ({ email: m.email, role: m.role as Role })),
-);
+/** False until DATABASE_URL is set: members are then the seed list, read-only. */
+export const hasDashboardDb = () => !!process.env.DATABASE_URL;
+
+export const listMembers = cache(async (): Promise<Member[]> => {
+  if (!hasDashboardDb()) return SEED_MEMBERS;
+  return (await prisma.member.findMany({ orderBy: { email: "asc" } })).map((m) => ({ email: m.email, role: m.role as Role }));
+});
 
 export const currentUser = cache(async (): Promise<{ email: string; role: Role } | null> => {
   const session = await auth();

@@ -7,14 +7,29 @@
 //   the members table on every request, so an admin's change applies at once.
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { ALLOWED_DOMAIN, isAllowedGoogleProfile } from "@/lib/access";
+import Credentials from "next-auth/providers/credentials";
+import { ALLOWED_DOMAIN, allowDevLogin, devLoginEnabled, isAllowedGoogleProfile, normalizeEmail } from "@/lib/access";
+
+// Local only (lib/access.ts devLoginEnabled): sign in as any udimpact.ai e-mail, no password.
+const devLogin = Credentials({
+  id: "dev",
+  credentials: { email: {} },
+  authorize(c) {
+    const email = normalizeEmail(String(c?.email ?? ""));
+    return allowDevLogin(email) ? { id: email, email, name: email } : null;
+  },
+});
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Google({ authorization: { params: { hd: ALLOWED_DOMAIN, prompt: "select_account" } } })],
+  providers: [
+    Google({ authorization: { params: { hd: ALLOWED_DOMAIN, prompt: "select_account" } } }),
+    ...(devLoginEnabled() ? [devLogin] : []),
+  ],
   session: { strategy: "jwt", maxAge: 12 * 60 * 60 },
   pages: { signIn: "/signin", error: "/signin" },
   callbacks: {
-    signIn({ account, profile }) {
+    signIn({ account, profile, user }) {
+      if (account?.provider === "dev") return allowDevLogin(user?.email ?? "");
       return account?.provider === "google" && !!profile && isAllowedGoogleProfile(profile);
     },
     // Used by proxy.ts: any signed-in session passes; pages check the role.

@@ -62,3 +62,24 @@ export function checkMemberChange(
   if (current?.role === "admin" && change.role !== "admin" && admins <= 1) return "last_admin";
   return null;
 }
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * "Sign in as…" without Google, for trying roles on a laptop. Only under
+ * `next dev` with DEV_LOGIN=1, and never on Vercel, whatever the variables say.
+ */
+export function devLoginEnabled(env: Env = process.env): boolean {
+  return env.NODE_ENV === "development" && env.DEV_LOGIN === "1" && !env.VERCEL;
+}
+
+export function allowDevLogin(email: string, env: Env = process.env, domain = ALLOWED_DOMAIN): boolean {
+  return devLoginEnabled(env) && inDomain(email, domain);
+}
+
+/** Editors and admins before the members table exists (same as the first migration). */
+export const SEED_MEMBERS: Member[] = [
+  { email: "sandy@udimpact.ai", role: "admin" },
+  { email: "dinda@udimpact.ai", role: "editor" },
+  { email: "kusuma@udimpact.ai", role: "editor" },
+];
