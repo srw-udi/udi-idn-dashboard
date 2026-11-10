@@ -5,33 +5,43 @@
 import { fmtInt, fmtPct } from "@/lib/format";
 import type { SessionPoint } from "@/lib/kpi/charts";
 
-type Row = { label: string; total: number | null; lostNote?: string; flag?: string };
+export type FunnelStage = { name: string; tip: string; count: string; per100: number };
+export type FunnelStep = { chip: string; loss: string; big: boolean };
 
-/** Horizontal funnel: bar = share of the first row, loss written between rows. */
-export function FunnelBars({ rows }: { rows: Row[] }) {
-  const base = rows[0]?.total || 0;
+/**
+ * The v0.3 draft's funnel: per 100 sign-ups, the lost part of each bar shaded,
+ * and between stages the step rate, the people lost and the biggest drop-off.
+ */
+export function FunnelBars({ stages, steps, bigLabel }: { stages: FunnelStage[]; steps: FunnelStep[]; bigLabel: string }) {
   return (
     <div className="funnel">
-      {rows.map((r, i) => (
-        <div key={r.label}>
-          {i > 0 && r.lostNote && (
-            <div className="f-step">
-              <span className="f-loss">{r.lostNote}</span>
-              {r.flag && <span className="flag">{r.flag}</span>}
+      {stages.map((s, i) => {
+        const prev = i > 0 ? stages[i - 1].per100 : null;
+        const lost = prev !== null ? Math.max(0, prev - s.per100) : 0;
+        const step = i > 0 ? steps[i - 1] : null;
+        return (
+          <div key={s.name}>
+            {step && (
+              <div className={`f-step${step.big ? " is-big" : ""}`}>
+                <span className="chip plain">{step.chip}</span>
+                <span className="f-loss">{step.loss}</span>
+                {step.big && <span className="flag">{bigLabel}</span>}
+              </div>
+            )}
+            <div className="f-row">
+              <div className="f-label">
+                <span className="f-name" title={s.tip}>{s.name}</span>
+                <span className="f-count">{s.count}</span>
+              </div>
+              <div className="f-bar" role="img" aria-label={`${s.name}: ${s.per100}`}>
+                <span className="f-fill" style={{ width: `${s.per100}%` }} />
+                {lost > 0 && <span className={`f-lost${step?.big ? " is-big" : ""}`} style={{ left: `${s.per100}%`, width: `${lost}%` }} />}
+              </div>
+              <div className="f-val">{s.per100}</div>
             </div>
-          )}
-          <div className="f-row" title={`${r.label}: ${fmtInt(r.total)}`}>
-            <div className="f-label">
-              <span className="f-name">{r.label}</span>
-              <span className="f-count">{fmtInt(r.total)}</span>
-            </div>
-            <div className="f-bar">
-              <div className="f-fill" style={{ width: `${base && r.total !== null ? (r.total / base) * 100 : 0}%` }} />
-            </div>
-            <div className="f-val">{fmtPct(base && r.total !== null ? r.total / base : null, 0)}</div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
