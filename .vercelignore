@@ -1,0 +1,6 @@
+# Never upload local secrets with `vercel deploy`; env vars live in the Vercel project.
+.env*
+!.env.example
+.next
+node_modules
+lib/generated
