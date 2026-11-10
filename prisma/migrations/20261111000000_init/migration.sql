@@ -12,16 +12,6 @@ CREATE TABLE "members" (
     CONSTRAINT "members_pkey" PRIMARY KEY ("email")
 );
 
--- CreateTable
-CREATE TABLE "kpi_runs" (
-    "t" TEXT NOT NULL,
-    "taken_at" TEXT NOT NULL,
-    "payload" JSONB NOT NULL,
-    "computed_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "kpi_runs_pkey" PRIMARY KEY ("t")
-);
-
 
 -- Initial editors and admin (agreed 2026-11-11). Admins manage this list in the app.
 INSERT INTO "members" ("email", "role", "added_by", "updated_at") VALUES

@@ -1,7 +1,7 @@
-// /api/warm — computes the figures for the latest Slack run ahead of time, so
-// nobody waits for the heavy query. Called by Vercel Cron (vercel.json) about
-// 30 minutes after each Slack post; Vercel sends `Authorization: Bearer
-// $CRON_SECRET` when CRON_SECRET is set.
+// /api/warm — refreshes the hourly count without a viewer (lib/kpi/run.ts:
+// a stale count is recounted in the background). Called by Vercel Cron
+// (vercel.json; Hobby allows each job once a day) and, for hourly freshness,
+// by any external scheduler with `Authorization: Bearer $CRON_SECRET`.
 import { latestRun } from "@/lib/kpi/run";
 
 export const dynamic = "force-dynamic";

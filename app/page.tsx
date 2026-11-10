@@ -87,7 +87,7 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
     <>
       <section className="hero">
         <p className="scope">{t("app.scope")}</p>
-        <h2 className="verdict">{t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(s.t) })}</h2>
+        <h2 className="verdict">{t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}</h2>
         <p className="lead">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
       </section>
 
@@ -135,7 +135,7 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
         </article>
         <article className="db-card col-5">
           <h2 className="card-title">{t("alert.title")}</h2>
-          <p className="card-sub">{t("alert.sub")}</p>
+          <p className="card-sub">{t("alert.sub", { kst: utcToKst(s.t) })}</p>
           <table className="pf-table">
             <thead><tr><th></th><th className="num">{t("funnel.launchpad")}</th><th className="num">Track 1</th><th className="num">{t("funnel.total")}</th></tr></thead>
             <tbody>
@@ -152,7 +152,7 @@ function Figures({ run, t }: { run: Run; t: ReturnType<typeof translator> }) {
           <h2 className="card-title">{t("trend.title")}</h2>
           <p className="card-sub">{t(trend ? "trend.sub" : run.trend ? "trend.mismatch" : "trend.none")}</p>
           {trend && (
-            <TrendCharts rows={trend} cutoffDay={utcToKst(s.t).slice(0, 10)} labels={{
+            <TrendCharts rows={trend} cutoffDay={utcToKst(run.t).slice(0, 10)} labels={{
               grains: { day: t("trend.daily"), week: t("trend.weekly"), month: t("trend.monthly") },
               weekOf: t("trend.weekOf"),
               windowTotal: { day: t("trend.total.day"), week: t("trend.total.week"), month: t("trend.total.month") },

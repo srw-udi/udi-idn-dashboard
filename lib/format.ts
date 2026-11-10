@@ -10,3 +10,8 @@ export function utcToKst(utc: string): string {
 export const fmtInt = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n.toLocaleString("en-US"));
 export const fmtPct = (x: number | null | undefined, digits = 1) =>
   x === null || x === undefined ? "–" : (x * 100).toFixed(digits) + "%";
+
+/** The figures' cutoff T: the start of the current hour, as the UTC literal the LMS stores. */
+export function hourCutoff(now: Date): string {
+  return now.toISOString().slice(0, 13).replace("T", " ") + ":00:00";
+}

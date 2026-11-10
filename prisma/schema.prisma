@@ -22,13 +22,3 @@ model Member {
   @@map("members")
 }
 
-// One computed quality chain per Slack run, so the heavy query runs once per
-// cutoff instead of on every page view. Keyed by T (UTC, whole seconds).
-model KpiRun {
-  t          String   @id                      // "YYYY-MM-DD HH:MI:SS" UTC
-  takenAt    String   @map("taken_at")         // ops_run_snapshots.taken_at as text
-  payload    Json                              // { snapshot, quality }
-  computedAt DateTime @default(now()) @map("computed_at")
-
-  @@map("kpi_runs")
-}
