@@ -4,13 +4,14 @@
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { requireRole } from "@/lib/session";
-import { latestRun, type Run } from "@/lib/kpi/run";
+import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
 import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches } from "@/lib/kpi/trend";
 import { lastDays, nextActions } from "@/lib/kpi/actions";
+import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { TrendCharts } from "@/components/TrendCharts";
 
@@ -115,6 +116,8 @@ function Figures({ run, t }: { run: Run; t: T }) {
         </p>
         <p className="card-note">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
       </section>
+
+      {run.source === "live" && <Snapshots run={run} t={t} />}
 
       {/* 2. Headline cards */}
       <section className="db-section kpis" aria-label={t("kpi.headline")}>
@@ -320,6 +323,62 @@ function Figures({ run, t }: { run: Run; t: T }) {
         <p>{t("foot.source", { at: utcToKst(run.computedAt.replace("T", " ").slice(0, 19)) + " KST" })}</p>
       </footer>
     </>
+  );
+}
+
+/** The official post the page uses, between the post before it and the hourly count. */
+function Snapshots({ run, t }: { run: Run; t: T }) {
+  const now = new Date();
+  const totals = (q: Count["quality"]) =>
+    combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
+  const cols = [
+    run.previous && { key: "previous", t: run.previous.t, c: totals(run.previous.quality), role: t("snap.previous") },
+    { key: "official", t: run.t, c: totals(run.quality), role: t("snap.official") },
+    run.live && { key: "live", t: run.live.t, c: totals(run.live.quality), role: t("snap.live") },
+  ].filter((x) => !!x);
+  const at = (u: string) => {
+    const d = dayWord(u, now);
+    return t("snap.at", { day: d === "today" ? t("when.today") : d === "yesterday" ? t("when.yesterday") : d, hm: utcToKst(u).slice(11, 16) });
+  };
+  const rows = [["signups", "kpi.signups"], ["starters", "kpi.starters"], ["completers", "kpi.completers"], ["finishers", "kpi.finishers"]] as const;
+  const change = (a: number | null, b: number | null) => (a === null || b === null ? "" : (a - b >= 0 ? "+" : "−") + fmtInt(Math.abs(a - b)));
+
+  return (
+    <section className="db-section">
+      <article className="db-card">
+        <div className="card-head"><div>
+          <h2 className="card-title">{t("snap.title")}</h2>
+          <p className="card-sub">{t(run.live ? "snap.sub" : "snap.subNoLive", { kst: utcToKst(run.t).slice(11, 16) })}</p>
+        </div></div>
+        <div className="table-wrap">
+          <table className="pf-table snap-table">
+            <thead><tr>
+              <th scope="col"><span className="vh">{t("snap.metric")}</span></th>
+              {cols.map((x) => (
+                <th scope="col" key={x.key} className={`num snap-${x.key}`}>
+                  <span className="snap-at">{at(x.t)}</span>
+                  <span className="snap-role">{x.role}</span>
+                </th>
+              ))}
+            </tr></thead>
+            <tbody>
+              {rows.map(([st, label]) => (
+                <tr key={st}>
+                  <th scope="row">{t(label)}</th>
+                  {cols.map((x, i) => (
+                    <td key={x.key} className={`num snap-${x.key}`}>
+                      <span className="snap-num">{fmtInt(x.c[st].total)}</span>
+                      {i > 0 && <span className="snap-delta">{change(x.c[st].total, cols[i - 1].c[st].total)}</span>}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {cols.length > 1 && <p className="card-note">{t("snap.deltaNote")}</p>}
+      </article>
+    </section>
   );
 }
 

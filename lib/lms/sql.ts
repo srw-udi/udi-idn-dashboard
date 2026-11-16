@@ -3,8 +3,8 @@
 // ("YYYY-MM-DD HH:MI:SS"); timestamps there are UTC in `timestamp` columns and
 // are never converted.
 
-/** The latest Slack run. T = taken_at rounded UP to the whole second (spec §3). */
-export const LATEST_SNAPSHOT = `
+/** Slack runs, newest first. T = taken_at rounded UP to the whole second (spec §3). */
+const SNAPSHOTS = `
 SELECT to_char(taken_at, 'YYYY-MM-DD HH24:MI:SS.US') AS taken_at,
        to_char(date_trunc('second', taken_at)
                + CASE WHEN taken_at > date_trunc('second', taken_at) THEN interval '1 second' ELSE interval '0' END,
@@ -12,7 +12,11 @@ SELECT to_char(taken_at, 'YYYY-MM-DD HH24:MI:SS.US') AS taken_at,
        track1_participants, track1_graduates, track1_certificates,
        lp_participants, lp_graduates, lp_certificates,
        total_participants, total_graduates
-FROM ops_run_snapshots ORDER BY taken_at DESC LIMIT 1`;
+FROM ops_run_snapshots ORDER BY taken_at DESC`;
+
+export const LATEST_SNAPSHOT = `${SNAPSHOTS} LIMIT 1`;
+/** Enough rows to find the two latest 10:00/17:00 KST posts past a manual rerun or two. */
+export const RECENT_SNAPSHOTS = `${SNAPSHOTS} LIMIT 6`;
 
 /**
  * The Slack post's Launchpad count, copied from actionailms lib/ops-launchpad.ts

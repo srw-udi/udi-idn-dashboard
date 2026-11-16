@@ -1,7 +1,7 @@
 // lib/lms/figures.ts — the live Launchpad half of the dashboard, read at the
-// time of the latest Slack run so both show the same cutoff.
+// time of a Slack run (official) or at the start of the hour (quick look).
 import { readOnly } from "./client";
-import { LATEST_SNAPSHOT, QUALITY_CHAIN, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY } from "./sql";
+import { LATEST_SNAPSHOT, QUALITY_CHAIN, RECENT_SNAPSHOTS, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY } from "./sql";
 import type { DailyRow, TrendKind } from "@/lib/kpi/trend";
 import type { Snapshot, Stage } from "@/lib/kpi/combine";
 
@@ -12,7 +12,15 @@ export type LatestSnapshot = Snapshot & { takenAt: string; t: string };
 
 export async function latestSnapshot(): Promise<LatestSnapshot | null> {
   const [r] = await readOnly<Row>(LATEST_SNAPSHOT);
-  if (!r) return null;
+  return r ? toSnapshot(r) : null;
+}
+
+/** The last few Slack runs, newest first (lib/kpi/snapshots.ts picks the official ones). */
+export async function recentSnapshots(): Promise<LatestSnapshot[]> {
+  return (await readOnly<Row>(RECENT_SNAPSHOTS)).map(toSnapshot);
+}
+
+function toSnapshot(r: Row): LatestSnapshot {
   return {
     takenAt: String(r.taken_at), t: String(r.t),
     track1Participants: n(r.track1_participants)!, track1Graduates: n(r.track1_graduates)!,

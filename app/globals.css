@@ -210,6 +210,17 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 .pf-table tbody tr:last-child th, .pf-table tbody tr:last-child td { border-bottom: 0; }
 .pf-table .num { text-align: right; }
 .pf-table td { min-width: 96px; }
+/* Official post vs the post before and the hourly count */
+.snap-table thead th { vertical-align: bottom; }
+.snap-at, .snap-role { display: block; }
+.snap-at { font-size: var(--type-small); letter-spacing: 0; color: var(--soft-ink); }
+.snap-role { font-weight: 500; letter-spacing: 0; }
+.snap-num { font-variant-numeric: tabular-nums; }
+.snap-delta { display: block; font-size: var(--type-caption); color: var(--muted); font-variant-numeric: tabular-nums; }
+.snap-table .snap-official { background: var(--th-band); }
+.snap-table thead .snap-official .snap-at { color: var(--ink); font-weight: 700; }
+.snap-table tbody .snap-official .snap-num { font-size: var(--type-body); font-weight: 700; color: var(--ink); }
+.snap-table .snap-previous, .snap-table .snap-live { color: var(--muted); }
 .rate-num { display: block; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mini { display: block; height: 6px; margin-top: 6px; border-radius: var(--r-full); background: var(--track); overflow: hidden; }
 .mini span { display: block; height: 100%; border-radius: var(--r-full); background: var(--chart-1); }
