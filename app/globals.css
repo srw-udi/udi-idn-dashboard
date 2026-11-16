@@ -413,3 +413,7 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 .act-v { margin: 0; font-size: var(--type-body); line-height: 1.55; color: var(--soft-ink); }
 .act-cols .do .act-v { color: var(--ink); font-weight: 600; }
 .empty-ok { margin: 0; padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--ok-bg); color: var(--ink); font-size: var(--type-body); font-weight: 600; line-height: 1.5; }
+
+/* Admin: cards stacked with a gap; a disabled link button looks disabled */
+.narrow > .db-card + .db-card { margin-top: var(--s-5); }
+.link-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: none; }

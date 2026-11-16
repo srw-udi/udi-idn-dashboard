@@ -17,7 +17,7 @@ export function Header({ lang, user, current }: Props) {
             <nav className="band-nav" aria-label={t("app.title")}>
               <Link href="/" aria-current={current === "kpi" ? "page" : undefined}>{t("nav.kpi")}</Link>
               {/* Plain <a>: /tabs is a separate HTML page, not a route of this app shell */}
-              <a href="/tabs#priorities">{t("nav.tabs")}</a>
+              <a href="/tabs">{t("nav.tabs")}</a>
               {can(user.role, "admin") && (
                 <Link href="/admin" aria-current={current === "admin" ? "page" : undefined}>{t("nav.admin")}</Link>
               )}

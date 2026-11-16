@@ -16,7 +16,7 @@ test("one action per ranked loss, in ranking order, top two High", () => {
 
 test("each loss has an owner from the IDN team", () => {
   const owners = Object.fromEntries(nextActions(rankIssues(c)).map((x) => [x.id, x.owner]));
-  assert.deepEqual(owners, { start: "sandy", s1: "dinda", mid: "dinda", out: "kusuma" });
+  assert.deepEqual(owners, { start: "dinda", s1: "kusuma", mid: "kusuma", out: "sandy" });
 });
 
 test("a loss under 1% of its base is not an action", () => {

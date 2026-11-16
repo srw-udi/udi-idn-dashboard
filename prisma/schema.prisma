@@ -22,3 +22,13 @@ model Member {
   @@map("members")
 }
 
+
+// Small app-wide settings, e.g. hidden_tabs = "priorities,sprint" (see lib/tabs.ts).
+model Setting {
+  key       String   @id
+  value     String
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

@@ -129,6 +129,7 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- Dummy data notice (Trust Navy, white text) ---------- */
 .notice { background: #0F2A41; color: #FFFFFF; }
+.wip-note { margin: 0 0 var(--s-5); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface); border-left: 4px solid #C98A1A; }
 .notice .db-inner { padding-top: var(--s-2); padding-bottom: var(--s-2); }
 .notice p { margin: 0; font-size: var(--type-small); line-height: 1.5; }
 .notice b { font-weight: 700; }
@@ -773,7 +774,7 @@ const DATA = {
 
 /* IDN team setup: who owns each area (used to give next actions an owner). */
 const TEAM = {
-  areaOwner: { Marketing: "sandy", Education: "dinda", Operations: "kusuma", Partnerships: "sandy" },
+  areaOwner: { Marketing: "dinda", Education: "kusuma", Operations: "sandy", Partnerships: "sandy" },   // Education = course content
   actionTaskPoints: 2          // story points for a task created from a next action
 };
 
@@ -2454,7 +2455,8 @@ function withEn(key) { return LANG === "en" ? t(key) : `${t(key)} (${I18N.en[key
 Object.assign(I18N.en, {
   "notice": "<b>Dummy data on these tabs.</b> Every number here is generated for testing, and the names, companies and deals are made up. The <a href=\"/\" style=\"color:inherit\">Action AI tab</a> shows real data. Metric names follow UD IMPACT Global Common Metrics (v0.3 draft).",
   "badge.common": "Global Common Metrics v0.3 draft",
-  "tab.priorities": "Priorities", "tab.map": "Business map", "tab.projects": "Projects & tasks", "tab.sales": "Sales", "tab.learners": "Action AI",
+  "tab.priorities": "Priorities", "tab.map": "Business map", "tab.projects": "Projects & tasks", "tab.sales": "Sales (WIP)", "tab.learners": "Action AI",
+  "sl.wip": "<b>WIP:</b> syncing this tab with the IDN sales data. The numbers below are still dummy.",
   "tab.sprint": "Sprint (internal)", "tab.definitions": "Global Common Metrics",
   "status.warn": "Watch", "status.bad": "Behind",
   "verdict.one": v => `${v.name}: ${v.status.toLowerCase()} for the year-end targets`,
@@ -2519,7 +2521,8 @@ Object.assign(I18N.en, {
 Object.assign(I18N.ko, {
   "notice": "<b>이 탭들은 더미 데이터입니다.</b> 모든 숫자는 테스트용으로 생성한 값이며 이름, 회사, 딜도 모두 가상입니다. <a href=\"/\" style=\"color:inherit\">Action AI 탭</a>은 실제 데이터입니다. 지표 이름은 UD IMPACT 글로벌 공통 지표(v0.3 초안)를 따릅니다.",
   "badge.common": "글로벌 공통 지표 v0.3 초안",
-  "tab.priorities": "우선순위", "tab.map": "사업 지도", "tab.projects": "프로젝트 및 업무", "tab.sales": "세일즈", "tab.learners": "Action AI",
+  "tab.priorities": "우선순위", "tab.map": "사업 지도", "tab.projects": "프로젝트 및 업무", "tab.sales": "세일즈 (WIP)", "tab.learners": "Action AI",
+  "sl.wip": "<b>WIP:</b> 이 탭을 IDN 세일즈 데이터와 동기화하는 중입니다. 아래 숫자는 아직 더미입니다.",
   "tab.sprint": "스프린트(내부)", "tab.definitions": "글로벌 공통 지표",
   "status.warn": "주의", "status.bad": "미달 위험",
   "stage.done": "완료", "stage.dropped": "드랍",
@@ -3168,7 +3171,8 @@ function setupTips() {
    16. Views for Global Common Metrics — Sales, Projects & tasks (shared),
    Sprint (internal) and the Global Common Metrics reference.
    ========================================================================== */
-const VIEWS = ["learners", "priorities", "map", "projects", "sales", "sprint", "definitions"];
+const VIEWS = ["learners", "priorities", "map", "projects", "sales", "sprint", "definitions"]
+  .filter(v => !(window.HIDDEN_VIEWS || []).includes(v));   // hidden by the admin (/admin)
 const PARTS = ["sales", "planning", "operations", "measurement", "pr", "marketing", "support"];
 let IDN = null;
 const TASK_STATE = new Map();   // task id -> { status, doneDay } (changes made on this page)
@@ -3189,7 +3193,7 @@ const money = v => `<span class="money">${esc(idr(v))}</span><span class="krw">$
 /* ---------- Tabs (plain #name links) ---------- */
 function viewFromHash() { const h = location.hash.slice(1); return VIEWS.includes(h) && h !== "learners" ? h : null; }
 function setupTabs() {
-  STATE.view = viewFromHash() || "priorities";
+  STATE.view = viewFromHash() || VIEWS.find(v => v !== "learners");
   $("#tabs").innerHTML = VIEWS.map(v => v === "learners"
     ? `<a class="tab" href="/" data-v="learners">${esc(t("tab.learners"))} ↗</a>`   // live page of the app
     : `<a class="tab" href="#${v}" data-v="${v}" data-i18n="tab.${v}">${esc(t("tab." + v))}</a>`).join("");
@@ -3509,7 +3513,7 @@ function renderSales() {
   const deals = `<article class="db-card"><div class="card-head"><div><h3 class="card-title">${esc(t("sl.deals.title"))}</h3><p class="card-sub">${esc(t("sl.deals.sub", { n: rows.length }))}</p></div>${selectBox("slStage", t("col.stage"), stageOpts, STATE.slStage)}</div>
     <div class="table-wrap"><table class="db-table deal-table" id="dealTable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></article>`;
 
-  $("#view-sales").innerHTML = `${viewHead(t("sl.title"), t("sl.sub"), filters, cadence)}
+  $("#view-sales").innerHTML = `<p class="wip-note" role="note">${t("sl.wip")}</p>${viewHead(t("sl.title"), t("sl.sub"), filters, cadence)}
     <p class="scope period-line">${esc(t("sl.showing", { period: salesWindowLabel(w), fx: FX.krwPerLocal, asOf: fmtShort(toDay(FX.asOf)) }))}</p>
     <section class="db-section kpis">${cardsA}${cardsB}</section>
     <section class="db-section db-grid">${results}${pipeline}</section>

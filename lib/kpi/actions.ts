@@ -1,7 +1,8 @@
 // lib/kpi/actions.ts — "Next actions" on the Action AI page: one per loss in
 // the ranking (lib/kpi/combine.ts rankIssues), so the list follows the data
 // and is never fixed. Owners follow the IDN team areas of the v0.3 draft:
-// Marketing = sandy, Education = dinda, Operations = kusuma. Pure.
+// Marketing = dinda, Education & Content = kusuma, the rest (Operations,
+// Partnerships) = sandy. Pure.
 import type { Issue, IssueId } from "./combine";
 import type { DailyRow, TrendKind } from "./trend";
 
@@ -9,10 +10,10 @@ export type Owner = "sandy" | "dinda" | "kusuma";
 export type Action = Issue & { priority: "High" | "Medium"; owner: Owner };
 
 const OWNER: Record<Exclude<IssueId, "cert" | "ver">, Owner> = {
-  start: "sandy",    // Marketing: get sign-ups to their first lesson
-  s1: "dinda",       // Education: Session 1 drop-off
-  mid: "dinda",      // Education: finishing the course
-  out: "kusuma",     // Operations: project deployment support
+  start: "dinda",    // Marketing: get sign-ups to their first lesson
+  s1: "kusuma",      // Education & Content: Session 1 drop-off
+  mid: "kusuma",     // Education & Content: finishing the course
+  out: "sandy",      // Operations: project deployment support
 };
 
 /** Ranked losses → actions. The two biggest are High; losses under 1% are left out. */
