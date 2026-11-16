@@ -20,7 +20,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <Header lang={lang} user={user} current="admin" />
+      <Header lang={lang} user={user} />
       <main className="db-main">
         <div className="db-inner narrow">
           <article className="db-card">

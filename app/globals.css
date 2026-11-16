@@ -417,3 +417,16 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 /* Admin: cards stacked with a gap; a disabled link button looks disabled */
 .narrow > .db-card + .db-card { margin-top: var(--s-5); }
 .link-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: none; }
+
+/* App shell: the logo links home; the draft's dummy tabs sit in a frame that grows with them */
+a.brand { text-decoration: none; }
+.dummy-frame { display: block; width: 100%; border: 0; background: var(--canvas); }
+
+/* Tab row (from the v0.3 draft) */
+.tabs-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-2) !important; padding-bottom: var(--s-2) !important; }
+.tabs { display: flex; flex: 1 1 auto; gap: var(--s-1); min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.tab { padding: 8px 14px; border-radius: var(--r-full); color: var(--soft-ink); font-size: var(--type-body); font-weight: 600; line-height: 1.4; text-decoration: none; white-space: nowrap; transition: background 0.15s ease; }
+.tab:hover { background: var(--hover); }
+.tab[aria-current="page"] { background: var(--active); color: var(--ink); font-weight: 700; }
+.tabs::-webkit-scrollbar { display: none; }
+@media (min-width: 769px) { .filters { position: sticky; top: 0; } }

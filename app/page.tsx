@@ -35,7 +35,7 @@ export default async function KpiPage() {
 
   return (
     <>
-      <Header lang={lang} user={user} current="kpi" />
+      <Header lang={lang} user={user} />
       <main className="db-main">
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>

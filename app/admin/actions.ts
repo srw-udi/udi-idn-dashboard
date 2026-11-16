@@ -48,6 +48,6 @@ export async function setTabHidden(formData: FormData) {
   const tab = String(formData.get("tab") ?? "");
   if (!isToggleableTab(tab)) return done("err=bad_tab");
   await saveHiddenTabs(toggleTab(await hiddenTabs(), tab, formData.get("hide") === "1"), actor.email);
-  revalidatePath("/tabs");
+  revalidatePath("/", "layout");   // tab row and the draft
   done("ok=1");
 }

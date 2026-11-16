@@ -6,7 +6,7 @@ import "./globals.css";
 const montserrat = Montserrat({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-montserrat" });
 
 export const metadata: Metadata = {
-  title: "Action AI KPI dashboard",
+  title: "IDN Dashboard",
   robots: { index: false, follow: false },
 };
 

@@ -577,6 +577,8 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
   .stat-grid { --cols: 1; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Inside the app shell (/map, /projects, …): the app draws the header and the tab row */
+html.embedded body::before, html.embedded header.band, html.embedded nav.filters { display: none; }
 </style>
 </head>
 <body>
@@ -709,6 +711,19 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
+<script>
+/* Embedded in the app shell: links that leave the draft open in the main window,
+   and every tab change is reported so the address bar and tab row follow. */
+if (window.EMBEDDED) {
+  document.documentElement.classList.add("embedded");
+  document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.getAttribute("href").startsWith("#")) return;
+    e.preventDefault(); window.top.location.href = a.href;
+  }, true);
+  window.addEventListener("hashchange", () => window.parent.postMessage({ type: "idn-view", view: location.hash.slice(1) }, location.origin));
+}
+</script>
 <script>
 /* ==========================================================================
    1. DATA — the only place the dashboard reads learner data from.

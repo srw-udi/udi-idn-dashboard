@@ -11,11 +11,12 @@ export type Lang = (typeof LANGS)[number]["id"];
 export const LANG_COOKIE = "lang";
 
 const en = {
-  "app.title": "Action AI KPI dashboard",
+  "app.title": "IDN Dashboard",
   "app.scope": "Action AI Track 1 · Indonesia · Launchpad + Legacy LMS",
   "nav.kpi": "Action AI",
   "nav.admin": "Members",
-  "nav.tabs": "Other tabs (dummy)",
+  "nav.tabsLabel": "Dashboard sections",
+  "tab.priorities": "Priorities", "tab.map": "Business map", "tab.projects": "Projects & tasks", "tab.sales": "Sales (WIP)", "tab.sprint": "Sprint (internal)", "tab.definitions": "Global Common Metrics",
   "preview.badge": "Open preview · sign-in coming",
   "preview.signIn": "Sign in",
   "kpi.sourceLive": "Launchpad is counted every hour; the page shows the latest finished count. Legacy LMS uses the fixed Data Labs values.",
@@ -207,11 +208,12 @@ const en = {
 type Dict = Record<keyof typeof en, string>;
 
 const id: Dict = {
-  "app.title": "Dashboard KPI Action AI",
+  "app.title": "Dashboard IDN",
   "app.scope": "Action AI Track 1 · Indonesia · Launchpad + Legacy LMS",
   "nav.kpi": "Action AI",
   "nav.admin": "Anggota",
-  "nav.tabs": "Tab lain (dummy)",
+  "nav.tabsLabel": "Bagian dashboard",
+  "tab.priorities": "Prioritas", "tab.map": "Peta bisnis", "tab.projects": "Proyek & tugas", "tab.sales": "Penjualan (WIP)", "tab.sprint": "Sprint (internal)", "tab.definitions": "Global Common Metrics",
   "preview.badge": "Preview terbuka · login menyusul",
   "preview.signIn": "Masuk",
   "kpi.sourceLive": "Launchpad dihitung setiap jam; halaman menampilkan hitungan terakhir yang sudah selesai. Legacy LMS memakai nilai tetap dari Data Labs.",
@@ -401,11 +403,12 @@ const id: Dict = {
 };
 
 const ko: Dict = {
-  "app.title": "Action AI KPI 대시보드",
+  "app.title": "IDN 대시보드",
   "app.scope": "Action AI Track 1 · 인도네시아 · Launchpad + Legacy LMS",
   "nav.kpi": "Action AI",
   "nav.admin": "멤버",
-  "nav.tabs": "기타 탭 (더미)",
+  "nav.tabsLabel": "대시보드 섹션",
+  "tab.priorities": "우선순위", "tab.map": "사업 지도", "tab.projects": "프로젝트 및 업무", "tab.sales": "세일즈 (WIP)", "tab.sprint": "스프린트(내부)", "tab.definitions": "글로벌 공통 지표",
   "preview.badge": "공개 미리보기 · 로그인 추가 예정",
   "preview.signIn": "로그인",
   "kpi.sourceLive": "Launchpad는 매시간 집계하며, 페이지는 가장 최근에 끝난 집계를 보여줍니다. Legacy LMS는 Data Labs 고정값을 씁니다.",
