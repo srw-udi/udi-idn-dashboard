@@ -2,7 +2,7 @@
 // learner funnel + platform split, trend, next actions) with real
 // figures under the Data Labs definitions (Started, Completed with certificate).
 import { Header } from "@/components/Header";
-import { getLang, translator, type Key } from "@/lib/i18n";
+import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { requireRole } from "@/lib/session";
 import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
@@ -10,7 +10,7 @@ import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches } from "@/lib/kpi/trend";
-import { lastDays, nextActions } from "@/lib/kpi/actions";
+import { lastDays, nextActions, sinceDay } from "@/lib/kpi/actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { TrendCharts } from "@/components/TrendCharts";
@@ -19,6 +19,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;   // only the first view after a deploy computes the count
 
 type T = ReturnType<typeof translator>;
+
+/** The internship campaign started on 28 Oct 2026 (Jakarta); the headline counts from that day. */
+const CAMPAIGN_START = "2026-10-28";
+const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
+const dayLabel = (day: string, lang: Lang) =>
+  new Date(day + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default async function KpiPage() {
   const user = await requireRole("view");
@@ -41,14 +47,14 @@ export default async function KpiPage() {
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} />}
+            : <Figures run={run} t={t} lang={lang} />}
         </div>
       </main>
     </>
   );
 }
 
-function Figures({ run, t }: { run: Run; t: T }) {
+function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
   const { snapshot: s, quality: q } = run;
   const c = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
   const k = kpis(c);
@@ -63,6 +69,11 @@ function Figures({ run, t }: { run: Run; t: T }) {
   const kstDate = (iso: string) => utcToKst(iso.replace("T", " ").replace("Z", ""));
 
   const top = issues.ranked[0];
+
+  // Headline: the internship campaign only, from its first day to the cutoff (live daily data).
+  const since = (kind: "join" | "start" | "complete") => sinceDay(trend, kind, CAMPAIGN_START, day);
+  const campJoin = since("join"), campStart = since("start"), campDone = since("complete");
+  const campDate = dayLabel(CAMPAIGN_START, lang);
 
   // Card deltas: people in the last 7 days (live only; Data Labs gave totals only).
   const delta = (kind: "join" | "start" | "complete") => {
@@ -109,12 +120,15 @@ function Figures({ run, t }: { run: Run; t: T }) {
       {/* 1. Are we on track? */}
       <section className="hero" aria-live="polite">
         <p className="scope">{t("app.scope")} · {t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}</p>
-        <h2 className="verdict">{top ? t("hero.loss", { n: fmtInt(top.n), what: t(`issues.${top.id}` as Key).toLowerCase() }) : t("hero.noLoss")}</h2>
+        <h2 className="verdict">{campJoin === null ? t("hero.campaignNone") : t("hero.campaign", { date: campDate, n: fmtInt(campJoin) })}</h2>
         <p className="lead">
-          {top && t("hero.lossRate", { p: fmtPct(top.rate), base: fmtInt(top.base) })}{" "}
+          {campJoin !== null && t("hero.campaignLead", { s: fmtInt(campStart), c: fmtInt(campDone) })}{" "}
           {actions.length > 0 && <a href="#actions">{t("hero.actionsLink", { n: actions.length })}</a>}
         </p>
-        <p className="card-note">{t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}</p>
+        <p className="card-note">
+          {campJoin !== null && <>{t("hero.campaignNote", { date: campDate, day: dayLabel(day, lang) })} </>}
+          {t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}
+        </p>
       </section>
 
       {run.source === "live" && <Snapshots run={run} t={t} />}
