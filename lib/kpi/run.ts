@@ -17,9 +17,9 @@ import { unstable_cache } from "next/cache";
 import { hourCutoff } from "@/lib/format";
 import { DATALABS_RUN } from "./datalabs";
 import { liveIsNewer, pickOfficial } from "./snapshots";
-import { funnelWeekly, trendDaily, recentSnapshots, qualityChain, type LatestSnapshot, type QualityRow } from "@/lib/lms/figures";
+import { funnelDaily, trendDaily, recentSnapshots, qualityChain, type LatestSnapshot, type QualityRow } from "@/lib/lms/figures";
 import type { DailyRow } from "./trend";
-import type { CohortRow } from "./cohort";
+import type { CohortDay } from "./cohort";
 
 export const REFRESH_SECONDS = 1800;
 
@@ -32,7 +32,7 @@ export type Run = {
   snapshot: LatestSnapshot;     // that Slack post
   quality: QualityRow;
   trend: DailyRow[] | null;     // Launchpad per day; live only
-  cohort: CohortRow[] | null;   // Launchpad funnel by sign-up week; live only
+  cohort: CohortDay[] | null;   // Launchpad funnel by sign-up day; live only
   computedAt: string;
   source: "live" | "datalabs";
   previous: Count | null;       // the official post before, for comparison
@@ -78,7 +78,7 @@ async function countQuality(t: string) {
 // The cache key includes t; bump the version when the queries change, so an old result is not reused.
 const qualityAt = unstable_cache(countQuality, ["kpi-official-quality-v1"], { revalidate: false, tags: ["kpi-official"] });
 const trendAt = unstable_cache(trendDaily, ["kpi-official-trend-v1"], { revalidate: false, tags: ["kpi-official"] });
-const cohortAt = unstable_cache(funnelWeekly, ["kpi-official-cohort-v1"], { revalidate: false, tags: ["kpi-official"] });
+const cohortAt = unstable_cache(funnelDaily, ["kpi-official-cohort-v2"], { revalidate: false, tags: ["kpi-official"] });
 
 const hourlyCount = unstable_cache(
   async () => countQuality(hourCutoff(new Date())),

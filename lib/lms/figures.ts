@@ -1,10 +1,10 @@
 // lib/lms/figures.ts — the live Launchpad half of the dashboard, read at the
 // time of a Slack run (official) or at the start of the hour (quick look).
 import { readOnly } from "./client";
-import { LATEST_SNAPSHOT, QUALITY_CHAIN, RECENT_SNAPSHOTS, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY, FUNNEL_WEEKLY } from "./sql";
+import { LATEST_SNAPSHOT, QUALITY_CHAIN, RECENT_SNAPSHOTS, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY, FUNNEL_DAILY } from "./sql";
 import type { DailyRow, TrendKind } from "@/lib/kpi/trend";
 import type { Snapshot, Stage } from "@/lib/kpi/combine";
-import type { CohortRow } from "@/lib/kpi/cohort";
+import type { CohortDay } from "@/lib/kpi/cohort";
 
 type Row = Record<string, string | number | null>;
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -64,11 +64,11 @@ export async function trendDaily(t: string): Promise<DailyRow[]> {
   return rows.map((r) => ({ kind: String(r.kind) as TrendKind, day: String(r.day), n: n(r.n)! }));
 }
 
-/** Launchpad funnel by sign-up week (Monday, Jakarta), at T. */
-export async function funnelWeekly(t: string): Promise<CohortRow[]> {
-  const rows = await readOnly<Row>(FUNNEL_WEEKLY, [t]);
+/** Launchpad funnel by sign-up day (Jakarta), at T. */
+export async function funnelDaily(t: string): Promise<CohortDay[]> {
+  const rows = await readOnly<Row>(FUNNEL_DAILY, [t]);
   return rows.map((r) => ({
-    week: String(r.week), signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
+    day: String(r.day), signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
     finishers: n(r.course_completers)!, completers: n(r.certified_completers)!,
   }));
 }

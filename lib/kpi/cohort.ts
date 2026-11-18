@@ -19,3 +19,26 @@ export function cohortMatches(rows: CohortRow[], lp: Record<CohortStage, number>
   if (rows.length === 0) return false;
   return COHORT_STAGES.every((s) => rows.reduce((n, r) => n + r[s], 0) === lp[s]);
 }
+
+export type CohortDay = { day: string } & Record<CohortStage, number>;   // Jakarta sign-up day
+
+const zero = (): Record<CohortStage, number> => ({ signups: 0, starters: 0, reachedS2: 0, finishers: 0, completers: 0 });
+
+/** Sign-up days rolled up to Monday weeks, oldest first. */
+export function toWeeks(days: CohortDay[]): CohortRow[] {
+  const by = new Map<string, CohortRow>();
+  for (const d of days) {
+    const w = mondayOf(d.day);
+    const r = by.get(w) ?? { week: w, ...zero() };
+    for (const s of COHORT_STAGES) r[s] += d[s];
+    by.set(w, r);
+  }
+  return [...by.values()].sort((a, b) => (a.week < b.week ? -1 : 1));
+}
+
+/** The funnel of the people who signed up on or after `fromDay`. */
+export function totalsSince(days: CohortDay[], fromDay: string): Record<CohortStage, number> {
+  const t = zero();
+  for (const d of days) if (d.day >= fromDay) for (const s of COHORT_STAGES) t[s] += d[s];
+  return t;
+}

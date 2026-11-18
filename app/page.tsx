@@ -14,7 +14,9 @@ import { lastDays, nextActions, sinceDay } from "@/lib/kpi/actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
-import { COHORT_STAGES, cohortMatches, cohortSince, type CohortRow } from "@/lib/kpi/cohort";
+import { COHORT_STAGES, cohortMatches, cohortSince, toWeeks, totalsSince, type CohortRow } from "@/lib/kpi/cohort";
+import type { Combined, Issue } from "@/lib/kpi/combine";
+import type { Action } from "@/lib/kpi/actions";
 import { FunnelTrend, TrendCharts } from "@/components/TrendCharts";
 
 export const dynamic = "force-dynamic";
@@ -78,9 +80,10 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
   const top = issues.ranked[0];
 
   // Funnel trend: complete sign-up weeks only (the running one would read as a drop), last 12.
-  const cohortOk = !!run.cohort && cohortMatches(run.cohort, q.launchpad);
+  const weekly = run.cohort ? toWeeks(run.cohort) : null;
+  const cohortOk = !!weekly && cohortMatches(weekly, q.launchpad);
   const fullWeeks = cohortOk
-    ? [...run.cohort!].sort((a, b) => (a.week < b.week ? -1 : 1))
+    ? weekly!
         .filter((r) => Date.parse(r.week) + 7 * 864e5 <= Date.parse(day) && r.signups > 0).slice(-12)
     : [];
   const ftPanels = ([["starters", "ftrend.start"], ["reachedS2", "ftrend.s2"], ["finishers", "ftrend.fin"], ["completers", "ftrend.done"]] as const)
@@ -99,7 +102,6 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
 
   // Funnel per 100 sign-ups, as in the draft.
   const R = c.signups.total ?? 0;
-  const per100 = (v: number | null) => (R && v !== null ? Math.round((v / R) * 100) : 0);
   const stageDefs = [
     { st: "signups", tip: t("kpi.def.signups") },
     { st: "starters", tip: t("kpi.def.starters") },
@@ -108,18 +110,31 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
     { st: "completers", tip: t("kpi.def.completers") },
     { st: "validCompleters", tip: t("funnel.validNote", { date: kstDate(LEGACY.launchpadValidCompleters.asOf) }) },
   ] as const;
-  const funnelStages = stageDefs.map((d) => ({
-    name: t(`stage.${d.st}` as Key), tip: d.tip, count: fmtInt(c[d.st].total), per100: per100(c[d.st].total),
-  }));
   const stepIssue = ["start", "s1", "mid", "cert", "out"];
-  const funnelSteps = stageDefs.slice(1).map((d, i) => {
-    const from = c[stageDefs[i].st].total ?? 0, to = c[d.st].total ?? 0;
+  const funnelOf = (cc: Combined, defs: readonly (typeof stageDefs)[number][], topId: string | undefined) => {
+    const base = cc.signups.total ?? 0;
+    const p100 = (v: number | null) => (base && v !== null ? Math.round((v / base) * 100) : 0);
     return {
-      chip: t("step.cont", { p: fmtPct(from ? to / from : null) }),
-      loss: t("step.lost", { n: fmtInt(from - to) }),
-      big: top?.id === stepIssue[i],
+      stages: defs.map((d) => ({ name: t(`stage.${d.st}` as Key), tip: d.tip, count: fmtInt(cc[d.st].total), per100: p100(cc[d.st].total) })),
+      steps: defs.slice(1).map((d, i) => {
+        const from = cc[defs[i].st].total ?? 0, to = cc[d.st].total ?? 0;
+        return { chip: t("step.cont", { p: fmtPct(from ? to / from : null) }), loss: t("step.lost", { n: fmtInt(from - to) }), big: topId === stepIssue[i] };
+      }),
     };
-  });
+  };
+  const { stages: funnelStages, steps: funnelSteps } = funnelOf(c, stageDefs, top?.id);
+
+  // The internship campaign's own funnel: Launchpad people who signed up from its first day.
+  // No working-link check for them, so it ends at Completed and has no "out" loss.
+  const camp: Combined | null = cohortOk ? (() => {
+    const tot = totalsSince(run.cohort!, CAMPAIGN_START);
+    const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
+    return { signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
+      finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) };
+  })() : null;
+  const campIssues = camp ? rankIssues(camp) : null;
+  const campActions = campIssues ? nextActions(campIssues) : [];
+  const campFunnel = camp ? funnelOf(camp, stageDefs.slice(0, 5), campIssues!.ranked[0]?.id) : null;
 
   // Platform split: Launchpad live vs Legacy LMS (fixed, people only on Legacy).
   const lp = q.launchpad, lg = LEGACY.quality;
@@ -172,22 +187,34 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
         </div>
       </section>
 
-      <section className="db-section">
-        <article className="db-card">
+      <section className="db-section db-grid">
+        <article className="db-card col-6">
           <div className="card-head"><div>
-            <h2 className="card-title">{t("chart.funnel.title")}</h2>
+            <h2 className="card-title">{t("chart.funnel.title")} · {t("funnel.all")}</h2>
             <p className="card-sub">{t("chart.funnel.sub")}</p>
           </div></div>
           <FunnelBars stages={funnelStages} steps={funnelSteps} bigLabel={t("flag.big")} />
-          {fullWeeks.length > 1 && <>
-            <div className="funnel-trend-head">
-              <h3 className="card-title">{t("ftrend.title")}</h3>
-              <p className="card-sub">{t("ftrend.sub", { n: fullWeeks.length })}</p>
-            </div>
-            <FunnelTrend panels={ftPanels} weekOf={t("trend.weekOf")} />
-          </>}
+        </article>
+        <article className="db-card col-6">
+          <div className="card-head"><div>
+            <h2 className="card-title">{t("chart.funnel.title")} · {t("funnel.camp", { date: campDate })}</h2>
+            <p className="card-sub">{t(campFunnel ? "funnel.campSub" : "funnel.campNone", { date: campDate })}</p>
+          </div></div>
+          {campFunnel && <FunnelBars stages={campFunnel.stages} steps={campFunnel.steps} bigLabel={t("flag.big")} />}
         </article>
       </section>
+
+      {fullWeeks.length > 1 && (
+        <section className="db-section">
+          <article className="db-card">
+            <div className="card-head"><div>
+              <h2 className="card-title">{t("ftrend.title")}</h2>
+              <p className="card-sub">{t("ftrend.sub", { n: fullWeeks.length })}</p>
+            </div></div>
+            <FunnelTrend panels={ftPanels} weekOf={t("trend.weekOf")} />
+          </article>
+        </section>
+      )}
       </>}
 
       {view === "detail" && <>
@@ -235,7 +262,7 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
         </article>
       </section>
 
-      {run.cohort && <CohortFunnel rows={run.cohort} ok={cohortOk} day={day} t={t} lang={lang} />}
+      {weekly && <CohortFunnel rows={weekly} ok={cohortOk} day={day} t={t} lang={lang} />}
 
 
       {/* 4. Trend */}
@@ -355,35 +382,12 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
       </>}
 
       {view === "actions" && <>
-      {/* 6. Next actions */}
-      <section className="db-section">
-        <article className="db-card">
-          <div className="card-head">
-            <div><h2 className="card-title">{t("actions.title")}</h2><p className="card-sub">{t("actions.sub")}</p></div>
-            {actions.length > 0 && <p className="card-sub">{t("actions.count", { n: actions.length })}</p>}
-          </div>
-          {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
-            <ol className="actions">
-              {actions.map((a, i) => (
-                <li className="act" key={a.id}>
-                  <span className="act-num" aria-hidden="true">{i + 1}</span>
-                  <div className="act-body">
-                    <div className="act-meta">
-                      <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
-                      <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
-                      <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
-                    </div>
-                    <div className="act-cols">
-                      <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
-                      <div className="do"><p className="act-k">{t("act.recommended")}</p><p className="act-v">{t(`act.${a.id}.action` as Key)}</p></div>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="card-note">{t("issues.cert", { n: fmtInt(issues.cert.n), p: fmtPct(issues.cert.rate) })}</p>
-        </article>
+      {/* 6. Next actions: all time and the internship campaign */}
+      <section className="db-section db-grid">
+        <ActionList title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} />
+        {campIssues
+          ? <ActionList title={`${t("actions.title")} · ${t("funnel.camp", { date: campDate })}`} sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} />
+          : <article className="db-card col-6"><h2 className="card-title">{t("funnel.camp", { date: campDate })}</h2><p className="card-sub">{t("funnel.campNone", { date: campDate })}</p></article>}
       </section>
 
       </>}
@@ -623,6 +627,38 @@ function Snapshots({ run, t }: { run: Run; t: T }) {
         {cols.length > 1 && <p className="card-note">{t("snap.deltaNote")}</p>}
       </article>
     </section>
+  );
+}
+
+function ActionList({ title, sub, actions, cert, t }: { title: string; sub: string; actions: Action[]; cert: Issue; t: T }) {
+  return (
+    <article className="db-card col-6">
+      <div className="card-head">
+        <div><h2 className="card-title">{title}</h2><p className="card-sub">{sub}</p></div>
+        {actions.length > 0 && <p className="card-sub">{t("actions.count", { n: actions.length })}</p>}
+      </div>
+      {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
+        <ol className="actions">
+          {actions.map((a, i) => (
+            <li className="act" key={a.id}>
+              <span className="act-num" aria-hidden="true">{i + 1}</span>
+              <div className="act-body">
+                <div className="act-meta">
+                  <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
+                  <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
+                  <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
+                </div>
+                <div className="act-cols">
+                  <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
+                  <div className="do"><p className="act-k">{t("act.recommended")}</p><p className="act-v">{t(`act.${a.id}.action` as Key)}</p></div>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="card-note">{t("issues.cert", { n: fmtInt(cert.n), p: fmtPct(cert.rate) })}</p>
+    </article>
   );
 }
 
