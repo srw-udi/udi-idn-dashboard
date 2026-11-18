@@ -161,6 +161,7 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 .stat-num { margin: var(--s-1) 0 0; font-size: 28px; font-weight: 600; line-height: 1.05; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .is-3 .stat-num { font-size: 36px; }
 .stat-delta { margin: 0; font-size: var(--type-caption); font-weight: 600; line-height: 1.4; color: var(--soft-ink); }
+.is-up { color: var(--ok); } .is-down { color: var(--bad); }
 .stat-foot { margin: 0; font-size: var(--type-caption); line-height: 1.5; color: var(--muted); }
 
 /* Definition buttons and tooltip */
@@ -221,6 +222,8 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 .snap-table thead .snap-official .snap-at { color: var(--ink); font-weight: 700; }
 .snap-table tbody .snap-official .snap-num { font-size: var(--type-body); font-weight: 700; color: var(--ink); }
 .snap-table .snap-previous, .snap-table .snap-live { color: var(--muted); }
+.cell-sub { display: block; font-size: var(--type-caption); color: var(--muted); }
+.cell-sub .is-up, .cell-sub .is-down { font-weight: 600; }
 .rate-num { display: block; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mini { display: block; height: 6px; margin-top: 6px; border-radius: var(--r-full); background: var(--track); overflow: hidden; }
 .mini span { display: block; height: 100%; border-radius: var(--r-full); background: var(--chart-1); }
@@ -392,6 +395,11 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 /* Trend (line charts) */
 .trend-tools { display: flex; justify-content: flex-end; margin: calc(-1 * var(--s-3)) 0 var(--s-2); }
 .trend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); margin-top: var(--s-4); }
+.trend.funnel-trend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.insight { display: grid; gap: var(--s-2); }
+.insight-list { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s-2); font-size: var(--type-body); line-height: 1.6; color: var(--soft-ink); }
+.insight-list b { color: var(--ink); }
+.funnel-trend-head { margin: var(--s-6) 0 0; padding-top: var(--s-5); border-top: 1px solid var(--line); }
 .panel-title { margin: 0 0 var(--s-2); font-size: var(--type-small); font-weight: 700; color: var(--ink); }
 .panel-title .muted { font-weight: 500; }
 .chart { position: relative; height: auto; padding-bottom: 18px; }   /* overrides the draft's fixed 176px */
@@ -441,3 +449,10 @@ a.brand { text-decoration: none; }
 .tab[aria-current="page"] { background: var(--active); color: var(--ink); font-weight: 700; }
 .tabs::-webkit-scrollbar { display: none; }
 @media (min-width: 769px) { .filters { position: sticky; top: 0; } }
+
+/* Action AI views: Overview / Detailed data / Next actions */
+.subtabs { display: flex; gap: var(--s-1); margin: 0 0 var(--s-6); padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.subtabs a { display: inline-flex; align-items: center; gap: var(--s-2); padding: 8px 14px; border-radius: var(--r-full); color: var(--soft-ink); font-size: var(--type-body); font-weight: 600; line-height: 1.4; text-decoration: none; white-space: nowrap; }
+.subtabs a:hover { background: var(--hover); }
+.subtabs a[aria-current="page"] { background: var(--active); color: var(--ink); font-weight: 700; }
+.subtabs .count { min-width: 20px; padding: 0 6px; border-radius: var(--r-full); background: var(--bad-bg); color: var(--ink); font-size: var(--type-caption); font-weight: 700; line-height: 20px; text-align: center; }

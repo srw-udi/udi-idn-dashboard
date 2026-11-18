@@ -68,3 +68,37 @@ export function lastPeriods(trend: Trend, n: number): Trend {
     },
   };
 }
+
+const addDays = (day: string, n: number) => { const d = toDate(day); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const sum = (rows: DailyRow[], k: TrendKind, from: string, to: string) =>
+  rows.filter((r) => r.kind === k && r.day >= from && r.day <= to).reduce((n, r) => n + r.n, 0);
+
+export type Span = { from: string; to: string };
+export type WeekToDate = { now: Span; prev: Span; n: Record<TrendKind, { now: number; prev: number }> };
+
+/** This week (Monday through the cutoff day) against the same weekdays of last week. */
+export function weekToDate(rows: DailyRow[], cutoffDay: string): WeekToDate {
+  const now = { from: periodOf(cutoffDay, "week"), to: cutoffDay };
+  const prev = { from: addDays(now.from, -7), to: addDays(cutoffDay, -7) };
+  const n = {} as WeekToDate["n"];
+  for (const k of KINDS) n[k] = { now: sum(rows, k, now.from, now.to), prev: sum(rows, k, prev.from, prev.to) };
+  return { now, prev, n };
+}
+
+export type WeekRow = { week: string; days: number } & Record<TrendKind, number>;
+
+/** One row per Monday-week from the week holding `fromDay` to the cutoff; `days` < 7 for the week still running. */
+export function weeksSince(rows: DailyRow[], fromDay: string, cutoffDay: string): WeekRow[] {
+  const out: WeekRow[] = [];
+  for (let w = periodOf(fromDay, "week"); w <= cutoffDay; w = addDays(w, 7)) {
+    const to = addDays(w, 6) < cutoffDay ? addDays(w, 6) : cutoffDay;
+    out.push({
+      week: w, days: Math.round((toDate(to).getTime() - toDate(w).getTime()) / 864e5) + 1,
+      join: sum(rows, "join", w, to), start: sum(rows, "start", w, to), complete: sum(rows, "complete", w, to),
+    });
+  }
+  return out;
+}
+
+/** The Monday of a day's week. */
+export const mondayOf = (day: string) => periodOf(day, "week");

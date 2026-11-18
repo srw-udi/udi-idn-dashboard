@@ -168,3 +168,14 @@ SELECT 'start', to_char(f.first_at + interval '7 hours', 'YYYY-MM-DD'), count(*)
 UNION ALL
 SELECT 'complete', to_char(pc.cert_at + interval '7 hours', 'YYYY-MM-DD'), count(*) FROM rep r JOIN pcert pc ON pc.person = r.person
  WHERE r.nsteps > 0 AND r.is_edu GROUP BY 2`;
+
+// The funnel by sign-up week: QUALITY_CHAIN's people and stage filters, grouped
+// by the Monday (Jakarta) of joined_at. The weeks add up to the funnel (checked before use).
+export const FUNNEL_WEEKLY = QUALITY_CHAIN.slice(0, QUALITY_CHAIN.indexOf(CHAIN_SELECT)) + `
+SELECT to_char(date_trunc('week', r.joined_at + interval '7 hours'), 'YYYY-MM-DD') AS week,
+  count(*) AS people,
+  count(*) FILTER (WHERE r.nsteps > 0) AS started,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.mo_max >= 1) AS reached_s2,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.is_edu) AS course_completers,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.is_edu AND r.person IN (SELECT person FROM cert_p)) AS certified_completers
+FROM rep r GROUP BY 1 ORDER BY 1`;

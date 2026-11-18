@@ -9,11 +9,13 @@ import { LEGACY } from "@/lib/kpi/legacy";
 import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
-import { trendMatches } from "@/lib/kpi/trend";
+import { trendMatches, weekToDate, weeksSince, type DailyRow, type TrendKind } from "@/lib/kpi/trend";
 import { lastDays, nextActions, sinceDay } from "@/lib/kpi/actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
-import { TrendCharts } from "@/components/TrendCharts";
+import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
+import { COHORT_STAGES, cohortMatches, cohortSince, type CohortRow } from "@/lib/kpi/cohort";
+import { FunnelTrend, TrendCharts } from "@/components/TrendCharts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;   // only the first view after a deploy computes the count
@@ -26,7 +28,12 @@ const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const dayLabel = (day: string, lang: Lang) =>
   new Date(day + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", timeZone: "UTC" });
 
-export default async function KpiPage() {
+type View = "overview" | "detail" | "actions";
+const VIEWS: View[] = ["overview", "detail", "actions"];
+
+export default async function KpiPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const { view: v } = await searchParams;
+  const view: View = VIEWS.includes(v as View) ? (v as View) : "overview";
   const user = await requireRole("view");
   const lang = await getLang();
   const t = translator(lang);
@@ -47,14 +54,14 @@ export default async function KpiPage() {
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} />}
+            : <Figures run={run} t={t} lang={lang} view={view} />}
         </div>
       </main>
     </>
   );
 }
 
-function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
+function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: View }) {
   const { snapshot: s, quality: q } = run;
   const c = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
   const k = kpis(c);
@@ -69,6 +76,15 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
   const kstDate = (iso: string) => utcToKst(iso.replace("T", " ").replace("Z", ""));
 
   const top = issues.ranked[0];
+
+  // Funnel trend: complete sign-up weeks only (the running one would read as a drop), last 12.
+  const cohortOk = !!run.cohort && cohortMatches(run.cohort, q.launchpad);
+  const fullWeeks = cohortOk
+    ? [...run.cohort!].sort((a, b) => (a.week < b.week ? -1 : 1))
+        .filter((r) => Date.parse(r.week) + 7 * 864e5 <= Date.parse(day) && r.signups > 0).slice(-12)
+    : [];
+  const ftPanels = ([["starters", "ftrend.start"], ["reachedS2", "ftrend.s2"], ["finishers", "ftrend.fin"], ["completers", "ftrend.done"]] as const)
+    .map(([s, title]) => ({ title: t(title), periods: fullWeeks.map((r) => r.week), values: fullWeeks.map((r) => r[s] / r.signups) }));
 
   // Headline: the internship campaign only, from its first day to the cutoff (live daily data).
   const since = (kind: "join" | "start" | "complete") => sinceDay(trend, kind, CAMPAIGN_START, day);
@@ -117,13 +133,22 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
 
   return (
     <>
+      <nav className="subtabs" aria-label={t("view.label")}>
+        {VIEWS.map((v) => (
+          <a key={v} href={v === "overview" ? "?" : `?view=${v}`} aria-current={view === v ? "page" : undefined}>
+            {t(`view.${v}` as Key)}{v === "actions" && actions.length > 0 && <span className="count">{actions.length}</span>}
+          </a>
+        ))}
+      </nav>
+
+      {view === "overview" && <>
       {/* 1. Are we on track? */}
       <section className="hero" aria-live="polite">
         <p className="scope">{t("app.scope")} · {t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}</p>
         <h2 className="verdict">{campJoin === null ? t("hero.campaignNone") : t("hero.campaign", { date: campDate, n: fmtInt(campJoin) })}</h2>
         <p className="lead">
           {campJoin !== null && t("hero.campaignLead", { s: fmtInt(campStart), c: fmtInt(campDone) })}{" "}
-          {actions.length > 0 && <a href="#actions">{t("hero.actionsLink", { n: actions.length })}</a>}
+          {actions.length > 0 && <a href="?view=actions">{t("hero.actionsLink", { n: actions.length })}</a>}
         </p>
         <p className="card-note">
           {campJoin !== null && <>{t("hero.campaignNote", { date: campDate, day: dayLabel(day, lang) })} </>}
@@ -131,7 +156,9 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
         </p>
       </section>
 
-      {run.source === "live" && <Snapshots run={run} t={t} />}
+
+      {trend && <WeekProgress part="summary" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} />}
+
 
       {/* 2. Headline cards */}
       <section className="db-section kpis" aria-label={t("kpi.headline")}>
@@ -143,6 +170,31 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
           <Card label={t("kpi.completers")} def={t("kpi.def.completers")} value={fmtInt(c.completers.total)} delta={delta("complete")}
                 foot={t("kpi.completionRate", { p: fmtPct(k.completionRate), q: fmtPct(k.completionOfStarters) })} />
         </div>
+      </section>
+
+      <section className="db-section">
+        <article className="db-card">
+          <div className="card-head"><div>
+            <h2 className="card-title">{t("chart.funnel.title")}</h2>
+            <p className="card-sub">{t("chart.funnel.sub")}</p>
+          </div></div>
+          <FunnelBars stages={funnelStages} steps={funnelSteps} bigLabel={t("flag.big")} />
+          {fullWeeks.length > 1 && <>
+            <div className="funnel-trend-head">
+              <h3 className="card-title">{t("ftrend.title")}</h3>
+              <p className="card-sub">{t("ftrend.sub", { n: fullWeeks.length })}</p>
+            </div>
+            <FunnelTrend panels={ftPanels} weekOf={t("trend.weekOf")} />
+          </>}
+        </article>
+      </section>
+      </>}
+
+      {view === "detail" && <>
+      {run.source === "live" && <Snapshots run={run} t={t} />}
+
+
+      <section className="db-section kpis" aria-label={t("kpi.headline")}>
         <div className="stat-grid">
           <Card label={t("k.g1")} def={t("def.k.g1")} value={fmtPct(k.startRate)} delta={t("card.of", { a: fmtInt(c.starters.total), b: fmtInt(c.signups.total) })} foot={t("def.k.g1")} />
           <Card label={t("k.k1")} def={t("def.k.k1")} value={fmtPct(k.session1Completion)} delta={t("card.of", { a: fmtInt(c.reachedS2.total), b: fmtInt(c.starters.total) })} foot={t("def.k.k1")} />
@@ -151,16 +203,11 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
         </div>
       </section>
 
-      {/* 3. Funnel and platform split */}
-      <section className="db-section db-grid">
-        <article className="db-card col-7">
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("chart.funnel.title")}</h2>
-            <p className="card-sub">{t("chart.funnel.sub")}</p>
-          </div></div>
-          <FunnelBars stages={funnelStages} steps={funnelSteps} bigLabel={t("flag.big")} />
-        </article>
-        <article className="db-card col-5">
+      {trend && <WeekProgress part="table" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} />}
+
+
+      <section className="db-section">
+        <article className="db-card">
           <div className="card-head"><div>
             <h2 className="card-title">{t("pf.title")}</h2>
             <p className="card-sub">{t("pf.sub")}</p>
@@ -187,6 +234,9 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
           <p className="card-note">{t(startGap >= 0.1 ? "pf.noteGap" : "pf.noteNone", { gap: fmtPct(startGap) })}</p>
         </article>
       </section>
+
+      {run.cohort && <CohortFunnel rows={run.cohort} ok={cohortOk} day={day} t={t} lang={lang} />}
+
 
       {/* 4. Trend */}
       <section className="db-section">
@@ -242,37 +292,6 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
             </table>
           </div>
           <p className="card-note">{t("score.note")}</p>
-        </article>
-      </section>
-
-      {/* 6. Next actions */}
-      <section className="db-section" id="actions">
-        <article className="db-card">
-          <div className="card-head">
-            <div><h2 className="card-title">{t("actions.title")}</h2><p className="card-sub">{t("actions.sub")}</p></div>
-            {actions.length > 0 && <p className="card-sub">{t("actions.count", { n: actions.length })}</p>}
-          </div>
-          {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
-            <ol className="actions">
-              {actions.map((a, i) => (
-                <li className="act" key={a.id}>
-                  <span className="act-num" aria-hidden="true">{i + 1}</span>
-                  <div className="act-body">
-                    <div className="act-meta">
-                      <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
-                      <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
-                      <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
-                    </div>
-                    <div className="act-cols">
-                      <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
-                      <div className="do"><p className="act-k">{t("act.recommended")}</p><p className="act-v">{t(`act.${a.id}.action` as Key)}</p></div>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="card-note">{t("issues.cert", { n: fmtInt(issues.cert.n), p: fmtPct(issues.cert.rate) })}</p>
         </article>
       </section>
 
@@ -333,10 +352,221 @@ function Figures({ run, t, lang }: { run: Run; t: T; lang: Lang }) {
         </article>
       </section>
 
+      </>}
+
+      {view === "actions" && <>
+      {/* 6. Next actions */}
+      <section className="db-section">
+        <article className="db-card">
+          <div className="card-head">
+            <div><h2 className="card-title">{t("actions.title")}</h2><p className="card-sub">{t("actions.sub")}</p></div>
+            {actions.length > 0 && <p className="card-sub">{t("actions.count", { n: actions.length })}</p>}
+          </div>
+          {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
+            <ol className="actions">
+              {actions.map((a, i) => (
+                <li className="act" key={a.id}>
+                  <span className="act-num" aria-hidden="true">{i + 1}</span>
+                  <div className="act-body">
+                    <div className="act-meta">
+                      <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
+                      <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
+                      <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
+                    </div>
+                    <div className="act-cols">
+                      <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
+                      <div className="do"><p className="act-k">{t("act.recommended")}</p><p className="act-v">{t(`act.${a.id}.action` as Key)}</p></div>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="card-note">{t("issues.cert", { n: fmtInt(issues.cert.n), p: fmtPct(issues.cert.rate) })}</p>
+        </article>
+      </section>
+
+      </>}
+
       <footer className="foot">
         <p>{t("foot.source", { at: utcToKst(run.computedAt.replace("T", " ").slice(0, 19)) + " KST" })}</p>
       </footer>
     </>
+  );
+}
+
+const KINDS: [TrendKind, Key][] = [["join", "kpi.signups"], ["start", "kpi.starters"], ["complete", "kpi.completers"]];
+const spanLabel = (from: string, to: string, lang: Lang) => {
+  const f = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  return from === to ? f(from) : `${f(from)} – ${f(to)}`;
+};
+
+/** "▲ +5 (+50%)" with a direction class, or null when nothing changed. */
+function change(now: number, prev: number) {
+  const d = now - prev;
+  if (d === 0) return null;
+  const pct = prev ? ` (${d > 0 ? "+" : "−"}${fmtPct(Math.abs(d) / prev, 0)})` : "";
+  return { cls: d > 0 ? "is-up" : "is-down", text: `${d > 0 ? "▲ +" : "▼ −"}${fmtInt(Math.abs(d))}${pct}` };
+}
+
+/** Is this week going up or down: week-to-date against the same days of last week, then every campaign week. */
+function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[]; cohorts: CohortRow[]; day: string; t: T; lang: Lang; part: "summary" | "table" }) {
+  // Full days only: the cutoff day is still running, so the cards end the day before
+  // (on a Monday that compares the whole of last week with the week before).
+  const lastFull = new Date(Date.parse(day + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+  const w = weekToDate(rows, lastFull);
+  const weeks = weeksSince(rows, CAMPAIGN_START, day);
+  const big = biggestMove(w.n);
+  const [lw, pw] = lastTwoFull(weeks);
+  const [cw, cp] = cohorts.slice(-2).reverse();
+  const rate = (r: CohortRow, s: "starters") => r[s] / r.signups;
+  const pp = (a: number, b: number) => {
+    const d = Math.round((a - b) * 1000) / 10;
+    return d === 0 ? t("insight.same") : t("cohort.pp", { d: `${d > 0 ? "▲ +" : "▼ −"}${Math.abs(d).toFixed(1)}` });
+  };
+  if (part === "table") return (
+    <section className="db-section">
+      <WeekTable weeks={weeks} t={t} lang={lang} />
+    </section>
+  );
+  return (
+    <section className="db-section kpis" aria-label={t("week.title")}>
+      <div className="card-head"><div>
+        <h2 className="card-title">{t("week.title")}</h2>
+        <p className="card-sub">{t("week.sub", { now: spanLabel(w.now.from, w.now.to, lang), prev: spanLabel(w.prev.from, w.prev.to, lang) })}</p>
+      </div></div>
+      <article className="db-card insight">
+        <h3 className="card-title">{t("insight.title")}</h3>
+        <ul className="insight-list">
+          <li>
+            {t("insight.weekLead")}{" "}
+            {KINDS.map(([k, label], i) => {
+              const ch = change(w.n[k].now, w.n[k].prev);
+              const item = <>{t(label)} <span className={ch?.cls}>{ch ? ch.text : t("insight.same")}</span></>;
+              return <span key={k}>{i > 0 && " · "}{k === big ? <b>{item}</b> : item}</span>;
+            })}
+          </li>
+          {lw && pw && (() => {
+            const ch = change(lw.join, pw.join);
+            return <li>{t("insight.lastWeek", { n: fmtInt(lw.join), chg: ch ? ch.text : t("insight.same") })}</li>;
+          })()}
+          {cw && cp && (
+            <li>{t("insight.cohort", { s: fmtPct(rate(cw, "starters")), c1: pp(rate(cw, "starters"), rate(cp, "starters")) })}</li>
+          )}
+        </ul>
+      </article>
+      <div className="stat-grid is-3">
+        {KINDS.map(([k, label]) => {
+          const ch = change(w.n[k].now, w.n[k].prev);
+          return (
+            <article className="stat-card" key={k}>
+              <div className="stat-top"><span className="stat-label">{t(label)}</span></div>
+              <p className="stat-num">{fmtInt(w.n[k].now)}</p>
+              <p className={`stat-delta ${ch?.cls ?? ""}`}>{ch ? t("week.change", { d: ch.text }) : t("week.flat")}</p>
+              <p className="stat-foot">{t("week.lastWeek", { n: fmtInt(w.n[k].prev) })}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function WeekTable({ weeks, t, lang }: { weeks: ReturnType<typeof weeksSince>; t: T; lang: Lang }) {
+  return (
+      <article className="db-card">
+        <div className="card-head"><div>
+          <h2 className="card-title">{t("week.tableTitle")}</h2>
+          <p className="card-sub">{t("week.tableSub")}</p>
+        </div></div>
+        <div className="table-wrap">
+          <table className="db-table">
+            <thead><tr>
+              <th>{t("week.col.week")}</th>
+              {KINDS.map(([k, label]) => [
+                <th key={k} className="num">{t(label)}</th>,
+                <th key={k + "c"} className="num">{t("week.col.change")}</th>,
+              ])}
+            </tr></thead>
+            <tbody>
+              {weeks.map((x, i) => {
+                const prev = weeks[i - 1];
+                const running = x.days < 7;
+                return (
+                  <tr key={x.week}>
+                    <td data-label={t("week.col.week")}>
+                      {dayLabel(x.week, lang)}{running && <span className="muted"> · {t("week.soFar", { n: x.days })}</span>}
+                    </td>
+                    {KINDS.map(([k, label]) => {
+                      const ch = prev && !running ? change(x[k], prev[k]) : null;
+                      return [
+                        <td key={k} className="num" data-label={t(label)}>{fmtInt(x[k])}</td>,
+                        <td key={k + "c"} className={`num ${ch?.cls ?? "muted"}`} data-label={t("week.col.change")}>{ch ? ch.text : "–"}</td>,
+                      ];
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="card-note">{t("week.tableNote")}</p>
+      </article>
+  );
+}
+
+/** The funnel by sign-up week since the campaign: share of each week's sign-ups at every stage, and the change in points. */
+function CohortFunnel({ rows, ok, day, t, lang }: { rows: CohortRow[]; ok: boolean; day: string; t: T; lang: Lang }) {
+  const weeks = cohortSince(rows, CAMPAIGN_START);
+  const days = (w: string) => Math.min(7, Math.round((Date.parse(day) - Date.parse(w)) / 864e5) + 1);
+  const rate = (r: CohortRow, s: (typeof COHORT_STAGES)[number]) => (r.signups ? r[s] / r.signups : null);
+  return (
+    <section className="db-section">
+      <article className="db-card">
+        <div className="card-head"><div>
+          <h2 className="card-title">{t("cohort.title")}</h2>
+          <p className="card-sub">{t(ok ? "cohort.sub" : "cohort.mismatch")}</p>
+        </div></div>
+        {ok && <>
+          <div className="table-wrap">
+            <table className="db-table">
+              <thead><tr>
+                <th>{t("week.col.week")}</th>
+                {COHORT_STAGES.map((s) => <th key={s} className="num">{t(`stage.${s}` as Key)}</th>)}
+              </tr></thead>
+              <tbody>
+                {weeks.map((r, i) => {
+                  const prev = weeks[i - 1];
+                  const d = days(r.week);
+                  return (
+                    <tr key={r.week}>
+                      <td data-label={t("week.col.week")}>
+                        {dayLabel(r.week, lang)}{d < 7 && <span className="muted"> · {t("week.soFar", { n: d })}</span>}
+                      </td>
+                      <td className="num" data-label={t("stage.signups")}><span className="rate-num">{fmtInt(r.signups)}</span></td>
+                      {COHORT_STAGES.slice(1).map((s) => {
+                        const now = rate(r, s), was = prev && d === 7 ? rate(prev, s) : null;   // a running week is not compared
+                        const dp = now !== null && was !== null ? Math.round((now - was) * 1000) / 10 : null;
+                        return (
+                          <td key={s} className="num" data-label={t(`stage.${s}` as Key)}>
+                            <span className="rate-num">{fmtPct(now)}</span>
+                            <span className="cell-sub">
+                              {fmtInt(r[s])}
+                              {dp !== null && dp !== 0 && <> · <span className={dp > 0 ? "is-up" : "is-down"}>{t("cohort.pp", { d: `${dp > 0 ? "▲ +" : "▼ −"}${Math.abs(dp).toFixed(1)}` })}</span></>}
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="card-note">{t("cohort.note")}</p>
+        </>}
+      </article>
+    </section>
   );
 }
 

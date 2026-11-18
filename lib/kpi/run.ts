@@ -17,8 +17,9 @@ import { unstable_cache } from "next/cache";
 import { hourCutoff } from "@/lib/format";
 import { DATALABS_RUN } from "./datalabs";
 import { liveIsNewer, pickOfficial } from "./snapshots";
-import { trendDaily, recentSnapshots, qualityChain, type LatestSnapshot, type QualityRow } from "@/lib/lms/figures";
+import { funnelWeekly, trendDaily, recentSnapshots, qualityChain, type LatestSnapshot, type QualityRow } from "@/lib/lms/figures";
 import type { DailyRow } from "./trend";
+import type { CohortRow } from "./cohort";
 
 export const REFRESH_SECONDS = 1800;
 
@@ -31,6 +32,7 @@ export type Run = {
   snapshot: LatestSnapshot;     // that Slack post
   quality: QualityRow;
   trend: DailyRow[] | null;     // Launchpad per day; live only
+  cohort: CohortRow[] | null;   // Launchpad funnel by sign-up week; live only
   computedAt: string;
   source: "live" | "datalabs";
   previous: Count | null;       // the official post before, for comparison
@@ -49,14 +51,15 @@ export async function latestRun(): Promise<Run | null> {
     console.error(`kpi: ${what} failed`, e);
     return null;
   };
-  const [official, trend, before, hourly] = await Promise.all([
+  const [official, trend, cohort, before, hourly] = await Promise.all([
     qualityAt(snapshot.t),
     trendAt(snapshot.t),
+    cohortAt(snapshot.t).catch(quiet("funnel by week")),
     previous ? qualityAt(previous.t).catch(quiet("previous post")) : null,
     hourlyCount().catch(quiet("hourly count")),
   ]);
   return {
-    t: snapshot.t, snapshot, quality: official.quality, trend, computedAt: official.computedAt, source: "live",
+    t: snapshot.t, snapshot, quality: official.quality, trend, cohort, computedAt: official.computedAt, source: "live",
     previous: previous && before ? { t: previous.t, quality: before.quality } : null,
     live: hourly && liveIsNewer(hourly.t, snapshot.t) ? { t: hourly.t, quality: hourly.quality } : null,
   };
@@ -75,6 +78,7 @@ async function countQuality(t: string) {
 // The cache key includes t; bump the version when the queries change, so an old result is not reused.
 const qualityAt = unstable_cache(countQuality, ["kpi-official-quality-v1"], { revalidate: false, tags: ["kpi-official"] });
 const trendAt = unstable_cache(trendDaily, ["kpi-official-trend-v1"], { revalidate: false, tags: ["kpi-official"] });
+const cohortAt = unstable_cache(funnelWeekly, ["kpi-official-cohort-v1"], { revalidate: false, tags: ["kpi-official"] });
 
 const hourlyCount = unstable_cache(
   async () => countQuality(hourCutoff(new Date())),
