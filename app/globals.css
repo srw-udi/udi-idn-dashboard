@@ -188,16 +188,14 @@ html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 .card-note { margin: var(--s-4) 0 0; font-size: var(--type-small); line-height: 1.5; color: var(--soft-ink); }
 .empty-note { margin: 0; font-size: var(--type-body); color: var(--muted); }
 .funnel { display: grid; gap: var(--s-2); }
-.f-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 48px; align-items: center; gap: var(--s-4); }
+.f-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 56px; align-items: center; gap: var(--s-4); }
 .f-label { display: grid; gap: 2px; }
 .f-name { font-size: var(--type-body); font-weight: 700; line-height: 1.3; color: var(--ink); }
 .f-count { font-size: var(--type-caption); line-height: 1.4; color: var(--muted); }
-.f-bar { position: relative; height: 30px; background: var(--track); border-radius: 0 var(--r-xs) var(--r-xs) 0; overflow: hidden; }
-.f-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--chart-1); border-radius: 0 var(--r-xs) var(--r-xs) 0; }
-.f-lost { position: absolute; top: 0; bottom: 0; }
-.f-lost.is-big { background: var(--bad-bg); box-shadow: inset 2px 0 0 var(--surface); }
+.f-bar { position: relative; height: 30px; }
+.f-fill { position: absolute; top: 0; bottom: 0; background: var(--chart-1); border-radius: var(--r-xs); }
 .f-val { text-align: right; font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
-.f-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-left: calc(150px + var(--s-4)); padding: var(--s-1) 0 var(--s-2); }
+.f-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); margin: 0 calc(56px + var(--s-4)) 0 calc(150px + var(--s-4)); padding: var(--s-1) 0 var(--s-2); }
 .f-loss { font-size: var(--type-small); line-height: 1.4; color: var(--soft-ink); }
 .f-step .flag { display: inline-flex; padding: 5px 9px; border-radius: var(--r-full); background: var(--bad-bg); color: var(--ink); font-size: var(--type-caption); font-weight: 700; line-height: 1; }
 
@@ -296,9 +294,9 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
   .act-cols { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
   .todo { grid-template-columns: minmax(0, 1fr); }
   .todo-status { justify-self: start; }
-  .f-row { grid-template-columns: minmax(0, 1fr) 48px; grid-template-areas: "label val" "bar bar"; row-gap: var(--s-2); }
+  .f-row { grid-template-columns: minmax(0, 1fr) 56px; grid-template-areas: "label val" "bar bar"; row-gap: var(--s-2); }
   .f-label { grid-area: label; } .f-val { grid-area: val; } .f-bar { grid-area: bar; }
-  .f-step { margin-left: 0; }
+  .f-step { margin: 0; }
   /* Scorecard becomes a list of cards: one block per program */
   .db-table thead { display: none; }
   .db-table, .db-table tbody, .db-table tr, .db-table td { display: block; width: 100%; }
