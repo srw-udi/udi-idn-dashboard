@@ -104,6 +104,9 @@ button, select { font-family: var(--font); }
 .lang-switch button:hover { color: var(--on-band); }
 .lang-switch button[aria-pressed="true"] { background: #FFFFFF; color: var(--gray-8); font-weight: 700; }
 .lang-switch button:focus-visible { outline-color: #FFFFFF; }
+/* Theme: icon-only, same pill as the language switch */
+.theme-switch button { display: inline-flex; align-items: center; justify-content: center; padding: 5px 8px; }
+.theme-switch svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Korean: keep words together when wrapping (brand rule) */
 html[lang="ko"] body { word-break: keep-all; overflow-wrap: anywhere; }
 
