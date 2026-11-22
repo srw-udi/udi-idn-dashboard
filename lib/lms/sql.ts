@@ -3,8 +3,8 @@
 // ("YYYY-MM-DD HH:MI:SS"); timestamps there are UTC in `timestamp` columns and
 // are never converted.
 
-/** The latest Slack run. T = taken_at rounded UP to the whole second (spec §3). */
-export const LATEST_SNAPSHOT = `
+/** Slack runs, newest first. T = taken_at rounded UP to the whole second (spec §3). */
+const SNAPSHOTS = `
 SELECT to_char(taken_at, 'YYYY-MM-DD HH24:MI:SS.US') AS taken_at,
        to_char(date_trunc('second', taken_at)
                + CASE WHEN taken_at > date_trunc('second', taken_at) THEN interval '1 second' ELSE interval '0' END,
@@ -12,7 +12,11 @@ SELECT to_char(taken_at, 'YYYY-MM-DD HH24:MI:SS.US') AS taken_at,
        track1_participants, track1_graduates, track1_certificates,
        lp_participants, lp_graduates, lp_certificates,
        total_participants, total_graduates
-FROM ops_run_snapshots ORDER BY taken_at DESC LIMIT 1`;
+FROM ops_run_snapshots ORDER BY taken_at DESC`;
+
+export const LATEST_SNAPSHOT = `${SNAPSHOTS} LIMIT 1`;
+/** Enough rows to find the two latest 10:00/17:00 KST posts past a manual rerun or two. */
+export const RECENT_SNAPSHOTS = `${SNAPSHOTS} LIMIT 6`;
 
 /**
  * The Slack post's Launchpad count, copied from actionailms lib/ops-launchpad.ts
@@ -164,3 +168,15 @@ SELECT 'start', to_char(f.first_at + interval '7 hours', 'YYYY-MM-DD'), count(*)
 UNION ALL
 SELECT 'complete', to_char(pc.cert_at + interval '7 hours', 'YYYY-MM-DD'), count(*) FROM rep r JOIN pcert pc ON pc.person = r.person
  WHERE r.nsteps > 0 AND r.is_edu GROUP BY 2`;
+
+// The funnel by sign-up day: QUALITY_CHAIN's people and stage filters, grouped
+// by the Jakarta day of joined_at (weeks and the campaign funnel are summed from it).
+// The days add up to the funnel (checked before use).
+export const FUNNEL_DAILY = QUALITY_CHAIN.slice(0, QUALITY_CHAIN.indexOf(CHAIN_SELECT)) + `
+SELECT to_char(r.joined_at + interval '7 hours', 'YYYY-MM-DD') AS day,
+  count(*) AS people,
+  count(*) FILTER (WHERE r.nsteps > 0) AS started,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.mo_max >= 1) AS reached_s2,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.is_edu) AS course_completers,
+  count(*) FILTER (WHERE r.nsteps > 0 AND r.is_edu AND r.person IN (SELECT person FROM cert_p)) AS certified_completers
+FROM rep r GROUP BY 1 ORDER BY 1`;

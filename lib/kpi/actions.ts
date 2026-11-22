@@ -30,3 +30,9 @@ export function lastDays(rows: DailyRow[] | null, kind: TrendKind, lastDay: stri
   const start = new Date(end.getTime() - (days - 1) * 864e5).toISOString().slice(0, 10);
   return rows.filter((r) => r.kind === kind && r.day >= start && r.day <= lastDay).reduce((n, r) => n + r.n, 0);
 }
+
+/** People from `fromDay` through `lastDay` (Jakarta dates, both included), or null without daily data. */
+export function sinceDay(rows: DailyRow[] | null, kind: TrendKind, fromDay: string, lastDay: string): number | null {
+  if (!rows) return null;
+  return rows.filter((r) => r.kind === kind && r.day >= fromDay && r.day <= lastDay).reduce((n, r) => n + r.n, 0);
+}

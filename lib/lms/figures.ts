@@ -1,9 +1,10 @@
 // lib/lms/figures.ts — the live Launchpad half of the dashboard, read at the
-// time of the latest Slack run so both show the same cutoff.
+// time of a Slack run (official) or at the start of the hour (quick look).
 import { readOnly } from "./client";
-import { LATEST_SNAPSHOT, QUALITY_CHAIN, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY } from "./sql";
+import { LATEST_SNAPSHOT, QUALITY_CHAIN, RECENT_SNAPSHOTS, SLACK_LAUNCHPAD_COUNTS, TREND_DAILY, FUNNEL_DAILY } from "./sql";
 import type { DailyRow, TrendKind } from "@/lib/kpi/trend";
 import type { Snapshot, Stage } from "@/lib/kpi/combine";
+import type { CohortDay } from "@/lib/kpi/cohort";
 
 type Row = Record<string, string | number | null>;
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -12,7 +13,15 @@ export type LatestSnapshot = Snapshot & { takenAt: string; t: string };
 
 export async function latestSnapshot(): Promise<LatestSnapshot | null> {
   const [r] = await readOnly<Row>(LATEST_SNAPSHOT);
-  if (!r) return null;
+  return r ? toSnapshot(r) : null;
+}
+
+/** The last few Slack runs, newest first (lib/kpi/snapshots.ts picks the official ones). */
+export async function recentSnapshots(): Promise<LatestSnapshot[]> {
+  return (await readOnly<Row>(RECENT_SNAPSHOTS)).map(toSnapshot);
+}
+
+function toSnapshot(r: Row): LatestSnapshot {
   return {
     takenAt: String(r.taken_at), t: String(r.t),
     track1Participants: n(r.track1_participants)!, track1Graduates: n(r.track1_graduates)!,
@@ -53,4 +62,13 @@ export async function slackRecount(takenAt: string) {
 export async function trendDaily(t: string): Promise<DailyRow[]> {
   const rows = await readOnly<Row>(TREND_DAILY, [t]);
   return rows.map((r) => ({ kind: String(r.kind) as TrendKind, day: String(r.day), n: n(r.n)! }));
+}
+
+/** Launchpad funnel by sign-up day (Jakarta), at T. */
+export async function funnelDaily(t: string): Promise<CohortDay[]> {
+  const rows = await readOnly<Row>(FUNNEL_DAILY, [t]);
+  return rows.map((r) => ({
+    day: String(r.day), signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
+    finishers: n(r.course_completers)!, completers: n(r.certified_completers)!,
+  }));
 }

@@ -53,11 +53,33 @@ export function TrendCharts({ rows, cutoffDay, labels }: { rows: DailyRow[]; cut
   );
 }
 
-function Line({ periods, values, grain, weekOf }: { periods: string[]; values: number[]; grain: Grain; weekOf: string }) {
+type LineProps = {
+  periods: string[]; values: number[]; grain: Grain; weekOf: string;
+  fmtValue?: (v: number) => string; fmtTick?: (v: number) => string; top?: number;
+};
+
+/** The learner funnel by sign-up week: one small line per stage, % of that week's sign-ups. */
+export function FunnelTrend({ panels, weekOf }: { panels: { title: string; periods: string[]; values: number[] }[]; weekOf: string }) {
+  const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+  const tick = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <div className="trend funnel-trend">
+      {panels.map((p) => (
+        <div key={p.title}>
+          <p className="panel-title">{p.title}</p>
+          <Line periods={p.periods} values={p.values} grain="week" weekOf={weekOf} fmtValue={pct} fmtTick={tick}
+                top={niceMax(Math.max(0.01, ...p.values))} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Line({ periods, values, grain, weekOf, fmtValue = fmt, fmtTick = short, top: fixedTop }: LineProps) {
   const [hover, setHover] = useState<number | null>(null);
   const n = values.length;
   if (n === 0) return null;
-  const top = niceMax(Math.max(...values));
+  const top = fixedTop ?? niceMax(Math.max(...values));
   const x = (i: number) => PAD.l + (n === 1 ? 0 : (i / (n - 1)) * (W - PAD.l - PAD.r));
   const y = (v: number) => PAD.t + (1 - v / top) * (H - PAD.t - PAD.b);
   const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
@@ -81,7 +103,7 @@ function Line({ periods, values, grain, weekOf }: { periods: string[]; values: n
   return (
     <div className="chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-           aria-label={`${label(periods[n - 1])}: ${fmt(values[n - 1])}`}
+           aria-label={`${label(periods[n - 1])}: ${fmtValue(values[n - 1])}`}
            onMouseMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
            onMouseLeave={() => setHover(null)}
            onTouchStart={(e) => pick(e.touches[0].clientX, e.currentTarget.getBoundingClientRect())}>
@@ -95,14 +117,14 @@ function Line({ periods, values, grain, weekOf }: { periods: string[]; values: n
       {/* Text and dots outside the stretched SVG, so they keep their shape at any width */}
       <div className="chart-overlay">
         {[0, top / 2, top].map((v) => (
-          <span key={v} className="y-tick" style={{ top: `${(y(v) / H) * 100}%` }}>{short(v)}</span>
+          <span key={v} className="y-tick" style={{ top: `${(y(v) / H) * 100}%` }}>{fmtTick(v)}</span>
         ))}
         {ticks.map(({ i, p }) => (
           <span key={p} className={`x-tick${i === n - 1 ? " is-last" : ""}`} style={{ left: `${(x(i) / W) * 100}%` }}>{grain === "month" ? MONTHS[Number(p.slice(5, 7)) - 1] : dm(p)}</span>
         ))}
         <span className="dot" style={{ left: tipLeft, top: `${(y(values[h]) / H) * 100}%` }} />
         <span className={`tip${x(h) > W * 0.55 ? " is-left" : ""}`} style={{ left: tipLeft, top: `${(y(values[h]) / H) * 100}%` }}>
-          <b>{fmt(values[h])}</b> {label(periods[h])}
+          <b>{fmtValue(values[h])}</b> {label(periods[h])}
         </span>
       </div>
     </div>

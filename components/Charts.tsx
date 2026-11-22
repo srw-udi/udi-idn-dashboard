@@ -9,15 +9,15 @@ export type FunnelStage = { name: string; tip: string; count: string; per100: nu
 export type FunnelStep = { chip: string; loss: string; big: boolean };
 
 /**
- * The v0.3 draft's funnel: per 100 sign-ups, the lost part of each bar shaded,
- * and between stages the step rate, the people lost and the biggest drop-off.
+ * The learner funnel: one centered bar per stage, its width the % of sign-ups,
+ * so the bars narrow like a funnel; between stages the step rate, the people
+ * lost and the biggest drop-off.
  */
 export function FunnelBars({ stages, steps, bigLabel }: { stages: FunnelStage[]; steps: FunnelStep[]; bigLabel: string }) {
   return (
     <div className="funnel">
       {stages.map((s, i) => {
-        const prev = i > 0 ? stages[i - 1].per100 : null;
-        const lost = prev !== null ? Math.max(0, prev - s.per100) : 0;
+        const w = Math.max(s.per100, 1);   // a stage near 0% still shows a sliver
         const step = i > 0 ? steps[i - 1] : null;
         return (
           <div key={s.name}>
@@ -33,11 +33,10 @@ export function FunnelBars({ stages, steps, bigLabel }: { stages: FunnelStage[];
                 <span className="f-name" title={s.tip}>{s.name}</span>
                 <span className="f-count">{s.count}</span>
               </div>
-              <div className="f-bar" role="img" aria-label={`${s.name}: ${s.per100}`}>
-                <span className="f-fill" style={{ width: `${s.per100}%` }} />
-                {lost > 0 && <span className={`f-lost${step?.big ? " is-big" : ""}`} style={{ left: `${s.per100}%`, width: `${lost}%` }} />}
+              <div className="f-bar" role="img" aria-label={`${s.name}: ${s.per100}%`}>
+                <span className="f-fill" style={{ left: `${(100 - w) / 2}%`, width: `${w}%` }} />
               </div>
-              <div className="f-val">{s.per100}</div>
+              <div className="f-val">{s.per100}%</div>
             </div>
           </div>
         );

@@ -1,7 +1,7 @@
 // Next actions come from the loss ranking (Data Labs §6 Layer A), never a fixed list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextActions, lastDays } from "./actions";
+import { nextActions, lastDays, sinceDay } from "./actions";
 import { combine, rankIssues } from "./combine";
 import { LEGACY } from "./legacy";
 import { DATALABS_RUN } from "./datalabs";
@@ -35,4 +35,16 @@ test("last 7 days of a daily series, for the card deltas", () => {
   assert.equal(lastDays(rows, "join", "2026-11-08", 7), 10);   // 2–8 Nov
   assert.equal(lastDays(rows, "start", "2026-11-08", 7), 4);
   assert.equal(lastDays(null, "join", "2026-11-08", 7), null);
+});
+
+test("people since a start day, for the internship campaign headline", () => {
+  const rows = [
+    { kind: "join" as const, day: "2026-10-27", n: 9 },
+    { kind: "join" as const, day: "2026-10-28", n: 5 },
+    { kind: "join" as const, day: "2026-11-08", n: 3 },
+    { kind: "join" as const, day: "2026-11-09", n: 2 },   // after the cutoff
+  ];
+  assert.equal(sinceDay(rows, "join", "2026-10-28", "2026-11-08"), 8);
+  assert.equal(sinceDay(rows, "start", "2026-10-28", "2026-11-08"), 0);
+  assert.equal(sinceDay(null, "join", "2026-10-28", "2026-11-08"), null);
 });

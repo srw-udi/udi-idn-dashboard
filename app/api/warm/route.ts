@@ -1,7 +1,7 @@
-// /api/warm — refreshes the hourly count without a viewer (lib/kpi/run.ts:
-// a stale count is recounted in the background). Called by Vercel Cron
-// (vercel.json; Hobby allows each job once a day) and, for hourly freshness,
-// by any external scheduler with `Authorization: Bearer $CRON_SECRET`.
+// /api/warm — counts the new official Slack post and refreshes the hourly count
+// without a viewer (lib/kpi/run.ts). Called by Vercel Cron at 10:05 and 17:05
+// KST, just after each post (vercel.json; Hobby allows each job once a day) and,
+// for hourly freshness, by any external scheduler with `Authorization: Bearer $CRON_SECRET`.
 import { latestRun } from "@/lib/kpi/run";
 
 export const dynamic = "force-dynamic";
