@@ -138,6 +138,10 @@ export function completeness(d: ForCompleteness): number {
   return common.filter((v) => v.trim()).length + FORM_FIELDS[d.pipeline].filter((f) => (d.details[f] ?? "").trim()).length;
 }
 
+/** 2 = every field filled in, 1 = has a proposal link, 0 = the rest. Stored for the default order. */
+export const fillTier = (d: ForCompleteness): 0 | 1 | 2 =>
+  completeness(d) >= completenessTotal(d.pipeline) ? 2 : d.links.length > 0 ? 1 : 0;
+
 const ALL_TEXT: TextField[] = ["product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline"];
 
 export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links";

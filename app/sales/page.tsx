@@ -10,6 +10,7 @@ import { notFound } from "next/navigation";
 import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { SalesStatusSelect } from "@/components/SalesStatusSelect";
+import { HBars, WeeklyBars, type Tone } from "@/components/SalesCharts";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
@@ -27,6 +28,7 @@ type Stats = Awaited<ReturnType<typeof pipelineStats>>;
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
+const TONE: Record<Outcome, Tone> = { open: "open", won: "won", dropped: "dropped", none: "open" };
 const COLUMNS: Record<PipelineKind, string[]> = {
   clients: ["segment", "pic", "leadsOn", "nextSteps", "proposal"],
   partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
@@ -130,17 +132,27 @@ function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T
             <h2 className="card-title">{t("sales.byStatus")}</h2>
             <p className="card-sub">{t("sales.byStatusSubDb")}</p>
           </div></div>
-          <CountTable head={t("sales.col.status")} t={t}
-            rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, chip: CHIP[x.outcome], href: listHref(q, { status: x.key as ListQuery["status"], page: 1 }) }))} />
+          <HBars total={s.totals.all} emptyLabel={t("sales.empty")}
+            rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, tone: TONE[x.outcome], chip: CHIP[x.outcome], href: listHref(q, { status: x.key as ListQuery["status"], page: 1 }) }))} />
         </article>
         <article className="db-card col-6">
           <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
-          <CountTable rows={stats.segments} head={t("sales.col.segment")} t={t} />
+          <Counted rows={stats.segments} total={s.totals.all} t={t} />
           {q.pipeline !== "rfps" && stats.pics.length > 0 && <>
             <h3 className="panel-title sales-sub">{t("sales.byPic")}</h3>
-            <CountTable rows={stats.pics} head={t("sales.col.pic")} t={t} />
+            <Counted rows={stats.pics} total={s.totals.all} t={t} />
           </>}
         </article>
+        {stats.weeks.some((w) => w.label) && (
+          <article className="db-card col-12">
+            <div className="card-head"><div>
+              <h2 className="card-title">{t("sales.weekly")}</h2>
+              <p className="card-sub">{t("sales.weeklySub")}</p>
+            </div></div>
+            <WeeklyBars rows={stats.weeks} emptyLabel={t("sales.noWeek")} wonShare={(p) => t("sales.wonShare", { p })}
+              legend={{ won: t("sales.k.won"), open: t("sales.k.open"), dropped: t("sales.k.dropped") }} />
+          </article>
+        )}
       </section>
     </>
   );
@@ -264,29 +276,11 @@ function Stat({ label, value, foot, small }: { label: string; value: string | st
   );
 }
 
-function CountTable({ rows, head, t }: { rows: { label: string; count: number; chip?: string; href?: string }[]; head: string; t: T }) {
+function Counted({ rows, total, t }: { rows: { label: string; count: number }[]; total: number; t: T }) {
   if (rows.length === 0) return <p className="card-sub">{t("sales.dealsEmpty")}</p>;
-  const shown = rows.slice(0, TOP);
-  const rest = rows.slice(TOP).reduce((a, r) => a + r.count, 0);
-  return (
-    <table className="db-table">
-      <thead><tr><th>{head}</th><th className="num">{t("sales.col.count")}</th></tr></thead>
-      <tbody>
-        {shown.map((r) => {
-          const label = r.chip && r.label ? <span className={r.chip}>{r.label}</span> : r.label || <span className="muted">{t("sales.empty")}</span>;
-          return (
-            <tr key={r.label}>
-              <td data-label={head}>{r.href ? <Link href={r.href} className="plain-link">{label}</Link> : label}</td>
-              <td className="num" data-label={t("sales.col.count")}>{fmtInt(r.count)}</td>
-            </tr>
-          );
-        })}
-        {rest > 0 && (
-          <tr><td className="muted" data-label={head}>{t("sales.more", { n: fmtInt(rows.length - TOP) })}</td><td className="num" data-label={t("sales.col.count")}>{fmtInt(rest)}</td></tr>
-        )}
-      </tbody>
-    </table>
-  );
+  const rest = rows.slice(TOP);
+  return <HBars total={total} emptyLabel={t("sales.empty")} rows={rows.slice(0, TOP).map((r) => ({ ...r, tone: "series" as const }))}
+    more={{ label: t("sales.more", { n: fmtInt(rest.length) }), count: rest.reduce((a, r) => a + r.count, 0) }} />;
 }
 
 /** Name, then the role on its own line, then e-mail and WhatsApp. */
