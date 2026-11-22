@@ -64,6 +64,9 @@ SELECT
  * Data Labs KPI Calculation Spec §4, unchanged except the reference time is $1.
  * Returns one row: Launchpad person-level chain (Steps 1–8, no link check).
  */
+// Pre/post pairs keep only starters (rep.nsteps > 0). The filter sits in `rat`,
+// which already joins `rep`: joining `rep` again in `pers` made the planner loop
+// over the CTE once per survey answer (~39 s instead of ~1.7 s; same counts).
 export const QUALITY_CHAIN = String.raw`-- Launchpad person-level chain (reference implementation). Read-only. Returns one row of counts.
 WITH params AS (SELECT $1::timestamp AS t),
 ck AS (SELECT pc.program_id, s.kind || ':' || coalesce(s.video_id::text, s.quiz_id::text, s.survey_id::text, s.practice_id::text) AS k
@@ -121,10 +124,10 @@ ranked AS (SELECT a.*, (e.pid IS NOT NULL) AS is_edu, coalesce(p.nsteps, 0) AS n
            FROM acct a LEFT JOIN edu e USING (pid) LEFT JOIN per p USING (pid)),
 rep AS (SELECT * FROM ranked WHERE rn = 1),
 rat AS (SELECT r.profile_id AS pid, r.survey_id, q.sort_order AS so, (r.answers_json::jsonb -> q.id::text ->> 0) AS v
-        FROM survey_responses r JOIN rep ON rep.pid = r.profile_id JOIN survey_questions q ON q.survey_id = r.survey_id AND q.kind = 'rating'
+        FROM survey_responses r JOIN rep ON rep.pid = r.profile_id AND rep.nsteps > 0 JOIN survey_questions q ON q.survey_id = r.survey_id AND q.kind = 'rating'
         WHERE r.survey_id IN (1, 10) AND r.submitted_at <= (SELECT t FROM params) AND q.sort_order IN (0,1,2,3,4,5,6,7,8,9,10,11,13,14,15)),
 pp AS (SELECT pid, so, min(v::numeric) FILTER (WHERE survey_id = 1) AS pre, min(v::numeric) FILTER (WHERE survey_id = 10) AS post FROM rat WHERE v ~ '^[0-9]{1,2}$' GROUP BY 1, 2),
-pers AS (SELECT p.pid, avg(pre) AS pre, avg(post) AS post FROM pp p JOIN rep ON rep.pid = p.pid AND rep.nsteps > 0 WHERE pre IS NOT NULL AND post IS NOT NULL GROUP BY 1 HAVING count(DISTINCT so) = 15)
+pers AS (SELECT p.pid, avg(pre) AS pre, avg(post) AS post FROM pp p WHERE pre IS NOT NULL AND post IS NOT NULL GROUP BY 1 HAVING count(DISTINCT so) = 15)
 SELECT (SELECT string_agg(program_id::text, ',' ORDER BY program_id) FROM t1) AS t1_programs,
   (SELECT count(*) FROM acct) AS accounts,
   count(*) AS people,
