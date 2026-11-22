@@ -1,0 +1,34 @@
+// Action AI KPI dashboard — its own small Postgres database (not the LMS one).
+// Conventions follow the LMS: plural snake_case tables, enums as text.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+// URLs live in prisma.config.ts (Prisma 7): runtime DATABASE_URL, migrate DIRECT_URL.
+datasource db {
+  provider = "postgresql"
+}
+
+// Editors and admins. Every other udimpact.ai account is a viewer and needs no row.
+model Member {
+  email     String   @id                       // lower-cased
+  role      String                             // editor | admin
+  addedBy   String?  @map("added_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("members")
+}
+
+
+// Small app-wide settings, e.g. hidden_tabs = "priorities,sprint" (see lib/tabs.ts).
+model Setting {
+  key       String   @id
+  value     String
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
