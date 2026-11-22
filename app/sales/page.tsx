@@ -6,6 +6,8 @@
 // Search, filter and page live in the URL (lib/sales/list.ts): the database
 // returns one page of rows, and the cards are counted there (GROUP BY).
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { SalesStatusSelect } from "@/components/SalesStatusSelect";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
@@ -35,6 +37,7 @@ const TOP = 10;   // rows shown in the segment and PIC counts
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const user = await requireRole("view");
+  if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");

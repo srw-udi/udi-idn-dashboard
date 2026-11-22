@@ -6,7 +6,7 @@ import { LANGS, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import type { Viewer } from "@/lib/session";
 import { hiddenTabs } from "@/lib/settings";
-import { visibleDummyViews } from "@/lib/tabs";
+import { homeHref, tabHref, visibleTabs } from "@/lib/tabs";
 import { THEMES, type Theme } from "@/lib/theme";
 import { getTheme } from "@/lib/theme-cookie";
 import { TabNav } from "./TabNav";
@@ -33,10 +33,10 @@ const THEME_ICONS: Record<Theme, React.ReactNode> = {
 export async function Header({ lang, user }: Props) {
   const t = translator(lang);
   const theme = await getTheme();
+  const hidden = await hiddenTabs();
   const tabs = user
     ? [
-        { href: "/", label: t("nav.kpi") },
-        ...visibleDummyViews(await hiddenTabs()).map((v) => ({ href: `/${v}`, label: t(`tab.${v}` as Key) })),
+        ...visibleTabs(hidden).map((v) => ({ href: tabHref(v), label: t(v === "kpi" ? "nav.kpi" : (`tab.${v}` as Key)) })),
         ...(can(user.role, "admin") ? [{ href: "/admin", label: t("nav.admin") }] : []),
       ]
     : [];
@@ -44,7 +44,7 @@ export async function Header({ lang, user }: Props) {
     <>
       <header className="band">
         <div className="db-inner">
-          <Link href="/" className="brand">
+          <Link href={homeHref(hidden)} className="brand">
             {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
             <img src="/udimpact-logo.svg" alt="UD IMPACT" width={152} height={16} />
             <h1 className="brand-title">{t("app.title")}</h1>

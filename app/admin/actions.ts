@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { hiddenTabs, saveHiddenTabs } from "@/lib/settings";
-import { canToggleTabs, isToggleableTab, toggleTab } from "@/lib/tabs";
+import { canToggleTabs, checkTabChange, isToggleableTab, toggleTab } from "@/lib/tabs";
 
 const done = (q: string) => {
   revalidatePath("/admin");
@@ -47,7 +47,11 @@ export async function setTabHidden(formData: FormData) {
   if (!hasDashboardDb()) return done("err=no_db");
   const tab = String(formData.get("tab") ?? "");
   if (!isToggleableTab(tab)) return done("err=bad_tab");
-  await saveHiddenTabs(toggleTab(await hiddenTabs(), tab, formData.get("hide") === "1"), actor.email);
+  const hidden = await hiddenTabs();
+  const hide = formData.get("hide") === "1";
+  const err = checkTabChange(hidden, tab, hide);
+  if (err) return done(`err=${err}`);
+  await saveHiddenTabs(toggleTab(hidden, tab, hide), actor.email);
   revalidatePath("/", "layout");   // tab row and the draft
   done("ok=1");
 }
