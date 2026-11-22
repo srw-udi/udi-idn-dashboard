@@ -32,3 +32,65 @@ model Setting {
 
   @@map("app_settings")
 }
+
+// Sales deals (the /sales tab). Moved in once from the "IDN-Sales Status" sheet
+// (sales_imports), then edited in the dashboard by editors and admins.
+// Status ids are the standard list in lib/sales/deals.ts.
+model SalesDeal {
+  id            String       @id @default(cuid())
+  pipeline      String                                     // clients | partners | rfps
+  org           String
+  segment       String       @default("")
+  statusId      String       @map("status_id")
+  picName       String       @default("") @map("pic_name")
+  picEmail      String       @default("") @map("pic_email")
+  contactName   String       @default("") @map("contact_name")
+  contactRole   String       @default("") @map("contact_role")
+  contactEmail  String       @default("") @map("contact_email")
+  contactWa     String       @default("") @map("contact_wa")
+  details       Json         @default("{}")                // product, description, leadsOn, nextSteps, …
+  links         Json         @default("[]")                // [{ text, url }]
+  grantAmount   Float?       @map("grant_amount")
+  grantCurrency String       @default("") @map("grant_currency")
+  sourceRow     Int?         @map("source_row")            // row in the imported sheet
+  archivedAt    DateTime?    @map("archived_at")
+  createdBy     String       @map("created_by")
+  updatedBy     String       @map("updated_by")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+  events        SalesEvent[]
+
+  @@index([pipeline])
+  @@map("sales_deals")
+}
+
+// Who changed what and when: imported | created | status | edited | archived | restored.
+model SalesEvent {
+  id         String    @id @default(cuid())
+  dealId     String    @map("deal_id")
+  deal       SalesDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  kind       String
+  fromStatus String?   @map("from_status")
+  toStatus   String?   @map("to_status")
+  fields     String[]  @default([])
+  by         String
+  at         DateTime  @default(now())
+
+  @@index([dealId])
+  @@index([at])
+  @@map("sales_events")
+}
+
+// An uploaded workbook: parsed, previewed, then applied (or left).
+model SalesImport {
+  id        String    @id @default(cuid())
+  fileName  String    @map("file_name")
+  data      Json                                            // lib/sales/parse.ts SalesData
+  createdBy String    @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  appliedAt DateTime? @map("applied_at")
+  appliedBy String?   @map("applied_by")
+  dealCount Int?      @map("deal_count")
+
+  @@map("sales_imports")
+}

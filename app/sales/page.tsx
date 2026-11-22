@@ -1,15 +1,18 @@
-// The Sales tab: the sales team's "IDN-Sales Status" Google Sheet, read from its
-// .xlsx download (lib/sales/load.ts). Read-only: the sheet stays where people
-// edit. Everyone signed in sees the pipelines; contact details and the data
-// checks are for editors and admins (the members list in /admin).
+// The Sales tab: deals in the dashboard database (moved in once from the
+// "IDN-Sales Status" sheet in /admin/sales). Everyone signed in sees the
+// pipelines; editors and admins also see contacts, add deals, change status
+// and edit (lib/access.ts). Deals are archived, not deleted, by editors.
+import Link from "next/link";
 import { Header } from "@/components/Header";
+import { SalesStatusSelect } from "@/components/SalesStatusSelect";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
-import { requireRole } from "@/lib/session";
+import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
-import { loadSales } from "@/lib/sales/load";
-import { PIPELINES, waLink, type Deal, type Issue, type Money, type Outcome, type Pipeline, type PipelineKind } from "@/lib/sales/parse";
+import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { byCount, summarize } from "@/lib/sales/summary";
+import { listDeals, lastApplied, type SalesDealView } from "@/lib/sales/store";
+import { statusName, statusOptions } from "./shared";
 
 export const dynamic = "force-dynamic";
 
@@ -17,31 +20,69 @@ type T = ReturnType<typeof translator>;
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
+const COLUMNS: Record<PipelineKind, string[]> = {
+  clients: ["segment", "pic", "leadsOn", "nextSteps", "proposal"],
+  partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
+  rfps: ["segment", "grant", "timeline", "nextSteps", "proposal"],
+};
 
-export default async function SalesPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
-  const { p } = await searchParams;
+export default async function SalesPage({ searchParams }: { searchParams: Promise<{ p?: string; archived?: string; imported?: string }> }) {
+  const { p, archived, imported } = await searchParams;
   const kind: PipelineKind = PIPELINES.includes(p as PipelineKind) ? (p as PipelineKind) : "clients";
   const user = await requireRole("view");
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const load = await loadSales();
+  const showArchived = editor && archived === "1";
+
+  let deals: SalesDealView[] = [];
+  let failed = false;
+  let source: Awaited<ReturnType<typeof lastApplied>> = null;
+  if (hasDashboardDb()) {
+    try {
+      [deals, source] = await Promise.all([listDeals({ archived: showArchived }), lastApplied()]);
+    } catch (e) {
+      console.error("sales: load failed", e);
+      failed = true;
+    }
+  }
+  const byPipeline = (k: PipelineKind) => deals.filter((d) => d.pipeline === k);
 
   return (
     <>
       <Header lang={lang} user={user} />
       <main className="db-main">
         <div className="db-inner">
-          {load.state === "unset" ? <p className="card-sub">{t(editor ? "sales.unsetEditor" : "sales.unset")}</p>
-            : load.state === "error" ? <p className="alert" role="alert">{t(load.reason === "missing" ? "sales.missing" : "sales.unreadable", { file: load.file })}</p>
+          {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
+            : failed ? <p className="alert" role="alert">{t("sales.loadError")}</p>
             : <>
-                <PipelineTabs pipelines={load.data.pipelines} kind={kind} t={t} />
-                <p className="card-sub sales-source">
-                  {t("sales.source", { file: load.file, time: load.savedAt.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }) })}
-                  {editor && <> {t("sales.howUpdate", { file: load.file })}</>}
-                </p>
-                <PipelineView pipeline={load.data.pipelines.find((x) => x.kind === kind)!} editor={editor} t={t} lang={lang} />
-                {editor && <Checks issues={load.data.issues} t={t} />}
+                {imported && <p className="ok" role="status">{t("sales.imported")}</p>}
+                <nav className="subtabs" aria-label={t("sales.views")}>
+                  {PIPELINES.map((k) => (
+                    <a key={k} href={`?${new URLSearchParams({ ...(k === "clients" ? {} : { p: k }), ...(showArchived ? { archived: "1" } : {}) })}`} aria-current={k === kind ? "page" : undefined}>
+                      {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(byPipeline(k).filter((d) => !d.archived).length)}</span>
+                    </a>
+                  ))}
+                </nav>
+                <div className="sales-bar">
+                  <p className="card-sub">
+                    {deals.length === 0 && !showArchived
+                      ? t(can(user.role, "admin") ? "sales.emptyAdmin" : "sales.empty0")
+                      : source?.appliedAt
+                        ? t("sales.sourceDb", { file: source.fileName, time: fmtTime(source.appliedAt, lang) })
+                        : t("sales.sourceDbNoImport")}
+                    {deals.length === 0 && can(user.role, "admin") && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}
+                  </p>
+                  {editor && (
+                    <div className="sales-tools">
+                      <Link className="chip-link" href={showArchived ? `?${kind === "clients" ? "" : `p=${kind}`}` : `?${new URLSearchParams({ ...(kind === "clients" ? {} : { p: kind }), archived: "1" })}`}>
+                        {t(showArchived ? "sales.hideArchived" : "sales.showArchived")}
+                      </Link>
+                      <Link className="btn btn-inline" href={`/sales/new?p=${kind}`}>{t("sales.add")}</Link>
+                    </div>
+                  )}
+                </div>
+                <PipelineView kind={kind} deals={byPipeline(kind)} editor={editor} t={t} lang={lang} />
               </>}
         </div>
       </main>
@@ -49,17 +90,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function PipelineTabs({ pipelines, kind, t }: { pipelines: Pipeline[]; kind: PipelineKind; t: T }) {
-  return (
-    <nav className="subtabs" aria-label={t("sales.views")}>
-      {pipelines.map((x) => (
-        <a key={x.kind} href={x.kind === "clients" ? "?" : `?p=${x.kind}`} aria-current={x.kind === kind ? "page" : undefined}>
-          {t(`sales.p.${x.kind}` as Key)} <span className="muted">{fmtInt(x.deals.length)}</span>
-        </a>
-      ))}
-    </nav>
-  );
-}
+const fmtTime = (d: Date, lang: Lang) => d.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
 
 function money(m: Pick<Money, "currency">, amount: number, lang: Lang) {
   return m.currency
@@ -67,22 +98,22 @@ function money(m: Pick<Money, "currency">, amount: number, lang: Lang) {
     : fmtInt(amount);
 }
 
-function PipelineView({ pipeline: pl, editor, t, lang }: { pipeline: Pipeline; editor: boolean; t: T; lang: Lang }) {
-  if (!pl.sheet) return <p className="card-sub">{t("sales.noSheet", { name: t(`sales.p.${pl.kind}` as Key) })}</p>;
-  const s = summarize(pl.deals);
-  const has = (c: string) => (pl.columns as string[]).includes(c);
-  const segments = byCount(pl.deals, (d) => d.segment);
-  const pics = has("pic") ? byCount(pl.deals, (d) => d.pic?.name ?? "") : [];
-  const showContact = editor && ["contact", "email", "wa"].some(has);
+function PipelineView({ kind, deals, editor, t, lang }: { kind: PipelineKind; deals: SalesDealView[]; editor: boolean; t: T; lang: Lang }) {
+  const live = deals.filter((d) => !d.archived);
+  const s = summarize(live);
+  const cols = COLUMNS[kind];
+  const segments = byCount(live, (d) => d.segment);
+  const pics = kind === "rfps" ? [] : byCount(live, (d) => d.pic?.name ?? "");
+  const statuses = statusOptions(t);
 
   return (
     <>
-      <section className="db-section kpis" aria-label={t(`sales.p.${pl.kind}` as Key)}>
+      <section className="db-section kpis" aria-label={t(`sales.p.${kind}` as Key)}>
         <div className="stat-grid">
-          <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFoot", { sheet: pl.sheet })} />
-          <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFoot")} />
+          <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFootDb")} />
+          <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFootDb")} />
           <Stat label={t("sales.k.won")} value={fmtInt(s.totals.won)} />
-          {pl.kind === "rfps" && s.money.length > 0
+          {kind === "rfps" && s.money.length > 0
             ? <Stat label={t("sales.k.money")} small value={s.money.filter((m) => m.open).map((m) => money(m, m.open, lang))}
                     foot={t("sales.k.moneyFoot", { won: s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" · ") || "–" })} />
             : <Stat label={t("sales.k.dropped")} value={fmtInt(s.totals.dropped)} />}
@@ -91,11 +122,8 @@ function PipelineView({ pipeline: pl, editor, t, lang }: { pipeline: Pipeline; e
 
       <section className="db-section db-grid">
         <article className="db-card col-6">
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("sales.byStatus")}</h2>
-            <p className="card-sub">{t("sales.byStatusSub")}</p>
-          </div></div>
-          <CountTable rows={s.statuses.map((x) => ({ label: x.label, count: x.count, chip: CHIP[x.outcome] }))} head={t("sales.col.status")} t={t} />
+          <div className="card-head"><div><h2 className="card-title">{t("sales.byStatus")}</h2></div></div>
+          <CountTable rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, chip: CHIP[x.outcome] }))} head={t("sales.col.status")} t={t} />
         </article>
         <article className="db-card col-6">
           <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
@@ -111,42 +139,31 @@ function PipelineView({ pipeline: pl, editor, t, lang }: { pipeline: Pipeline; e
         <article className="db-card">
           <div className="card-head"><div>
             <h2 className="card-title">{t("sales.deals")}</h2>
-            <p className="card-sub">{t("sales.dealsSub", { n: fmtInt(pl.deals.length) })}{!editor && ["contact", "email", "wa"].some(has) && <> {t("sales.dealsSubContacts")}</>}</p>
+            <p className="card-sub">{t("sales.dealsSubDb", { n: fmtInt(deals.length) })}{!editor && <> {t("sales.dealsSubContacts")}</>}</p>
           </div></div>
-          {pl.deals.length === 0 ? <p className="card-sub">{t("sales.dealsEmpty")}</p> : (
+          {deals.length === 0 ? <p className="card-sub">{t("sales.dealsEmpty")}</p> : (
             <div className="table-wrap">
               <table className="db-table sales-table">
                 <thead><tr>
-                  <th className="num">{t("sales.col.row")}</th>
                   <th>{t("sales.col.org")}</th>
                   <th>{t("sales.col.status")}</th>
-                  {has("segment") && <th>{t("sales.col.segment")}</th>}
-                  {has("pic") && <th>{t("sales.col.pic")}</th>}
-                  {showContact && <th>{t("sales.col.contact")}</th>}
-                  {has("grant") && <th className="num">{t("sales.col.grant")}</th>}
-                  {has("mou") && <th>{t("sales.col.mou")}</th>}
-                  {has("leadsOn") && <th>{t("sales.col.leadsOn")}</th>}
-                  {has("timeline") && <th>{t("sales.col.timeline")}</th>}
-                  {has("nextSteps") && <th>{t("sales.col.nextSteps")}</th>}
-                  {has("proposal") && <th>{t("sales.col.proposal")}</th>}
+                  {editor && <th>{t("sales.col.contact")}</th>}
+                  {cols.map((c) => <th key={c} className={c === "grant" ? "num" : undefined}>{t(`sales.col.${c}` as Key)}</th>)}
                 </tr></thead>
                 <tbody>
-                  {pl.deals.map((d) => (
-                    <tr key={d.row}>
-                      <td className="num" data-label={t("sales.col.row")}>{d.row}</td>
-                      <td className="sales-org" data-label={t("sales.col.org")}>{d.org}</td>
-                      <td data-label={t("sales.col.status")}>{d.status.label ? <span className={CHIP[d.status.outcome]}>{d.status.label}</span> : <span className="muted">–</span>}</td>
-                      {has("segment") && <td data-label={t("sales.col.segment")}>{d.segment || "–"}</td>}
-                      {has("pic") && <td data-label={t("sales.col.pic")}>{d.pic?.name || "–"}</td>}
-                      {showContact && <td data-label={t("sales.col.contact")}><ContactCell d={d} /></td>}
-                      {has("grant") && <td className="num" data-label={t("sales.col.grant")}>{d.money ? money(d.money, d.money.amount, lang) : d.fields.grant || "–"}</td>}
-                      {has("mou") && <td data-label={t("sales.col.mou")}>{d.fields.mou || "–"}</td>}
-                      {has("leadsOn") && <td data-label={t("sales.col.leadsOn")}>{d.fields.leadsOn || "–"}</td>}
-                      {has("timeline") && <td data-label={t("sales.col.timeline")}>{d.fields.timeline || "–"}</td>}
-                      {has("nextSteps") && <td className="sales-long" data-label={t("sales.col.nextSteps")}>{d.fields.nextSteps || "–"}</td>}
-                      {has("proposal") && <td data-label={t("sales.col.proposal")}>{d.links.length ? d.links.map((l) => (
-                        <a key={l.url} className="sales-link" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>{l.text}</a>
-                      )) : "–"}</td>}
+                  {deals.map((d) => (
+                    <tr key={d.id} className={d.archived ? "is-archived" : undefined}>
+                      <td className="sales-org" data-label={t("sales.col.org")}>
+                        {editor ? <Link href={`/sales/${d.id}`}>{d.org}</Link> : d.org}
+                        {d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}
+                      </td>
+                      <td data-label={t("sales.col.status")}>
+                        {editor && !d.archived
+                          ? <SalesStatusSelect key={d.statusId} id={d.id} value={d.statusId} statuses={statuses} label={t("sales.col.status")} />
+                          : <span className={CHIP[d.status.outcome]}>{statusName(t, d.statusId)}</span>}
+                      </td>
+                      {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} /></td>}
+                      {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{cell(d, c, lang)}</td>)}
                     </tr>
                   ))}
                 </tbody>
@@ -157,6 +174,16 @@ function PipelineView({ pipeline: pl, editor, t, lang }: { pipeline: Pipeline; e
       </section>
     </>
   );
+}
+
+function cell(d: SalesDealView, c: string, lang: Lang): React.ReactNode {
+  if (c === "segment") return d.segment || "–";
+  if (c === "pic") return d.pic?.name || "–";
+  if (c === "grant") return d.money ? money(d.money, d.money.amount, lang) : d.fields.grant || "–";
+  if (c === "proposal") return d.links.length
+    ? d.links.map((l) => <a key={l.url} className="sales-link" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>{l.text}</a>)
+    : "–";
+  return d.fields[c as keyof typeof d.fields] || "–";
 }
 
 function Stat({ label, value, foot, small }: { label: string; value: string | string[]; foot?: string; small?: boolean }) {
@@ -171,6 +198,7 @@ function Stat({ label, value, foot, small }: { label: string; value: string | st
 }
 
 function CountTable({ rows, head, t }: { rows: { label: string; count: number; chip?: string }[]; head: string; t: T }) {
+  if (rows.length === 0) return <p className="card-sub">{t("sales.dealsEmpty")}</p>;
   return (
     <table className="db-table">
       <thead><tr><th>{head}</th><th className="num">{t("sales.col.count")}</th></tr></thead>
@@ -186,7 +214,7 @@ function CountTable({ rows, head, t }: { rows: { label: string; count: number; c
   );
 }
 
-function ContactCell({ d }: { d: Deal }) {
+function ContactCell({ d }: { d: SalesDealView }) {
   const { name, role, email, wa } = d.contact;
   const wl = wa ? waLink(wa) : null;
   if (!name && !email && !wa) return <>–</>;
@@ -196,32 +224,5 @@ function ContactCell({ d }: { d: Deal }) {
       {email && <a href={`mailto:${email}`}>{email}</a>}
       {wa && (wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{wa}</a> : <span>{wa}</span>)}
     </span>
-  );
-}
-
-function rowList(rows: number[]) {
-  return rows.length > 12 ? `${rows.slice(0, 12).join(", ")} … (+${rows.length - 12})` : rows.join(", ");
-}
-
-function Checks({ issues, t }: { issues: Issue[]; t: T }) {
-  const text = (i: Issue) => t(`issue.${i.kind}` as Key, {
-    sheet: i.sheet ?? "",
-    rows: rowList(i.rows),
-    value: i.kind === "missing_sheet" ? t(`sales.p.${i.value}` as Key)
-      : i.kind === "missing_column" ? t(`sales.field.${i.value}` as Key)
-      : i.value ?? "",
-  });
-  return (
-    <section className="db-section">
-      <article className="db-card">
-        <div className="card-head"><div>
-          <h2 className="card-title">{t("sales.checks")}</h2>
-          <p className="card-sub">{t("sales.checksSub")}</p>
-        </div></div>
-        {issues.length === 0 ? <p className="empty-ok">{t("sales.checksNone")}</p> : (
-          <ul className="insight-list">{issues.map((i, n) => <li key={n}>{text(i)}</li>)}</ul>
-        )}
-      </article>
-    </section>
   );
 }
