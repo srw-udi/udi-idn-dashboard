@@ -8,7 +8,7 @@ import { removeMember, saveMember, setTabHidden } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");

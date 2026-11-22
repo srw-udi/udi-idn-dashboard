@@ -1,6 +1,7 @@
 // One deal: edit it, see its history, archive or restore it (editors), delete
 // it for good (admins).
 import { notFound } from "next/navigation";
+import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { SalesDealForm } from "@/components/SalesDealForm";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
@@ -17,6 +18,7 @@ const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
 export default async function EditDeal({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string }> }) {
   const user = await requireRole("edit");
+  if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   if (!hasDashboardDb()) notFound();

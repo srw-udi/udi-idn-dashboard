@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_HIDDEN, canToggleTabs, draftLang, dummyViewOf, hiddenFromEnv, injectHiddenTabs, parseHidden, toggleTab, visibleDummyViews } from "./tabs";
+import { ALL_TABS, DEFAULT_HIDDEN, canToggleTabs, checkTabChange, draftLang, dummyViewOf, hiddenFromEnv, homeHref, injectHiddenTabs, parseHidden, tabHref, toggleTab, visibleDummyViews, visibleTabs } from "./tabs";
 
 test("priorities and sprint start hidden", () => {
   assert.deepEqual(DEFAULT_HIDDEN, ["priorities", "sprint"]);
@@ -10,11 +10,11 @@ test("priorities and sprint start hidden", () => {
 test("HIDDEN_TABS overrides the default; empty string shows every tab", () => {
   assert.deepEqual(hiddenFromEnv({ HIDDEN_TABS: "sprint" }), ["sprint"]);
   assert.deepEqual(hiddenFromEnv({ HIDDEN_TABS: "" }), []);
-  assert.deepEqual(hiddenFromEnv({ HIDDEN_TABS: " Priorities , sales, sprint " }), ["priorities", "sprint"]);
+  assert.deepEqual(hiddenFromEnv({ HIDDEN_TABS: " Priorities , sales, sprint " }), ["priorities", "sales", "sprint"]);
 });
 
-test("only known toggleable tabs survive parsing, once each, in a fixed order", () => {
-  assert.deepEqual(parseHidden("sprint,priorities,sprint,learners,map"), ["priorities", "sprint"]);
+test("only known tabs survive parsing, once each, in the tab bar's order", () => {
+  assert.deepEqual(parseHidden("sprint,priorities,sprint,learners,map,KPI"), ["kpi", "priorities", "map", "sprint"]);
 });
 
 test("only sandy@udimpact.ai can change which tabs are hidden", () => {
@@ -59,4 +59,26 @@ test("the draft only speaks English and Korean", () => {
 test("embedding adds the embed flag next to the hidden list", () => {
   const out = injectHiddenTabs("<body><script>x</script>", ["sprint"], { embed: true });
   assert.ok(out.startsWith('<body><script>window.HIDDEN_VIEWS=["sprint"];window.EMBEDDED=true;</script>'));
+});
+
+test("every tab can be shown or hidden, Action AI included", () => {
+  assert.deepEqual(ALL_TABS, ["kpi", "priorities", "map", "projects", "sales", "sprint", "definitions"]);
+  assert.deepEqual(visibleTabs(["priorities", "sprint"]), ["kpi", "map", "projects", "sales", "definitions"]);
+  assert.deepEqual(visibleTabs(["kpi", "sales"]), ["priorities", "map", "projects", "sprint", "definitions"]);
+  assert.equal(tabHref("kpi"), "/");
+  assert.equal(tabHref("sales"), "/sales");
+});
+
+test("hiding the last shown tab is refused; showing is always fine", () => {
+  const allButMap = ALL_TABS.filter((t) => t !== "map");
+  assert.equal(checkTabChange(allButMap, "map", true), "last_tab");
+  assert.equal(checkTabChange(allButMap, "kpi", false), null);
+  assert.equal(checkTabChange(["priorities"], "map", true), null);
+  assert.deepEqual(toggleTab(["priorities"], "kpi", true), ["kpi", "priorities"]);
+});
+
+test("home is Action AI while shown, else the first shown tab", () => {
+  assert.equal(homeHref([]), "/");
+  assert.equal(homeHref(["kpi", "priorities"]), "/map");
+  assert.equal(homeHref(["kpi", "priorities", "map", "projects"]), "/sales");
 });

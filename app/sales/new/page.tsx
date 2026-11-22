@@ -1,4 +1,6 @@
 // Add a deal (editors and admins).
+import { notFound } from "next/navigation";
+import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { SalesDealForm } from "@/components/SalesDealForm";
 import { getLang, translator } from "@/lib/i18n";
@@ -11,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewDeal({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const user = await requireRole("edit");
+  if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   const { p } = await searchParams;
