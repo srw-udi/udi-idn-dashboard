@@ -420,10 +420,14 @@ const en = {
   "sales.next": "Next",
   "sales.more": "{n} more",
   "sales.pageEmpty": "This page is past the end of the {total} deals.",
-  "sales.sort.complete": "Most complete first",
+  "sales.sort.complete": "Complete first, then with a proposal",
   "sales.sort.incomplete": "Least complete first",
   "sales.fill": "{n}/{total} fields",
   "sales.fillTitle": "Fields of this pipeline that are filled in (status not counted)",
+  "sales.weekly": "New deals per week (Leads on)",
+  "sales.weeklySub": "Like the sheet's Weekly Update: deals by the week they came in, split by where they stand now. Under each bar: the share won.",
+  "sales.noWeek": "No week",
+  "sales.wonShare": "{p} won",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -838,10 +842,14 @@ const id: Dict = {
   "sales.next": "Berikutnya",
   "sales.more": "{n} lainnya",
   "sales.pageEmpty": "Halaman ini sudah lewat dari {total} deal yang ada.",
-  "sales.sort.complete": "Paling lengkap dulu",
+  "sales.sort.complete": "Lengkap dulu, lalu yang ada proposal",
   "sales.sort.incomplete": "Paling kurang lengkap dulu",
   "sales.fill": "{n}/{total} isian",
   "sales.fillTitle": "Isian pipeline ini yang sudah terisi (status tidak dihitung)",
+  "sales.weekly": "Deal baru per minggu (Leads on)",
+  "sales.weeklySub": "Seperti tab Weekly Update di sheet: deal menurut minggu masuknya, dibagi menurut posisinya sekarang. Di bawah tiap batang: persentase won.",
+  "sales.noWeek": "Tanpa minggu",
+  "sales.wonShare": "{p} won",
 };
 
 const ko: Dict = {
@@ -1254,10 +1262,14 @@ const ko: Dict = {
   "sales.next": "다음",
   "sales.more": "그 밖에 {n}개",
   "sales.pageEmpty": "딜 {total}개의 마지막 페이지를 넘었습니다.",
-  "sales.sort.complete": "가장 완성된 순",
+  "sales.sort.complete": "완성된 딜, 그다음 제안서 있는 딜",
   "sales.sort.incomplete": "가장 덜 채워진 순",
   "sales.fill": "{total}개 중 {n}개 입력",
   "sales.fillTitle": "이 파이프라인에서 채워진 항목 수(상태 제외)",
+  "sales.weekly": "주별 신규 딜 (리드 시점)",
+  "sales.weeklySub": "시트의 Weekly Update처럼, 들어온 주별 딜을 현재 상태로 나눠 보여 줍니다. 막대 아래: 수주 비율.",
+  "sales.noWeek": "주 없음",
+  "sales.wonShare": "수주 {p}",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

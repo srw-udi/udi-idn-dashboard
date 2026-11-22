@@ -115,3 +115,14 @@ test("completeness: the fields of the deal's pipeline that are filled in (status
     details: { product: "1", description: "2", leadsOn: "3", potential: "4", participants: "5", outcomes: "6", nextSteps: "7" } };
   assert.equal(completeness(full), completenessTotal("clients"));
 });
+
+test("fill tier: every field filled first, then deals with a proposal link, then the rest", async () => {
+  const { fillTier } = await import("./deals");
+  const base = { pipeline: "partners" as const, segment: "", picName: "", contactName: "", contactRole: "", contactEmail: "", contactWa: "", details: {}, links: [] as { text: string; url: string }[] };
+  assert.equal(fillTier(base), 0);
+  assert.equal(fillTier({ ...base, links: [{ text: "Deck", url: "https://x" }] }), 1);
+  const full = { ...base, segment: "a", picName: "b", contactName: "c", contactRole: "d", contactWa: "1", links: [{ text: "Deck", url: "https://x" }],
+    details: { description: "1", potential: "2", mou: "3", nextSteps: "4" } };
+  assert.equal(fillTier(full), 2);
+  assert.equal(fillTier({ ...full, links: [] }), 0);                 // without a proposal it is not complete either
+});

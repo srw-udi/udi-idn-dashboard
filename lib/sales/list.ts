@@ -8,7 +8,7 @@ import type { Summary } from "./summary";
 export const PAGE_SIZE = 25;
 const MAX_Q = 100;
 
-export const SORTS = ["org", "recent", "complete", "incomplete"] as const;
+export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
 export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean };
@@ -23,7 +23,7 @@ export function parseListQuery(sp: Params): ListQuery {
     pipeline: (PIPELINES as readonly string[]).includes(p) ? (p as PipelineKind) : "clients",
     q: first(sp.q).replace(/\s+/g, " ").trim().slice(0, MAX_Q),
     status: isStatusId(status) ? status : "",
-    sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "org",
+    sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "complete",
     page: Number.isFinite(page) && page > 1 ? page : 1,
     archived: first(sp.archived) === "1",
   };
@@ -36,7 +36,7 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   if (v.pipeline !== "clients") u.set("p", v.pipeline);
   if (v.q) u.set("q", v.q);
   if (v.status) u.set("status", v.status);
-  if (v.sort !== "org") u.set("sort", v.sort);
+  if (v.sort !== "complete") u.set("sort", v.sort);
   if (v.archived) u.set("archived", "1");
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;

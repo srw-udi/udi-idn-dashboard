@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { PAGE_SIZE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "org", page: 1, archived: false });
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
     { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true });
+  assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);
   assert.equal(parseListQuery({ q: "x".repeat(300) }).q.length, 100);         // long input is cut, not sent whole to the database
@@ -39,6 +40,6 @@ test("the cards come from grouped counts, not from every row", () => {
 });
 
 test("the completeness orders are accepted from the URL", () => {
-  assert.equal(parseListQuery({ sort: "complete" }).sort, "complete");
+  assert.equal(listHref(parseListQuery({ sort: "org" }), {}), "?sort=org");
   assert.equal(parseListQuery({ sort: "incomplete" }).sort, "incomplete");
 });
