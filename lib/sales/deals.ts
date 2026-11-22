@@ -125,6 +125,19 @@ export const FORM_FIELDS: Record<PipelineKind, TextField[]> = {
   partners: ["description", "potential", "mou", "nextSteps"],
   rfps: ["description", "potential", "grant", "outcomes", "nextSteps", "timeline"],
 };
+/** The fields every pipeline counts for completeness; one way to reach the contact (e-mail or WhatsApp) is one field. */
+const COMMON = ["segment", "picName", "contactName", "contactRole", "reach", "links"] as const;
+
+export const completenessTotal = (p: PipelineKind) => COMMON.length + FORM_FIELDS[p].length;
+
+type ForCompleteness = Pick<DealRow, "pipeline" | "segment" | "picName" | "contactName" | "contactRole" | "contactEmail" | "contactWa" | "details" | "links">;
+
+/** How many of its pipeline's fields a deal has filled in (status is required, so not counted). Stored on the row for sorting. */
+export function completeness(d: ForCompleteness): number {
+  const common = [d.segment, d.picName, d.contactName, d.contactRole, d.contactEmail || d.contactWa, d.links.length ? "x" : ""];
+  return common.filter((v) => v.trim()).length + FORM_FIELDS[d.pipeline].filter((f) => (d.details[f] ?? "").trim()).length;
+}
+
 const ALL_TEXT: TextField[] = ["product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline"];
 
 export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links";
@@ -178,11 +191,11 @@ export function changedFields(before: Comparable, after: Comparable): string[] {
 // ---- reading back ----------------------------------------------------------
 
 export type StoredDeal = Omit<DealRow, "statusId" | "pipeline" | "details" | "links"> & {
-  id: string; pipeline: string; statusId: string; details: unknown; links: unknown; updatedAt: Date;
+  id: string; pipeline: string; statusId: string; details: unknown; links: unknown; updatedAt: Date; completeness?: number;
 };
 
 /** A stored deal in the parsed shape, so lib/sales/summary.ts and the page work on both. */
-export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKind; statusId: StatusId; updatedAt: Date } {
+export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKind; statusId: StatusId; updatedAt: Date; completeness: number } {
   const i = STATUSES.findIndex((s) => s.id === r.statusId);
   const st = STATUSES[i] ?? STATUSES[0];
   return {
@@ -190,6 +203,7 @@ export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKi
     pipeline: ((PIPELINES as readonly string[]).includes(r.pipeline) ? r.pipeline : "clients") as PipelineKind,
     statusId: st.id,
     updatedAt: r.updatedAt,
+    completeness: r.completeness ?? 0,
     row: r.sourceRow ?? 0,
     org: r.org,
     segment: r.segment,

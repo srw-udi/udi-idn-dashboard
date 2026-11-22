@@ -3,7 +3,7 @@
 // change to sales_events in the same transaction.
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import { changedFields, toDeal, type DealRow, type StoredDeal } from "./deals";
+import { changedFields, completeness, toDeal, type DealRow, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
 import { PAGE_SIZE, summaryFromGroups, type ListQuery } from "./list";
 
@@ -12,6 +12,13 @@ export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
 // ---- the list: one page of rows, cards counted in the database ---------------
+
+const ORDER: Record<ListQuery["sort"], Prisma.SalesDealOrderByWithRelationInput[]> = {
+  org: [{ org: "asc" }, { id: "asc" }],
+  recent: [{ updatedAt: "desc" }, { id: "asc" }],
+  complete: [{ completeness: "desc" }, { org: "asc" }, { id: "asc" }],
+  incomplete: [{ completeness: "asc" }, { org: "asc" }, { id: "asc" }],
+};
 
 const TEXT_SEARCH = ["org", "segment", "picName"] as const;
 const CONTACT_SEARCH = ["contactName", "contactEmail"] as const;
@@ -32,7 +39,7 @@ export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<
   const [rows, total] = await Promise.all([
     prisma.salesDeal.findMany({
       where,
-      orderBy: q.sort === "recent" ? [{ updatedAt: "desc" }, { id: "asc" }] : [{ org: "asc" }, { id: "asc" }],
+      orderBy: ORDER[q.sort],
       skip: (q.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
@@ -85,7 +92,7 @@ type FormDeal = Omit<DealRow, "picEmail" | "sourceRow">;
 
 export async function createDeal(d: FormDeal, by: string): Promise<string> {
   const deal = await prisma.salesDeal.create({
-    data: { ...d, details: json(d.details), links: json(d.links), createdBy: by, updatedBy: by,
+    data: { ...d, completeness: completeness(d), details: json(d.details), links: json(d.links), createdBy: by, updatedBy: by,
       events: { create: { kind: "created", toStatus: d.statusId, by } } },
   });
   return deal.id;
@@ -106,7 +113,7 @@ export async function updateDeal(id: string, d: FormDeal, version: string, by: s
     const fields = changedFields(prev, { ...prev, ...d });
     if (fields.length === 0) return "unchanged";
     const picEmail = d.picName === before.picName ? before.picEmail : "";
-    await tx.salesDeal.update({ where: { id }, data: { ...d, picEmail, details: json(d.details), links: json(d.links), updatedBy: by } });
+    await tx.salesDeal.update({ where: { id }, data: { ...d, picEmail, completeness: completeness(d), details: json(d.details), links: json(d.links), updatedBy: by } });
     const status = fields.includes("statusId");
     await tx.salesEvent.create({ data: {
       dealId: id, by, kind: status ? "status" : "edited",
@@ -165,7 +172,7 @@ export async function applyImport(importId: string, rows: DealRow[], by: string)
   await prisma.$transaction(async (tx) => {
     await tx.salesDeal.deleteMany({});
     const created = await tx.salesDeal.createManyAndReturn({
-      data: rows.map((r) => ({ ...r, details: json(r.details), links: json(r.links), createdBy: by, updatedBy: by })),
+      data: rows.map((r) => ({ ...r, completeness: completeness(r), details: json(r.details), links: json(r.links), createdBy: by, updatedBy: by })),
       select: { id: true, statusId: true },
     });
     await tx.salesEvent.createMany({ data: created.map((d) => ({ dealId: d.id, kind: "imported", toStatus: d.statusId, by })) });

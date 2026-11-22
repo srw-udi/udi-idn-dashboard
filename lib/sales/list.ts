@@ -8,7 +8,7 @@ import type { Summary } from "./summary";
 export const PAGE_SIZE = 25;
 const MAX_Q = 100;
 
-export const SORTS = ["org", "recent"] as const;
+export const SORTS = ["org", "recent", "complete", "incomplete"] as const;
 export type Sort = (typeof SORTS)[number];
 
 export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean };

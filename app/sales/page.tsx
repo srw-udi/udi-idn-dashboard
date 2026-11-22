@@ -15,6 +15,7 @@ import { fmtInt } from "@/lib/format";
 import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { PAGE_SIZE, SORTS, listHref, pageItems, parseListQuery, type ListQuery } from "@/lib/sales/list";
 import { lastApplied, pipelineStats, searchDeals, type SalesDealView } from "@/lib/sales/store";
+import { completenessTotal } from "@/lib/sales/deals";
 import { statusName, statusOptions } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -208,6 +209,7 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
                   <tr key={d.id} className={d.archived ? "is-archived" : undefined}>
                     <td className="sales-org" data-label={t("sales.col.org")}>
                       {editor ? <Link href={`/sales/${d.id}`}>{d.org}</Link> : d.org}
+                      {editor && <span className="sales-fill" title={t("sales.fillTitle")}>{t("sales.fill", { n: d.completeness, total: completenessTotal(d.pipeline) })}</span>}
                       {d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}
                     </td>
                     <td data-label={t("sales.col.status")}>

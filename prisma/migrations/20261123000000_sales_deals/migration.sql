@@ -16,6 +16,7 @@ CREATE TABLE "sales_deals" (
     "grant_amount" DOUBLE PRECISION,
     "grant_currency" TEXT NOT NULL DEFAULT '',
     "source_row" INTEGER,
+    "completeness" INTEGER NOT NULL DEFAULT 0,
     "archived_at" TIMESTAMP(3),
     "created_by" TEXT NOT NULL,
     "updated_by" TEXT NOT NULL,

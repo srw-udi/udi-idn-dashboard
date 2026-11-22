@@ -514,3 +514,4 @@ a.brand { text-decoration: none; }
 .plain-link { text-decoration: none; color: inherit; }
 .sales-contact-name { color: var(--ink); }
 @media (max-width: 560px) { .sales-search > * { flex: 1 1 100%; } .sales-search .btn-inline { width: 100%; } }
+.sales-fill { display: block; margin-top: 2px; font-size: var(--type-caption); font-weight: 500; color: var(--muted); }

@@ -99,3 +99,19 @@ test("a stored deal reads like a parsed one, so the summary and the page share o
     details: { leadsOn: "Sep Week 2" }, links: [], grantAmount: null, grantCurrency: "", sourceRow: 4, updatedAt: new Date(0) });
   assert.deepEqual([d.id, d.row, d.status.label, d.status.outcome, d.status.order, d.pic?.name, d.fields.leadsOn], ["d1", 4, "Won", "won", 4, "Dinda", "Sep Week 2"]);
 });
+
+test("completeness: the fields of the deal's pipeline that are filled in (status not counted)", async () => {
+  const { completeness, completenessTotal } = await import("./deals");
+  const empty = { pipeline: "clients" as const, segment: "", picName: "", contactName: "", contactRole: "", contactEmail: "", contactWa: "", details: {}, links: [] };
+  assert.equal(completenessTotal("clients"), 13);    // 6 common + 7 of its form
+  assert.equal(completenessTotal("partners"), 10);
+  assert.equal(completenessTotal("rfps"), 12);
+  assert.equal(completeness(empty), 0);
+  const some = { ...empty, segment: "CSR", picName: "Dinda", contactWa: "0812", details: { nextSteps: "call", mou: "Signed" }, links: [{ text: "x", url: "https://x" }] };
+  assert.equal(completeness(some), 5);                                 // mou is not a clients field
+  assert.equal(completeness({ ...some, contactEmail: "a@b.c" }), 5);    // e-mail or WhatsApp: one way to reach them
+  assert.equal(completeness({ ...some, pipeline: "partners" }), 6);     // the same deal moved to partners: mou counts
+  const full = { ...empty, segment: "a", picName: "b", contactName: "c", contactRole: "d", contactEmail: "e@f.g", links: [{ text: "x", url: "https://x" }],
+    details: { product: "1", description: "2", leadsOn: "3", potential: "4", participants: "5", outcomes: "6", nextSteps: "7" } };
+  assert.equal(completeness(full), completenessTotal("clients"));
+});

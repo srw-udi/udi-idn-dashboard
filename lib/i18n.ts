@@ -419,6 +419,10 @@ const en = {
   "sales.next": "Next",
   "sales.more": "{n} more",
   "sales.pageEmpty": "This page is past the end of the {total} deals.",
+  "sales.sort.complete": "Most complete first",
+  "sales.sort.incomplete": "Least complete first",
+  "sales.fill": "{n}/{total} fields",
+  "sales.fillTitle": "Fields of this pipeline that are filled in (status not counted)",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -832,6 +836,10 @@ const id: Dict = {
   "sales.next": "Berikutnya",
   "sales.more": "{n} lainnya",
   "sales.pageEmpty": "Halaman ini sudah lewat dari {total} deal yang ada.",
+  "sales.sort.complete": "Paling lengkap dulu",
+  "sales.sort.incomplete": "Paling kurang lengkap dulu",
+  "sales.fill": "{n}/{total} isian",
+  "sales.fillTitle": "Isian pipeline ini yang sudah terisi (status tidak dihitung)",
 };
 
 const ko: Dict = {
@@ -1243,6 +1251,10 @@ const ko: Dict = {
   "sales.next": "다음",
   "sales.more": "그 밖에 {n}개",
   "sales.pageEmpty": "딜 {total}개의 마지막 페이지를 넘었습니다.",
+  "sales.sort.complete": "가장 완성된 순",
+  "sales.sort.incomplete": "가장 덜 채워진 순",
+  "sales.fill": "{total}개 중 {n}개 입력",
+  "sales.fillTitle": "이 파이프라인에서 채워진 항목 수(상태 제외)",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

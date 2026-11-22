@@ -37,3 +37,8 @@ test("the cards come from grouped counts, not from every row", () => {
   assert.deepEqual(s.statuses.map((x) => [x.key, x.count]), [["prospect", 10], ["meeting", 4], ["won", 3], ["drop", 2]]);
   assert.deepEqual(s.money, [{ currency: "USD", open: 75000, won: 20000 }, { currency: "IDR", open: 1.5e9, won: 0 }]);
 });
+
+test("the completeness orders are accepted from the URL", () => {
+  assert.equal(parseListQuery({ sort: "complete" }).sort, "complete");
+  assert.equal(parseListQuery({ sort: "incomplete" }).sort, "incomplete");
+});

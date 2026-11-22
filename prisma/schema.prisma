@@ -53,6 +53,7 @@ model SalesDeal {
   grantAmount   Float?       @map("grant_amount")
   grantCurrency String       @default("") @map("grant_currency")
   sourceRow     Int?         @map("source_row")            // row in the imported sheet
+  completeness  Int          @default(0)                  // fields filled in (lib/sales/deals.ts), for sorting
   archivedAt    DateTime?    @map("archived_at")
   createdBy     String       @map("created_by")
   updatedBy     String       @map("updated_by")
