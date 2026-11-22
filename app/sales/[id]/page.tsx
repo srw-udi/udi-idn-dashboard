@@ -7,10 +7,9 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { formatLinks } from "@/lib/sales/deals";
-import { getDeal, listDeals } from "@/lib/sales/store";
+import { getDeal, suggestionValues } from "@/lib/sales/store";
 import { archiveDeal, removeDeal } from "../actions";
 import { formLabels, pipelineNames, statusName, statusOptions } from "../shared";
-import { suggestions } from "../suggest";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +22,7 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
   const { err } = await searchParams;
-  const [found, deals] = await Promise.all([getDeal(id), listDeals({ archived: true })]);
+  const [found, suggest] = await Promise.all([getDeal(id), suggestionValues()]);
   if (!found) notFound();
   const { deal: d, row, events } = found;
 
@@ -44,7 +43,7 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
           <article className="db-card">
             <h2 className="card-title">{d.org}{d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h2>
             <p className="card-sub">{t("sales.f.editSub", { by: row.updatedBy, time: when(row.updatedAt) })}</p>
-            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggestions(deals)} L={formLabels(t)} />
+            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} L={formLabels(t)} />
           </article>
 
           <article className="db-card">

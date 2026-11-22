@@ -2,6 +2,9 @@
 // "IDN-Sales Status" sheet in /admin/sales). Everyone signed in sees the
 // pipelines; editors and admins also see contacts, add deals, change status
 // and edit (lib/access.ts). Deals are archived, not deleted, by editors.
+//
+// Search, filter and page live in the URL (lib/sales/list.ts): the database
+// returns one page of rows, and the cards are counted there (GROUP BY).
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { SalesStatusSelect } from "@/components/SalesStatusSelect";
@@ -10,13 +13,14 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
-import { byCount, summarize } from "@/lib/sales/summary";
-import { listDeals, lastApplied, type SalesDealView } from "@/lib/sales/store";
+import { PAGE_SIZE, SORTS, listHref, pageItems, parseListQuery, type ListQuery } from "@/lib/sales/list";
+import { lastApplied, pipelineStats, searchDeals, type SalesDealView } from "@/lib/sales/store";
 import { statusName, statusOptions } from "./shared";
 
 export const dynamic = "force-dynamic";
 
 type T = ReturnType<typeof translator>;
+type Stats = Awaited<ReturnType<typeof pipelineStats>>;
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
@@ -25,28 +29,29 @@ const COLUMNS: Record<PipelineKind, string[]> = {
   partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
   rfps: ["segment", "grant", "timeline", "nextSteps", "proposal"],
 };
+const TOP = 10;   // rows shown in the segment and PIC counts
 
-export default async function SalesPage({ searchParams }: { searchParams: Promise<{ p?: string; archived?: string; imported?: string }> }) {
-  const { p, archived, imported } = await searchParams;
-  const kind: PipelineKind = PIPELINES.includes(p as PipelineKind) ? (p as PipelineKind) : "clients";
+export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
   const user = await requireRole("view");
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const showArchived = editor && archived === "1";
+  const q: ListQuery = { ...parseListQuery(sp), ...(editor ? {} : { archived: false }) };
 
-  let deals: SalesDealView[] = [];
+  let stats: Stats | null = null;
+  let list: { deals: SalesDealView[]; total: number } = { deals: [], total: 0 };
   let failed = false;
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
   if (hasDashboardDb()) {
     try {
-      [deals, source] = await Promise.all([listDeals({ archived: showArchived }), lastApplied()]);
+      [stats, list, source] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor), lastApplied()]);
     } catch (e) {
       console.error("sales: load failed", e);
       failed = true;
     }
   }
-  const byPipeline = (k: PipelineKind) => deals.filter((d) => d.pipeline === k);
+  const nothingYet = !!stats && Object.keys(stats.perPipeline).length === 0;
 
   return (
     <>
@@ -54,35 +59,36 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       <main className="db-main">
         <div className="db-inner">
           {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
-            : failed ? <p className="alert" role="alert">{t("sales.loadError")}</p>
+            : failed || !stats ? <p className="alert" role="alert">{t("sales.loadError")}</p>
             : <>
-                {imported && <p className="ok" role="status">{t("sales.imported")}</p>}
+                {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
                 <nav className="subtabs" aria-label={t("sales.views")}>
                   {PIPELINES.map((k) => (
-                    <a key={k} href={`?${new URLSearchParams({ ...(k === "clients" ? {} : { p: k }), ...(showArchived ? { archived: "1" } : {}) })}`} aria-current={k === kind ? "page" : undefined}>
-                      {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(byPipeline(k).filter((d) => !d.archived).length)}</span>
+                    <a key={k} href={listHref(q, { pipeline: k, q: "", status: "", page: 1 })} aria-current={k === q.pipeline ? "page" : undefined}>
+                      {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(stats!.perPipeline[k] ?? 0)}</span>
                     </a>
                   ))}
                 </nav>
                 <div className="sales-bar">
                   <p className="card-sub">
-                    {deals.length === 0 && !showArchived
+                    {nothingYet
                       ? t(can(user.role, "admin") ? "sales.emptyAdmin" : "sales.empty0")
                       : source?.appliedAt
                         ? t("sales.sourceDb", { file: source.fileName, time: fmtTime(source.appliedAt, lang) })
                         : t("sales.sourceDbNoImport")}
-                    {deals.length === 0 && can(user.role, "admin") && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}
+                    {nothingYet && can(user.role, "admin") && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}
                   </p>
                   {editor && (
                     <div className="sales-tools">
-                      <Link className="chip-link" href={showArchived ? `?${kind === "clients" ? "" : `p=${kind}`}` : `?${new URLSearchParams({ ...(kind === "clients" ? {} : { p: kind }), archived: "1" })}`}>
-                        {t(showArchived ? "sales.hideArchived" : "sales.showArchived")}
+                      <Link className="chip-link" href={listHref(q, { archived: !q.archived, page: 1 })}>
+                        {t(q.archived ? "sales.hideArchived" : "sales.showArchived")}
                       </Link>
-                      <Link className="btn btn-inline" href={`/sales/new?p=${kind}`}>{t("sales.add")}</Link>
+                      <Link className="btn btn-inline" href={`/sales/new?p=${q.pipeline}`}>{t("sales.add")}</Link>
                     </div>
                   )}
                 </div>
-                <PipelineView kind={kind} deals={byPipeline(kind)} editor={editor} t={t} lang={lang} />
+                <PipelineCards q={q} stats={stats} t={t} lang={lang} />
+                <DealsCard q={q} list={list} editor={editor} t={t} lang={lang} />
               </>}
         </div>
       </main>
@@ -98,22 +104,16 @@ function money(m: Pick<Money, "currency">, amount: number, lang: Lang) {
     : fmtInt(amount);
 }
 
-function PipelineView({ kind, deals, editor, t, lang }: { kind: PipelineKind; deals: SalesDealView[]; editor: boolean; t: T; lang: Lang }) {
-  const live = deals.filter((d) => !d.archived);
-  const s = summarize(live);
-  const cols = COLUMNS[kind];
-  const segments = byCount(live, (d) => d.segment);
-  const pics = kind === "rfps" ? [] : byCount(live, (d) => d.pic?.name ?? "");
-  const statuses = statusOptions(t);
-
+function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T; lang: Lang }) {
+  const s = stats.summary;
   return (
     <>
-      <section className="db-section kpis" aria-label={t(`sales.p.${kind}` as Key)}>
+      <section className="db-section kpis" aria-label={t(`sales.p.${q.pipeline}` as Key)}>
         <div className="stat-grid">
           <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFootDb")} />
           <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFootDb")} />
           <Stat label={t("sales.k.won")} value={fmtInt(s.totals.won)} />
-          {kind === "rfps" && s.money.length > 0
+          {q.pipeline === "rfps" && s.money.length > 0
             ? <Stat label={t("sales.k.money")} small value={s.money.filter((m) => m.open).map((m) => money(m, m.open, lang))}
                     foot={t("sales.k.moneyFoot", { won: s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" · ") || "–" })} />
             : <Stat label={t("sales.k.dropped")} value={fmtInt(s.totals.dropped)} />}
@@ -122,57 +122,118 @@ function PipelineView({ kind, deals, editor, t, lang }: { kind: PipelineKind; de
 
       <section className="db-section db-grid">
         <article className="db-card col-6">
-          <div className="card-head"><div><h2 className="card-title">{t("sales.byStatus")}</h2></div></div>
-          <CountTable rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, chip: CHIP[x.outcome] }))} head={t("sales.col.status")} t={t} />
+          <div className="card-head"><div>
+            <h2 className="card-title">{t("sales.byStatus")}</h2>
+            <p className="card-sub">{t("sales.byStatusSubDb")}</p>
+          </div></div>
+          <CountTable head={t("sales.col.status")} t={t}
+            rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, chip: CHIP[x.outcome], href: listHref(q, { status: x.key as ListQuery["status"], page: 1 }) }))} />
         </article>
         <article className="db-card col-6">
           <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
-          <CountTable rows={segments} head={t("sales.col.segment")} t={t} />
-          {pics.length > 0 && <>
+          <CountTable rows={stats.segments} head={t("sales.col.segment")} t={t} />
+          {q.pipeline !== "rfps" && stats.pics.length > 0 && <>
             <h3 className="panel-title sales-sub">{t("sales.byPic")}</h3>
-            <CountTable rows={pics} head={t("sales.col.pic")} t={t} />
+            <CountTable rows={stats.pics} head={t("sales.col.pic")} t={t} />
           </>}
         </article>
       </section>
-
-      <section className="db-section">
-        <article className="db-card">
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("sales.deals")}</h2>
-            <p className="card-sub">{t("sales.dealsSubDb", { n: fmtInt(deals.length) })}{!editor && <> {t("sales.dealsSubContacts")}</>}</p>
-          </div></div>
-          {deals.length === 0 ? <p className="card-sub">{t("sales.dealsEmpty")}</p> : (
-            <div className="table-wrap">
-              <table className="db-table sales-table">
-                <thead><tr>
-                  <th>{t("sales.col.org")}</th>
-                  <th>{t("sales.col.status")}</th>
-                  {editor && <th>{t("sales.col.contact")}</th>}
-                  {cols.map((c) => <th key={c} className={c === "grant" ? "num" : undefined}>{t(`sales.col.${c}` as Key)}</th>)}
-                </tr></thead>
-                <tbody>
-                  {deals.map((d) => (
-                    <tr key={d.id} className={d.archived ? "is-archived" : undefined}>
-                      <td className="sales-org" data-label={t("sales.col.org")}>
-                        {editor ? <Link href={`/sales/${d.id}`}>{d.org}</Link> : d.org}
-                        {d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}
-                      </td>
-                      <td data-label={t("sales.col.status")}>
-                        {editor && !d.archived
-                          ? <SalesStatusSelect key={d.statusId} id={d.id} value={d.statusId} statuses={statuses} label={t("sales.col.status")} />
-                          : <span className={CHIP[d.status.outcome]}>{statusName(t, d.statusId)}</span>}
-                      </td>
-                      {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} /></td>}
-                      {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{cell(d, c, lang)}</td>)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </article>
-      </section>
     </>
+  );
+}
+
+function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: SalesDealView[]; total: number }; editor: boolean; t: T; lang: Lang }) {
+  const cols = COLUMNS[q.pipeline];
+  const statuses = statusOptions(t);
+  const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
+  const from = list.total === 0 ? 0 : (q.page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(q.page * PAGE_SIZE, list.total);
+  const filtered = !!(q.q || q.status);
+
+  return (
+    <section className="db-section">
+      <article className="db-card">
+        <div className="card-head"><div>
+          <h2 className="card-title">{t("sales.deals")}</h2>
+          <p className="card-sub">{t(editor ? "sales.dealsSubEditor" : "sales.dealsSubViewer")}</p>
+        </div></div>
+
+        <form className="sales-search" role="search" method="get">
+          {q.pipeline !== "clients" && <input type="hidden" name="p" value={q.pipeline} />}
+          {q.archived && <input type="hidden" name="archived" value="1" />}
+          <label className="field sales-q">
+            <span className="filter-label">{t("sales.search.label")}</span>
+            <input type="search" name="q" defaultValue={q.q} maxLength={100} placeholder={t(editor ? "sales.search.hintEditor" : "sales.search.hintViewer")} />
+          </label>
+          <label className="field">
+            <span className="filter-label">{t("sales.col.status")}</span>
+            <span className="select-wrap">
+              <select name="status" defaultValue={q.status}>
+                <option value="">{t("sales.search.allStatus")}</option>
+                {statuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select>
+            </span>
+          </label>
+          <label className="field">
+            <span className="filter-label">{t("sales.search.sort")}</span>
+            <span className="select-wrap">
+              <select name="sort" defaultValue={q.sort}>
+                {SORTS.map((s) => <option key={s} value={s}>{t(`sales.sort.${s}` as Key)}</option>)}
+              </select>
+            </span>
+          </label>
+          <button className="btn btn-inline">{t("sales.search.go")}</button>
+          {filtered && <Link className="chip-link" href={listHref(q, { q: "", status: "", page: 1 })}>{t("sales.search.reset")}</Link>}
+        </form>
+
+        <p className="card-sub sales-count" aria-live="polite">
+          {list.total === 0
+            ? t(filtered ? "sales.noResults" : "sales.dealsEmpty")
+            : t("sales.results", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(list.total) })}
+          {list.total > 0 && list.deals.length === 0 && <> <Link href={listHref(q, { page: 1 })}>{t("sales.firstPage")}</Link></>}
+        </p>
+
+        {list.deals.length > 0 && (
+          <div className="table-wrap">
+            <table className="db-table sales-table">
+              <thead><tr>
+                <th>{t("sales.col.org")}</th>
+                <th>{t("sales.col.status")}</th>
+                {editor && <th>{t("sales.col.contact")}</th>}
+                {cols.map((c) => <th key={c} className={c === "grant" ? "num" : undefined}>{t(`sales.col.${c}` as Key)}</th>)}
+              </tr></thead>
+              <tbody>
+                {list.deals.map((d) => (
+                  <tr key={d.id} className={d.archived ? "is-archived" : undefined}>
+                    <td className="sales-org" data-label={t("sales.col.org")}>
+                      {editor ? <Link href={`/sales/${d.id}`}>{d.org}</Link> : d.org}
+                      {d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}
+                    </td>
+                    <td data-label={t("sales.col.status")}>
+                      {editor && !d.archived
+                        ? <SalesStatusSelect key={d.statusId} id={d.id} value={d.statusId} statuses={statuses} label={t("sales.col.status")} />
+                        : <span className={CHIP[d.status.outcome]}>{statusName(t, d.statusId)}</span>}
+                    </td>
+                    {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} /></td>}
+                    {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{cell(d, c, lang)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {pages > 1 && (
+          <nav className="pager" aria-label={t("sales.pages")}>
+            {q.page > 1 ? <Link href={listHref(q, { page: q.page - 1 })} rel="prev">‹ {t("sales.prev")}</Link> : <span className="is-off">‹ {t("sales.prev")}</span>}
+            {pageItems(q.page, pages).map((p, i) => p === "…"
+              ? <span key={`gap${i}`} className="gap">…</span>
+              : <Link key={p} href={listHref(q, { page: p })} aria-current={p === q.page ? "page" : undefined}>{p}</Link>)}
+            {q.page < pages ? <Link href={listHref(q, { page: q.page + 1 })} rel="next">{t("sales.next")} ›</Link> : <span className="is-off">{t("sales.next")} ›</span>}
+          </nav>
+        )}
+      </article>
+    </section>
   );
 }
 
@@ -197,30 +258,40 @@ function Stat({ label, value, foot, small }: { label: string; value: string | st
   );
 }
 
-function CountTable({ rows, head, t }: { rows: { label: string; count: number; chip?: string }[]; head: string; t: T }) {
+function CountTable({ rows, head, t }: { rows: { label: string; count: number; chip?: string; href?: string }[]; head: string; t: T }) {
   if (rows.length === 0) return <p className="card-sub">{t("sales.dealsEmpty")}</p>;
+  const shown = rows.slice(0, TOP);
+  const rest = rows.slice(TOP).reduce((a, r) => a + r.count, 0);
   return (
     <table className="db-table">
       <thead><tr><th>{head}</th><th className="num">{t("sales.col.count")}</th></tr></thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.label}>
-            <td data-label={head}>{r.chip && r.label ? <span className={r.chip}>{r.label}</span> : r.label || <span className="muted">{t("sales.empty")}</span>}</td>
-            <td className="num" data-label={t("sales.col.count")}>{fmtInt(r.count)}</td>
-          </tr>
-        ))}
+        {shown.map((r) => {
+          const label = r.chip && r.label ? <span className={r.chip}>{r.label}</span> : r.label || <span className="muted">{t("sales.empty")}</span>;
+          return (
+            <tr key={r.label}>
+              <td data-label={head}>{r.href ? <Link href={r.href} className="plain-link">{label}</Link> : label}</td>
+              <td className="num" data-label={t("sales.col.count")}>{fmtInt(r.count)}</td>
+            </tr>
+          );
+        })}
+        {rest > 0 && (
+          <tr><td className="muted" data-label={head}>{t("sales.more", { n: fmtInt(rows.length - TOP) })}</td><td className="num" data-label={t("sales.col.count")}>{fmtInt(rest)}</td></tr>
+        )}
       </tbody>
     </table>
   );
 }
 
+/** Name, then the role on its own line, then e-mail and WhatsApp. */
 function ContactCell({ d }: { d: SalesDealView }) {
   const { name, role, email, wa } = d.contact;
   const wl = wa ? waLink(wa) : null;
-  if (!name && !email && !wa) return <>–</>;
+  if (!name && !role && !email && !wa) return <>–</>;
   return (
     <span className="sales-contact">
-      {name && <span>{name}{role && <span className="muted"> · {role}</span>}</span>}
+      {name && <span className="sales-contact-name">{name}</span>}
+      {role && <span className="muted">{role}</span>}
       {email && <a href={`mailto:${email}`}>{email}</a>}
       {wa && (wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{wa}</a> : <span>{wa}</span>)}
     </span>

@@ -54,7 +54,7 @@ CREATE TABLE "sales_imports" (
 );
 
 -- CreateIndex
-CREATE INDEX "sales_deals_pipeline_idx" ON "sales_deals"("pipeline");
+CREATE INDEX "sales_deals_pipeline_archived_at_idx" ON "sales_deals"("pipeline", "archived_at");
 
 -- CreateIndex
 CREATE INDEX "sales_events_deal_id_idx" ON "sales_events"("deal_id");

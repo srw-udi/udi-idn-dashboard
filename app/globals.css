@@ -500,3 +500,17 @@ a.brand { text-decoration: none; }
 @media (max-width: 560px) { .deal-grid { grid-template-columns: minmax(0, 1fr); } .sales-tools { width: 100%; justify-content: space-between; } }
 .deal-form .select-wrap, .deal-form .select-wrap select { width: 100%; }
 @media (max-width: 560px) { .stat-num.sales-money { font-size: 18px; overflow-wrap: normal; } }
+
+/* Sales list: search bar, result count, pages; contact role under the name */
+.sales-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3) var(--s-4); margin: 0 0 var(--s-4); }
+.sales-search .sales-q { flex: 1 1 260px; }
+.sales-search .sales-q input { width: 100%; min-width: 0; box-sizing: border-box; }
+.sales-count { margin: 0 0 var(--s-3); }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); margin-top: var(--s-5); font-size: var(--type-small); }
+.pager a, .pager span { padding: 6px 10px; border-radius: var(--r-full); color: var(--soft-ink); text-decoration: none; font-weight: 600; }
+.pager a:hover { background: var(--hover); }
+.pager a[aria-current="page"] { background: var(--active); color: var(--ink); }
+.pager .is-off { opacity: .4; }
+.plain-link { text-decoration: none; color: inherit; }
+.sales-contact-name { color: var(--ink); }
+@media (max-width: 560px) { .sales-search > * { flex: 1 1 100%; } .sales-search .btn-inline { width: 100%; } }

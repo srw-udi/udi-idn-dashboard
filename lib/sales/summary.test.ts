@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMoney, parseStatus, type Deal } from "./parse";
-import { byCount, summarize } from "./summary";
+import { summarize } from "./summary";
 
 const deal = (status: string, extra: Partial<Deal> = {}): Deal => ({
   row: 4, org: "X", segment: "", pic: null, status: parseStatus(status),
@@ -24,10 +24,4 @@ test("money adds up per currency, apart for open and won; dropped deals do not c
   const m = (t: string) => ({ money: parseMoney(t) });
   const s = summarize([deal("02_opportunity", m("$75,000")), deal("00_Prospect", m("$25,000")), deal("Won", m("Rp 1.000.000")), deal("05_Drop", m("$1,000,000"))]);
   assert.deepEqual(s.money, [{ currency: "USD", open: 100000, won: 0 }, { currency: "IDR", open: 0, won: 1000000 }]);
-});
-
-test("counts by segment and PIC, biggest first, empty last", () => {
-  const p = (name: string) => ({ pic: name ? { name, email: "" } : null });
-  const deals = [deal("00_Prospect", p("Dinda")), deal("00_Prospect", p("Kusuma")), deal("Won", p("Dinda")), deal("", p(""))];
-  assert.deepEqual(byCount(deals, (d) => d.pic?.name ?? ""), [{ label: "Dinda", count: 2 }, { label: "Kusuma", count: 1 }, { label: "", count: 1 }]);
 });

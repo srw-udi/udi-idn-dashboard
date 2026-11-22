@@ -5,17 +5,73 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { changedFields, toDeal, type DealRow, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
+import { PAGE_SIZE, summaryFromGroups, type ListQuery } from "./list";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
-export async function listDeals(opts: { archived?: boolean } = {}): Promise<SalesDealView[]> {
-  const rows = await prisma.salesDeal.findMany({
-    where: opts.archived ? {} : { archivedAt: null },
-    orderBy: [{ sourceRow: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-  });
-  return rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: !!r.archivedAt }));
+// ---- the list: one page of rows, cards counted in the database ---------------
+
+const TEXT_SEARCH = ["org", "segment", "picName"] as const;
+const CONTACT_SEARCH = ["contactName", "contactEmail"] as const;
+
+/** Contacts are searched only for editors: a viewer could otherwise probe who a deal's contact is. */
+function listWhere(q: ListQuery, withContacts: boolean): Prisma.SalesDealWhereInput {
+  const fields = withContacts ? [...TEXT_SEARCH, ...CONTACT_SEARCH] : TEXT_SEARCH;
+  return {
+    pipeline: q.pipeline,
+    ...(q.archived ? {} : { archivedAt: null }),
+    ...(q.status ? { statusId: q.status } : {}),
+    ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
+  };
+}
+
+export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<{ deals: SalesDealView[]; total: number }> {
+  const where = listWhere(q, withContacts);
+  const [rows, total] = await Promise.all([
+    prisma.salesDeal.findMany({
+      where,
+      orderBy: q.sort === "recent" ? [{ updatedAt: "desc" }, { id: "asc" }] : [{ org: "asc" }, { id: "asc" }],
+      skip: (q.page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.salesDeal.count({ where }),
+  ]);
+  return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: !!r.archivedAt })), total };
+}
+
+/** The cards and counts of one pipeline (not archived), plus deals per pipeline for the tabs. */
+export async function pipelineStats(pipeline: string) {
+  const live = { pipeline, archivedAt: null };
+  const [byStatus, bySegment, byPic, money, perPipeline] = await Promise.all([
+    prisma.salesDeal.groupBy({ by: ["statusId"], where: live, _count: { _all: true } }),
+    prisma.salesDeal.groupBy({ by: ["segment"], where: live, _count: { _all: true } }),
+    prisma.salesDeal.groupBy({ by: ["picName"], where: live, _count: { _all: true } }),
+    prisma.salesDeal.groupBy({ by: ["statusId", "grantCurrency"], where: { ...live, grantAmount: { not: null } }, _sum: { grantAmount: true } }),
+    prisma.salesDeal.groupBy({ by: ["pipeline"], where: { archivedAt: null }, _count: { _all: true } }),
+  ]);
+  const counted = <T,>(rows: T[], label: (r: T) => string, n: (r: T) => number) =>
+    rows.map((r) => ({ label: label(r), count: n(r) }))
+      .sort((a, b) => Number(!a.label) - Number(!b.label) || b.count - a.count || a.label.localeCompare(b.label));
+  return {
+    summary: summaryFromGroups(
+      byStatus.map((g) => ({ statusId: g.statusId, n: g._count._all })),
+      money.map((g) => ({ statusId: g.statusId, currency: g.grantCurrency, sum: g._sum.grantAmount ?? 0 })),
+    ),
+    segments: counted(bySegment, (g) => g.segment, (g) => g._count._all),
+    pics: counted(byPic, (g) => g.picName, (g) => g._count._all),
+    perPipeline: Object.fromEntries(perPipeline.map((g) => [g.pipeline, g._count._all])) as Record<string, number>,
+  };
+}
+
+/** Segments and PICs already in use, offered while typing in the form. */
+export async function suggestionValues() {
+  const [segments, pics] = await Promise.all([
+    prisma.salesDeal.groupBy({ by: ["segment"], orderBy: { segment: "asc" } }),
+    prisma.salesDeal.groupBy({ by: ["picName"], orderBy: { picName: "asc" } }),
+  ]);
+  return { segments: segments.map((g) => g.segment).filter(Boolean), pics: pics.map((g) => g.picName).filter(Boolean) };
 }
 
 export async function getDeal(id: string) {

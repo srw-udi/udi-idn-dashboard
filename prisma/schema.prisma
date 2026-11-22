@@ -60,7 +60,7 @@ model SalesDeal {
   updatedAt     DateTime     @updatedAt @map("updated_at")
   events        SalesEvent[]
 
-  @@index([pipeline])
+  @@index([pipeline, archivedAt])
   @@map("sales_deals")
 }
 
