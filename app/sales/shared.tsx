@@ -1,0 +1,35 @@
+// Pieces the Sales pages share: status and pipeline names, the form's labels,
+// and the data checks list (used by the import preview in /admin/sales).
+import type { Key, translator } from "@/lib/i18n";
+import { STATUSES, isStatusId } from "@/lib/sales/deals";
+import { PIPELINES, type Issue, type PipelineKind } from "@/lib/sales/parse";
+
+type T = ReturnType<typeof translator>;
+
+export const statusName = (t: T, idOrLabel: string) => (isStatusId(idOrLabel) ? t(`sales.st.${idOrLabel}` as Key) : idOrLabel);
+export const statusOptions = (t: T) => STATUSES.map((s) => ({ id: s.id, label: t(`sales.st.${s.id}` as Key) }));
+export const pipelineNames = (t: T) =>
+  Object.fromEntries(PIPELINES.map((p) => [p, t(`sales.p.${p}` as Key)])) as Record<PipelineKind, string>;
+
+const FORM_KEYS = ["pipeline", "org", "statusId", "segment", "picName", "contactName", "contactRole", "contactEmail", "contactWa",
+  "product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline", "links",
+  "linksHint", "grantHint", "contacts", "save", "saving", "cancel", "conflict", "noDb", "fix",
+  "err.org", "err.pipeline", "err.statusId", "err.contactEmail", "err.links"] as const;
+export const formLabels = (t: T) => Object.fromEntries(FORM_KEYS.map((k) => [k, t(`sales.f.${k}` as Key)]));
+
+function rowList(rows: number[]) {
+  return rows.length > 12 ? `${rows.slice(0, 12).join(", ")} … (+${rows.length - 12})` : rows.join(", ");
+}
+
+export function SalesChecks({ issues, t }: { issues: Issue[]; t: T }) {
+  const text = (i: Issue) => t(`issue.${i.kind}` as Key, {
+    sheet: i.sheet ?? "",
+    rows: rowList(i.rows),
+    value: i.kind === "missing_sheet" ? t(`sales.p.${i.value}` as Key)
+      : i.kind === "missing_column" ? t(`sales.field.${i.value}` as Key)
+      : i.value ?? "",
+  });
+  return issues.length === 0
+    ? <p className="empty-ok">{t("sales.checksNone")}</p>
+    : <ul className="insight-list">{issues.map((i, n) => <li key={n}>{text(i)}</li>)}</ul>;
+}

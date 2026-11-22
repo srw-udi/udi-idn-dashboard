@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
@@ -72,6 +73,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               </label>
               <button className="btn">{t("admin.save")}</button>
             </form>
+          </article>
+
+          <article className="db-card">
+            <h2 className="card-title">{t("imp.title")}</h2>
+            <p className="card-sub">{t("imp.adminCard")}</p>
+            <p><Link href="/admin/sales">{t("imp.open")}</Link></p>
           </article>
 
           {tabOwner && (

@@ -1,0 +1,83 @@
+// lib/sales/list.ts — the Sales list: search, filter and page through deals
+// from the URL, so only one page of rows is read from the database and the
+// cards are counted there (GROUP BY). Pure.
+import { PIPELINES, type Money, type PipelineKind } from "./parse";
+import { STATUSES, isStatusId, type StatusId } from "./deals";
+import type { Summary } from "./summary";
+
+export const PAGE_SIZE = 25;
+const MAX_Q = 100;
+
+export const SORTS = ["org", "recent", "complete", "incomplete"] as const;
+export type Sort = (typeof SORTS)[number];
+
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean };
+
+type Params = Record<string, string | string[] | undefined>;
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+export function parseListQuery(sp: Params): ListQuery {
+  const p = first(sp.p), status = first(sp.status), sort = first(sp.sort);
+  const page = Math.floor(Number(first(sp.page)));
+  return {
+    pipeline: (PIPELINES as readonly string[]).includes(p) ? (p as PipelineKind) : "clients",
+    q: first(sp.q).replace(/\s+/g, " ").trim().slice(0, MAX_Q),
+    status: isStatusId(status) ? status : "",
+    sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "org",
+    page: Number.isFinite(page) && page > 1 ? page : 1,
+    archived: first(sp.archived) === "1",
+  };
+}
+
+/** "?p=…&q=…" for this list with some values changed; defaults are left out. */
+export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
+  const v = { ...q, ...change };
+  const u = new URLSearchParams();
+  if (v.pipeline !== "clients") u.set("p", v.pipeline);
+  if (v.q) u.set("q", v.q);
+  if (v.status) u.set("status", v.status);
+  if (v.sort !== "org") u.set("sort", v.sort);
+  if (v.archived) u.set("archived", "1");
+  if (v.page > 1) u.set("page", String(v.page));
+  return `?${u}`;
+}
+
+/** Page links: the first, the last and two either side of the current one. */
+export function pageItems(page: number, pages: number): (number | "…")[] {
+  const out: (number | "…")[] = [];
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - page) <= 2) out.push(i);
+    else if (out[out.length - 1] !== "…") out.push("…");
+  }
+  return out;
+}
+
+/** The pipeline's cards from grouped counts (lib/sales/summary.ts shape). */
+export function summaryFromGroups(
+  byStatus: { statusId: string; n: number }[],
+  money: { statusId: string; currency: string; sum: number }[],
+): Summary {
+  const outcome = (id: string) => STATUSES.find((s) => s.id === id)?.outcome ?? "open";
+  const totals = { all: 0, open: 0, won: 0, dropped: 0 };
+  for (const g of byStatus) {
+    totals.all += g.n;
+    const o = outcome(g.statusId);
+    if (o === "won") totals.won += g.n;
+    else if (o === "dropped") totals.dropped += g.n;
+    else totals.open += g.n;
+  }
+  const statuses = STATUSES.flatMap((s) => {
+    const n = byStatus.find((g) => g.statusId === s.id)?.n ?? 0;
+    return n ? [{ label: s.label, key: s.id, outcome: s.outcome, count: n }] : [];
+  });
+  const sums = new Map<string, { currency: Money["currency"]; open: number; won: number }>();
+  for (const m of money) {
+    const o = outcome(m.statusId);
+    if (o === "dropped") continue;
+    const t = sums.get(m.currency) ?? { currency: m.currency as Money["currency"], open: 0, won: 0 };
+    if (o === "won") t.won += m.sum;
+    else t.open += m.sum;
+    sums.set(m.currency, t);
+  }
+  return { totals, statuses, money: [...sums.values()] };
+}

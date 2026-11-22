@@ -1,0 +1,62 @@
+"use server";
+// Editing deals on /sales: editors and admins (lib/access.ts). Deleting is
+// admin-only; editors archive instead. Every change lands in sales_events.
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { hasDashboardDb, requireRole } from "@/lib/session";
+import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
+import { createDeal, deleteDeal, setArchived, setStatus, updateDeal } from "@/lib/sales/store";
+
+export type DealFormState = { errors: FormField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
+
+const STATUS_IDS = STATUSES.map((s) => s.id);
+
+const strings = (fd: FormData) =>
+  Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+
+export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<DealFormState> {
+  const user = await requireRole("edit");
+  const values = strings(fd);
+  if (!hasDashboardDb()) return { errors: [], noDb: true, values };
+  const parsed = parseDealForm(values, STATUS_IDS);
+  if (!parsed.ok) return { errors: parsed.errors, values };
+
+  const id = values.id;
+  if (id) {
+    const r = await updateDeal(id, parsed.deal, values.version ?? "", user.email);
+    if (r === "conflict") return { errors: [], conflict: true, values };
+    if (r === "missing") redirect("/sales");
+  } else {
+    await createDeal(parsed.deal, user.email);
+  }
+  revalidatePath("/sales");
+  redirect(`/sales${parsed.deal.pipeline === "clients" ? "" : `?p=${parsed.deal.pipeline}`}`);
+}
+
+/** The status menu in the deals table. */
+export async function changeStatus(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  const statusId = String(fd.get("statusId") ?? "");
+  if (hasDashboardDb() && id && isStatusId(statusId)) await setStatus(id, statusId, user.email);
+  revalidatePath("/sales");
+}
+
+export async function archiveDeal(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  if (hasDashboardDb() && id) await setArchived(id, fd.get("restore") !== "1", user.email);
+  revalidatePath("/sales");
+  redirect(`/sales/${id}`);
+}
+
+export async function removeDeal(fd: FormData) {
+  await requireRole("admin");
+  const id = String(fd.get("id") ?? "");
+  if (hasDashboardDb() && id && fd.get("confirm") === "1") {
+    await deleteDeal(id);
+    revalidatePath("/sales");
+    redirect("/sales");
+  }
+  redirect(`/sales/${id}?err=confirm`);
+}

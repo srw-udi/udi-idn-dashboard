@@ -41,11 +41,3 @@ export function summarize(deals: Deal[]): Summary {
     || a.label.localeCompare(b.label));
   return { totals, statuses: sorted.map((s) => ({ label: s.label, key: s.key, outcome: s.outcome, count: s.count })), money: [...money.values()] };
 }
-
-/** Deals per label (segment, PIC, …), biggest first; the empty label last. */
-export function byCount(deals: Deal[], labelOf: (d: Deal) => string): { label: string; count: number }[] {
-  const m = new Map<string, number>();
-  for (const d of deals) m.set(labelOf(d), (m.get(labelOf(d)) ?? 0) + 1);
-  return [...m].map(([label, count]) => ({ label, count }))
-    .sort((a, b) => Number(!a.label) - Number(!b.label) || b.count - a.count || a.label.localeCompare(b.label));
-}

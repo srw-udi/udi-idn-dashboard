@@ -1,0 +1,99 @@
+"use client";
+// Add or edit one sales deal. The fields follow the chosen pipeline (the columns
+// its sheet tab had). On an error the form comes back with what was typed.
+import { useActionState, useState } from "react";
+import { saveDeal, type DealFormState } from "@/app/sales/actions";
+import { FORM_FIELDS } from "@/lib/sales/deals";
+import { PIPELINES, type PipelineKind } from "@/lib/sales/parse";
+
+type Props = {
+  values: Record<string, string>;          // id, version, pipeline, org, … (empty for a new deal)
+  statuses: { id: string; label: string }[];
+  pipelines: Record<PipelineKind, string>;
+  suggest: { segments: string[]; pics: string[] };
+  L: Record<string, string>;               // labels, already translated
+};
+
+const LONG = new Set(["description", "potential", "outcomes", "nextSteps"]);
+
+export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props) {
+  const [state, action, pending] = useActionState<DealFormState, FormData>(saveDeal, { errors: [] });
+  const v = state.values ?? values;
+  const [pipeline, setPipeline] = useState<PipelineKind>((v.pipeline as PipelineKind) || "clients");
+  const err = (f: string) => state.errors.includes(f as never);
+  const fieldErr = (f: string) => (err(f) ? <span className="field-err">{L[`err.${f}`]}</span> : null);
+
+  const text = (name: string, opts: { list?: string; type?: string; required?: boolean } = {}) => (
+    <label className={err(name) ? "field is-bad" : "field"}>
+      <span className="filter-label">{L[name]}{opts.required && " *"}</span>
+      <input name={name} defaultValue={v[name] ?? ""} list={opts.list} type={opts.type ?? "text"} required={opts.required} aria-invalid={err(name) || undefined} />
+      {fieldErr(name)}
+    </label>
+  );
+  const area = (name: string, hint?: string) => (
+    <label className={err(name) ? "field field-wide is-bad" : "field field-wide"}>
+      <span className="filter-label">{L[name]}</span>
+      <textarea name={name} defaultValue={v[name] ?? ""} rows={name === "links" ? 2 : 3} aria-invalid={err(name) || undefined} />
+      {hint && <span className="field-hint">{hint}</span>}
+      {fieldErr(name)}
+    </label>
+  );
+
+  return (
+    // key: after an error the form remounts with the typed values (React resets forms after an action).
+    <form action={action} className="deal-form" key={JSON.stringify(state)}>
+      {state.conflict && <p className="alert" role="alert">{L.conflict}</p>}
+      {state.noDb && <p className="alert" role="alert">{L.noDb}</p>}
+      {state.errors.length > 0 && <p className="alert" role="alert">{L.fix}</p>}
+      <input type="hidden" name="id" value={v.id ?? ""} />
+      <input type="hidden" name="version" value={v.version ?? ""} />
+
+      <div className="deal-grid">
+        <label className={err("pipeline") ? "field is-bad" : "field"}>
+          <span className="filter-label">{L.pipeline}</span>
+          <span className="select-wrap">
+            <select name="pipeline" value={pipeline} onChange={(e) => setPipeline(e.target.value as PipelineKind)}>
+              {PIPELINES.map((p) => <option key={p} value={p}>{pipelines[p]}</option>)}
+            </select>
+          </span>
+        </label>
+        <label className={err("statusId") ? "field is-bad" : "field"}>
+          <span className="filter-label">{L.statusId} *</span>
+          <span className="select-wrap">
+            <select name="statusId" defaultValue={v.statusId || "prospect"}>
+              {statuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </span>
+          {fieldErr("statusId")}
+        </label>
+        {text("org", { required: true })}
+        {text("segment", { list: "sales-segments" })}
+        {text("picName", { list: "sales-pics" })}
+        {FORM_FIELDS[pipeline].filter((f) => !LONG.has(f)).map((f) => (
+          <div key={f}>{f === "grant" ? <>{text(f)}<span className="field-hint">{L.grantHint}</span></> : text(f)}</div>
+        ))}
+      </div>
+
+      <div className="deal-grid">
+        {FORM_FIELDS[pipeline].filter((f) => LONG.has(f)).map((f) => <div key={f} className="field-wide">{area(f)}</div>)}
+        <div className="field-wide">{area("links", L.linksHint)}</div>
+      </div>
+
+      <h3 className="panel-title deal-sub">{L.contacts}</h3>
+      <div className="deal-grid">
+        {text("contactName")}
+        {text("contactRole")}
+        {text("contactEmail", { type: "email" })}
+        {text("contactWa")}
+      </div>
+
+      <datalist id="sales-segments">{suggest.segments.map((s) => <option key={s} value={s} />)}</datalist>
+      <datalist id="sales-pics">{suggest.pics.map((s) => <option key={s} value={s} />)}</datalist>
+
+      <div className="deal-actions">
+        <button className="btn" disabled={pending}>{pending ? L.saving : L.save}</button>
+        <a className="chip-link" href={`/sales${pipeline === "clients" ? "" : `?p=${pipeline}`}`}>{L.cancel}</a>
+      </div>
+    </form>
+  );
+}
