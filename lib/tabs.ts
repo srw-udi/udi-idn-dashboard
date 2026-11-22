@@ -27,7 +27,10 @@ export function toggleTab(hidden: ToggleableTab[], tab: ToggleableTab, hide: boo
   return TOGGLEABLE_TABS.filter((t) => (t === tab ? hide : hidden.includes(t)));
 }
 
-/** The draft's tabs in its order; "learners" is the live Action AI page at "/". */
+/**
+ * The draft's tabs in its order; "learners" is the live Action AI page at "/".
+ * "sales" is live too: app/sales/page.tsx takes /sales before the draft's route.
+ */
 export const DUMMY_VIEWS = ["priorities", "map", "projects", "sales", "sprint", "definitions"] as const;
 export type DummyView = (typeof DUMMY_VIEWS)[number];
 
