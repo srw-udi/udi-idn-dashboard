@@ -459,3 +459,13 @@ a.brand { text-decoration: none; }
 .subtabs a:hover { background: var(--hover); }
 .subtabs a[aria-current="page"] { background: var(--active); color: var(--ink); font-weight: 700; }
 .subtabs .count { min-width: 20px; padding: 0 6px; border-radius: var(--r-full); background: var(--bad-bg); color: var(--ink); font-size: var(--type-caption); font-weight: 700; line-height: 20px; text-align: center; }
+
+/* Sales tab: deals table with long next steps, contacts stacked, links clipped */
+.sales-source { margin: 0 0 var(--s-5); }
+.sales-sub { margin-top: var(--s-5); }
+.sales-table td.sales-org { color: var(--ink); font-weight: 600; white-space: normal; min-width: 160px; }
+.sales-table td.sales-long { white-space: pre-line; min-width: 260px; max-width: 420px; }
+.sales-contact { display: grid; gap: 2px; }
+.sales-link { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.stat-num.sales-money { font-size: 22px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 768px) { .sales-table td.sales-org, .sales-table td.sales-long { min-width: 0; max-width: none; } .sales-link { max-width: 60vw; } }
