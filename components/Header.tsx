@@ -1,18 +1,38 @@
-// The app shell's top: UD IMPACT band (title, account, language) and one tab
+// The app shell's top: UD IMPACT band (title, account, theme, language) and one tab
 // row for everything — Action AI (live data) and the draft's tabs (dummy data).
 import Link from "next/link";
-import { setLang, signOutAction } from "@/app/actions";
+import { setLang, setTheme, signOutAction } from "@/app/actions";
 import { LANGS, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import type { Viewer } from "@/lib/session";
 import { hiddenTabs } from "@/lib/settings";
 import { visibleDummyViews } from "@/lib/tabs";
+import { THEMES, type Theme } from "@/lib/theme";
+import { getTheme } from "@/lib/theme-cookie";
 import { TabNav } from "./TabNav";
 
 type Props = { lang: Lang; user?: Viewer | null };
 
+// 16px line icons (sun, moon, screen) in the band's text color.
+const THEME_ICONS: Record<Theme, React.ReactNode> = {
+  light: (
+    <>
+      <circle cx="8" cy="8" r="3" />
+      <path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3.05 3.05l1.06 1.06M11.89 11.89l1.06 1.06M3.05 12.95l1.06-1.06M11.89 4.11l1.06-1.06" />
+    </>
+  ),
+  dark: <path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z" />,
+  system: (
+    <>
+      <rect x="1.5" y="2.5" width="13" height="9" rx="1.5" />
+      <path d="M5.5 14.5h5M8 11.5v3" />
+    </>
+  ),
+};
+
 export async function Header({ lang, user }: Props) {
   const t = translator(lang);
+  const theme = await getTheme();
   const tabs = user
     ? [
         { href: "/", label: t("nav.kpi") },
@@ -41,6 +61,13 @@ export async function Header({ lang, user }: Props) {
                 <Link className="chip-btn" href="/signin">{t("preview.signIn")}</Link>
               </>
             )}
+            <form action={setTheme} className="lang-switch theme-switch" role="group" aria-label={t("theme.label")}>
+              {THEMES.map((th) => (
+                <button key={th} name="theme" value={th} aria-pressed={th === theme} aria-label={t(`theme.${th}`)} title={t(`theme.${th}`)}>
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">{THEME_ICONS[th]}</svg>
+                </button>
+              ))}
+            </form>
             <form action={setLang} className="lang-switch" role="group" aria-label="Language">
               {LANGS.map((l) => (
                 <button key={l.id} name="lang" value={l.id} aria-pressed={l.id === lang}>{l.label}</button>
