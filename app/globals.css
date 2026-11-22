@@ -537,3 +537,4 @@ a.hb-row:hover { background: var(--hover); }
 .w-seg { min-height: 2px; }
 .w-seg.is-top { border-radius: 4px 4px 0 0; }
 @media (max-width: 560px) { .hb-row { grid-template-columns: minmax(90px, 38%) minmax(0, 1fr) 64px; gap: var(--s-2); } }
+.wbars .vbar-label { white-space: normal; text-align: center; line-height: 1.25; min-height: 2.5em; overflow-wrap: anywhere; }

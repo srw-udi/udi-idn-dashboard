@@ -50,7 +50,7 @@ export function WeeklyBars({ rows, legend, emptyLabel, wonShare }: {
         {parts.map((p) => <li key={p}><span className={`sw t-${p}`} />{legend[p]}</li>)}
       </ul>
       <div className="table-wrap">
-        <div className="vbars wbars" style={{ minWidth: `${rows.length * 56}px` }}>
+        <div className="vbars wbars" style={{ minWidth: `${rows.length * 60}px` }}>
           {rows.map((r) => {
             const name = r.label || emptyLabel;
             const shown = parts.filter((p) => r[p] > 0);
