@@ -189,8 +189,9 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
         <p className="card-sub sales-count" aria-live="polite">
           {list.total === 0
             ? t(filtered ? "sales.noResults" : "sales.dealsEmpty")
-            : t("sales.results", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(list.total) })}
-          {list.total > 0 && list.deals.length === 0 && <> <Link href={listHref(q, { page: 1 })}>{t("sales.firstPage")}</Link></>}
+            : list.deals.length === 0
+              ? <>{t("sales.pageEmpty", { total: fmtInt(list.total) })} <Link href={listHref(q, { page: 1 })}>{t("sales.firstPage")}</Link></>
+              : t("sales.results", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(list.total) })}
         </p>
 
         {list.deals.length > 0 && (

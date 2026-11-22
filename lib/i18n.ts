@@ -418,6 +418,7 @@ const en = {
   "sales.prev": "Previous",
   "sales.next": "Next",
   "sales.more": "{n} more",
+  "sales.pageEmpty": "This page is past the end of the {total} deals.",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -830,6 +831,7 @@ const id: Dict = {
   "sales.prev": "Sebelumnya",
   "sales.next": "Berikutnya",
   "sales.more": "{n} lainnya",
+  "sales.pageEmpty": "Halaman ini sudah lewat dari {total} deal yang ada.",
 };
 
 const ko: Dict = {
@@ -1240,6 +1242,7 @@ const ko: Dict = {
   "sales.prev": "이전",
   "sales.next": "다음",
   "sales.more": "그 밖에 {n}개",
+  "sales.pageEmpty": "딜 {total}개의 마지막 페이지를 넘었습니다.",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };
