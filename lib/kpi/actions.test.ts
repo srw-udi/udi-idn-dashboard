@@ -10,8 +10,8 @@ const c = combine({ ...DATALABS_RUN.quality.launchpad, validCompleters: LEGACY.l
 
 test("one action per ranked loss, in ranking order, top two High", () => {
   const a = nextActions(rankIssues(c));
-  assert.deepEqual(a.map((x) => [x.id, x.priority]), [["start", "High"], ["mid", "High"], ["out", "Medium"], ["s1", "Medium"]]);
-  assert.equal(a[0].n, 3329);
+  assert.deepEqual(a.map((x) => [x.id, x.priority]), [["start", "High"], ["out", "High"], ["mid", "Medium"], ["s1", "Medium"]]);
+  assert.equal(a[0].n, 3542);
 });
 
 test("each loss has an owner from the IDN team", () => {
@@ -20,8 +20,8 @@ test("each loss has an owner from the IDN team", () => {
 });
 
 test("a loss under 1% of its base is not an action", () => {
-  const tiny = rankIssues(combine({ ...DATALABS_RUN.quality.launchpad, starters: 8008, validCompleters: 458 }, LEGACY.quality));
-  // S = 8,008 + 2,705 + 9 = 10,722 of 10,732: 10 not started (0.1%)
+  const tiny = rankIssues(combine({ ...DATALABS_RUN.quality.launchpad, starters: 8300, validCompleters: 458 }, LEGACY.quality));
+  // S = 8,300 + 2,714 = 11,014 of 11,056: 42 not started (0.4%)
   assert.equal(nextActions(tiny).some((x) => x.id === "start"), false);
 });
 

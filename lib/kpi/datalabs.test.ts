@@ -4,15 +4,15 @@ import { DATALABS_RUN } from "./datalabs";
 import { alertTotals, combine } from "./combine";
 import { LEGACY } from "./legacy";
 
-test("Data Labs file mode reproduces the dashboard values of 8 Nov 17:00 KST", () => {
+test("Data Labs file mode reproduces the Data Labs totals of 19 Nov 10:00 KST", () => {
   const q = DATALABS_RUN.quality;
   const c = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
   assert.deepEqual(
     [c.signups.total, c.starters.total, c.reachedS2.total, c.finishers.total, c.completers.total, c.validCompleters.total, c.paired.total],
-    [10732, 7403, 5966, 3809, 3446, 1292, 4106],
+    [11056, 7514, 6027, 3853, 3494, 1292, 4158],
   );
   assert.deepEqual(alertTotals(DATALABS_RUN.snapshot, LEGACY.alert.certificateOverlap),
-    { participants: 10732, graduates: 3809, certificates: 3447 });
-  assert.equal(DATALABS_RUN.snapshot.t, "2026-11-08 08:00:54");
+    { participants: 11056, graduates: 3853, certificates: 3496 });
+  assert.equal(DATALABS_RUN.snapshot.t, "2026-11-19 01:00:12");
   assert.equal(DATALABS_RUN.source, "datalabs");
 });

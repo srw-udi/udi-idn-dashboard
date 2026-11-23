@@ -1,8 +1,8 @@
 // scripts/verify-kpi.ts — checks this dashboard's numbers against the two
 // references before anyone trusts them. Read-only. Run: npm run verify:kpi
 //
-//   1. Spec §8: the quality chain at T = 2026-11-08 08:00:54 must equal the
-//      Data Labs Launchpad column exactly.
+//   1. Data Labs Legacy Share file (19 Nov): the quality chain at its cutoff
+//      must equal the "Launchpad part" column, and + Legacy the "Data Labs total".
 //   2. Slack: the latest ops_run_snapshots row, and the Slack query recounted at
 //      its taken_at, must agree; the dashboard's totals must equal the post.
 import { config } from "dotenv";
@@ -22,22 +22,21 @@ const check = (label: string, got: unknown, want: unknown) => {
 };
 
 async function main() {
-  console.log("== 1. Spec §8 at 2026-11-08 08:00:54 UTC ==");
-  const q = await qualityChain("2026-11-08 08:00:54");
+  console.log("== 1. Data Labs Legacy Share file, cutoff 2026-11-19 01:00:12 UTC ==");
+  const q = await qualityChain("2026-11-19 01:00:12");
   check("Track 1 programs", q.t1Programs, "8,10,12,13");
-  check("accounts", q.accounts, 7451);
-  check("sign-ups (people)", q.launchpad.signups, 7221);
-  check("starters", q.launchpad.starters, 4689);
-  check("reached Session 2", q.launchpad.reachedS2, 3580);
-  check("course finishers", q.launchpad.finishers, 1693);
-  check("completers (with certificate)", q.launchpad.completers, 1552);
-  check("paired pre and post", q.launchpad.paired, 1991);
-  check("reach S3..S8", q.reach.join(","), "3491,2657,2331,2210,2153,2123");
-  check("sum pre", q.sumPre.toFixed(4), "7281.0667");
-  check("sum post", q.sumPost.toFixed(4), "7719.3333");
-  const c8 = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
-  check("total starters", c8.starters.total, 7403);
-  check("total completers", c8.completers.total, 3446);
+  check("sign-ups (people)", q.launchpad.signups, 7549);
+  check("starters", q.launchpad.starters, 4800);
+  check("reached Session 2", q.launchpad.reachedS2, 3642);
+  check("course finishers", q.launchpad.finishers, 1737);
+  check("completers (with certificate)", q.launchpad.completers, 1601);
+  check("reach S3..S8", q.reach.join(","), "3547,2750,2412,2278,2211,2178");
+  const c19 = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
+  check("total sign-ups", c19.signups.total, 11056);
+  check("total starters", c19.starters.total, 7514);
+  check("total reached Session 2", c19.reachedS2.total, 6027);
+  check("total course finishers", c19.finishers.total, 3853);
+  check("total completers", c19.completers.total, 3494);
 
   console.log("\n== 2. Latest Slack run ==");
   const s = await latestSnapshot();
