@@ -1,0 +1,195 @@
+// lib/sales/global.ts — the Global Sales Dashboard (HQ's sheet) on top of the
+// internal pool. Pure.
+//
+//   In the report: every deal that reached 00_MQL (contacted) or further, also
+//                  when it was lost, dropped or put in nurture later (peakRank ≥ 1).
+//   Budget:        typed in rupiah; KRW = rupiah × the rate members set, unless a
+//                  KRW amount was typed by hand. Lead sales = KRW × win rate.
+//   HQ metrics:    Contacted = reached MQL, Leads = reached SQL (meeting),
+//                  Converted = 03_Win; the pipeline weights open deals by win rate.
+//   Import/export: the sheet's own columns, matched to the pool by company name.
+import { STATUSES, isStatusId, suggestStatus, type StatusId } from "./deals";
+import { normalizeHeader, parseStatus, type Cell, type Sheet } from "./parse";
+
+// ---- numbers ---------------------------------------------------------------
+
+/** "24.500.000", "Rp 24,500,000" → 24500000; "" → null; not a number → undefined. */
+export function parseIdr(text: string): number | null | undefined {
+  const s = text.trim().replace(/^(rp\.?|idr)\s*/i, "").replace(/[,.]-$/, "").replace(/\s/g, "");
+  if (!s) return null;
+  if (!/^\d[\d.,]*$/.test(s)) return undefined;
+  const digits = /[.,]\d{1,2}$/.test(s) && !/[.,]\d{3}[.,]/.test(s) ? s.replace(/[.,](\d{1,2})$/, "") : s;
+  const n = Number(digits.replace(/[.,]/g, ""));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** KRW per rupiah: "0.079" or "0,079"; null when not a positive number. */
+export function parseRate(text: string): number | null {
+  const n = Number(text.trim().replace(",", "."));
+  return Number.isFinite(n) && n > 0 && n < 100 ? n : null;
+}
+
+/** Percent 0–100. The sheet writes 0–1 (1 = 100 %); "70%" and "70" read as 70. */
+export function parseWinRate(text: string): number | null | undefined {
+  const s = text.trim().replace(",", ".");
+  if (!s) return null;
+  const pct = s.endsWith("%");
+  const n = Number(pct ? s.slice(0, -1) : s);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  const v = !pct && n <= 1 ? n * 100 : n;
+  return v <= 100 ? Math.round(v) : undefined;
+}
+
+/** "2026-06-18", "18/06/2026" → "2026-06-18"; anything else → null. */
+export function parseDay(text: string): string | null {
+  const s = text.trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const dmy = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  return null;
+}
+
+export const krwOf = (d: { budgetLocal: number | null; budgetKrw: number | null }, rate: number | null): number | null =>
+  d.budgetKrw ?? (d.budgetLocal !== null && rate ? Math.round(d.budgetLocal * rate) : null);
+
+export const leadSales = (krw: number | null, winRate: number | null): number | null =>
+  krw === null || winRate === null ? null : Math.round((krw * winRate) / 100);
+
+// ---- HQ metrics ------------------------------------------------------------
+
+export type GlobalDeal = {
+  statusId: string; peakRank: number; budgetLocal: number | null; budgetKrw: number | null; winRate: number | null; followUpOn: string | null;
+};
+
+/** Stage weights when a deal has no win rate yet (the HQ draft's Global Common Metrics). */
+const STAGE_WEIGHT: Record<string, number> = { contacted: 0.01, meeting: 0.10, proposal: 0.25 };
+const OPEN_FOR_PIPELINE = new Set(["contacted", "meeting", "proposal"]);
+
+export function globalMetrics(deals: GlobalDeal[], rate: number | null, today: string) {
+  const counts = { contacted: 0, leads: 0, converted: 0 };
+  let convertedKrw = 0, pipelineKrw = 0, overdue = 0, missingBudget = 0;
+  for (const d of deals) {
+    if (d.peakRank >= 1) counts.contacted++;
+    if (d.peakRank >= 2) counts.leads++;
+    const krw = krwOf(d, rate);
+    if (d.budgetLocal === null && d.budgetKrw === null) missingBudget++;
+    if (d.statusId === "won") { counts.converted++; convertedKrw += krw ?? 0; }
+    if (OPEN_FOR_PIPELINE.has(d.statusId)) {
+      pipelineKrw += (krw ?? 0) * (d.winRate !== null ? d.winRate / 100 : STAGE_WEIGHT[d.statusId] ?? 0);
+      if (d.followUpOn && d.followUpOn < today) overdue++;
+    }
+  }
+  return { counts, convertedKrw, pipelineKrw, overdue, missingBudget };
+}
+
+/** HQ's 2026 targets for Indonesia (Global Common Metrics v0.2 draft). */
+export const GLOBAL_TARGETS = { year: 2026, contacted: 580, leads: 175, converted: 18, convertedKrw: 15_000_000_000 };
+
+// ---- the sheet's columns ---------------------------------------------------
+
+export const GLOBAL_HEADERS = [
+  "Creator Name", "Creator's Cell (Department)", "Client Company Name", "Client Type", "Client's Country", "Client Contact Name",
+  "Client Contact's Department", "Client Contact's Job Position", "Client Contact's Email", "Client Contact's Phone Number",
+  "Referral Source for Underdogs", "how the lead found out", "Project Name", "Budget Size (Excluding VAT, KRW)", "Budget Size (Local Currency)",
+  "Status", "Expected Win rate(%)", "Expected Follow-up Date", "End Date", "Lead sales", "Lead Created Date", "slack link",
+] as const;
+
+export type GlobalFields = {
+  org: string; statusId: string; creatorName: string; creatorCell: string; clientType: string; country: string;
+  contactName: string; contactDept: string; contactRole: string; contactEmail: string; contactWa: string;
+  referralSource: string; leadChannel: string; projectName: string; budgetLocal: number | null; budgetKrw: number | null;
+  winRate: number | null; followUpOn: string | null; endOn: string | null; leadCreatedOn: string | null; slackLink: string;
+};
+
+const label = (id: string) => STATUSES.find((s) => s.id === id)?.label ?? id;
+
+/** One deal as a row of HQ's sheet (win rate 0–1, as the sheet writes it). */
+export function globalRow(d: GlobalFields, rate: number | null): (string | number)[] {
+  const krw = krwOf(d, rate);
+  return [
+    d.creatorName, d.creatorCell, d.org, d.clientType, d.country, d.contactName, d.contactDept, d.contactRole, d.contactEmail, d.contactWa,
+    d.referralSource, d.leadChannel, d.projectName, krw ?? "", d.budgetLocal ?? "", label(d.statusId),
+    d.winRate === null ? "" : d.winRate / 100, d.followUpOn ?? "", d.endOn ?? "", leadSales(krw, d.winRate) ?? "", d.leadCreatedOn ?? "", d.slackLink,
+  ];
+}
+
+// ---- reading HQ's sheet ----------------------------------------------------
+
+type Key = keyof GlobalFields;
+const COLUMN: Record<string, Key> = {
+  "creator name": "creatorName", "creator's cell (department)": "creatorCell", "client company name": "org", "client type": "clientType",
+  "client's country": "country", "client contact name": "contactName", "client contact's department": "contactDept",
+  "client contact's job position": "contactRole", "client contact's email": "contactEmail", "client contact's phone number": "contactWa",
+  "referral source for underdogs": "referralSource", "how the lead found out": "leadChannel", "project name": "projectName",
+  "budget size (excluding vat, krw)": "budgetKrw", "budget size (local currency)": "budgetLocal", status: "statusId",
+  "expected win rate(%)": "winRate", "expected follow-up date": "followUpOn", "end date": "endOn", "lead created date": "leadCreatedOn",
+  "slack link": "slackLink",
+};
+// Template placeholders and "nothing" markers.
+const EMPTY = new Set(["nama", "name", "email", "e-mail", "0", "-", "–", "n/a", "na", "tbd", "project name", "link"]);
+
+export type GlobalRow = GlobalFields & { row: number };
+
+/** Every row of the sheet that names a company. Status maps to the standard list (unknown → contacted: it is in HQ's sheet). */
+export function parseGlobalSheet(sheets: Sheet[]): GlobalRow[] {
+  const out: GlobalRow[] = [];
+  for (const sheet of sheets) {
+    const hi = sheet.rows.findIndex((r) => r.some((c) => normalizeHeader(c.text) === "client company name"));
+    if (hi < 0) continue;
+    const cols = new Map<Key, number>();
+    sheet.rows[hi].forEach((c, i) => {
+      const k = COLUMN[normalizeHeader(c.text.replace(/\n/g, " "))];
+      if (k && !cols.has(k)) cols.set(k, i);
+    });
+    sheet.rows.slice(hi + 1).forEach((cells, i) => {
+      const cell = (k: Key): Cell | undefined => (cols.has(k) ? cells[cols.get(k)!] : undefined);
+      const text = (k: Key) => { const v = (cell(k)?.text ?? "").replace(/\s+/g, " ").trim(); return EMPTY.has(v.toLowerCase()) ? "" : v; };
+      const org = text("org");
+      if (!org) return;
+      const st = suggestStatus(parseStatus(text("statusId")));
+      const slack = cell("slackLink");
+      const slackUrl = [slack?.link, slack?.text].find((v) => v && /^https?:\/\//i.test(v)) ?? "";
+      const num = (v: number | null | undefined) => (v === undefined ? null : v);
+      out.push({
+        row: hi + i + 2, org,
+        statusId: st && isStatusId(st) && st !== "prospect" ? st : "contacted",
+        creatorName: text("creatorName"), creatorCell: text("creatorCell"), clientType: text("clientType"), country: text("country"),
+        contactName: text("contactName"), contactDept: text("contactDept"), contactRole: text("contactRole"),
+        contactEmail: text("contactEmail").includes("@") ? text("contactEmail") : "", contactWa: text("contactWa"),
+        referralSource: text("referralSource"), leadChannel: text("leadChannel"), projectName: text("projectName"),
+        budgetKrw: num(parseIdr(text("budgetKrw"))), budgetLocal: num(parseIdr(text("budgetLocal"))),
+        winRate: num(parseWinRate(text("winRate"))),
+        followUpOn: parseDay(text("followUpOn")), endOn: parseDay(text("endOn")), leadCreatedOn: parseDay(text("leadCreatedOn")),
+        slackLink: slackUrl,
+      });
+    });
+  }
+  return out;
+}
+
+const nameKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Each row takes the first pool deal with the same company name not taken yet.
+ * A second row for a company already matched is a second project (sameAs);
+ * a company not in the pool at all is unmatched (it should have been there).
+ */
+export function matchGlobalRows(rows: GlobalRow[], pool: { id: string; org: string }[]) {
+  const byName = new Map<string, string[]>();
+  for (const p of pool) byName.set(nameKey(p.org), [...(byName.get(nameKey(p.org)) ?? []), p.id]);
+  const taken = new Set<string>();
+  const matched: { dealId: string; row: GlobalRow }[] = [];
+  const repeated: { sameAs: string; row: GlobalRow }[] = [];
+  const unmatched: GlobalRow[] = [];
+  for (const r of rows) {
+    const ids = byName.get(nameKey(r.org)) ?? [];
+    const free = ids.find((id) => !taken.has(id));
+    if (free) { taken.add(free); matched.push({ dealId: free, row: r }); }
+    else if (ids.length) repeated.push({ sameAs: ids[0], row: r });
+    else unmatched.push(r);
+  }
+  return { matched, repeated, unmatched };
+}
+
+export type { StatusId };

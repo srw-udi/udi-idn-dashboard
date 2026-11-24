@@ -6,28 +6,44 @@
 //   Form:     what an editor types → a row, or the fields to fix.
 import { PIPELINES, parseMoney, type Deal, type Link, type Money, type Outcome, type PipelineKind, type SalesData, type Status, type TextField } from "./parse";
 import { summarize } from "./summary";
+import { parseDay, parseIdr, parseWinRate } from "./global";
 
 /** The largest .xlsx an admin can upload (Server Actions body limit in next.config.ts). */
 export const MAX_UPLOAD_MB = 10;
 
+/**
+ * The statuses of the Global Sales Dashboard (HQ's sheet), plus "Prospect" for
+ * the internal pool before first contact. Ids stay as first stored; the labels
+ * are HQ's. A deal is in the Global report from "contacted" (00_MQL) on.
+ */
 export const STATUSES = [
   { id: "prospect", label: "Prospect", outcome: "open" },
-  { id: "contacted", label: "Contacted (MQL)", outcome: "open" },
-  { id: "meeting", label: "Meeting (SQL)", outcome: "open" },
-  { id: "proposal", label: "Proposal", outcome: "open" },
-  { id: "won", label: "Won", outcome: "won" },
-  { id: "drop", label: "Drop", outcome: "dropped" },
+  { id: "contacted", label: "00_MQL (contact)", outcome: "open" },
+  { id: "meeting", label: "01_SQL (meeting)", outcome: "open" },
+  { id: "proposal", label: "02_Opportunity (Proposal)", outcome: "open" },
+  { id: "won", label: "03_Win (Contract)", outcome: "won" },
+  { id: "lose", label: "04_Lose", outcome: "dropped" },
+  { id: "drop", label: "05_Drop", outcome: "dropped" },
+  { id: "nurture", label: "06_Long-term Nurture", outcome: "open" },
 ] as const satisfies readonly { id: string; label: string; outcome: Outcome }[];
 export type StatusId = (typeof STATUSES)[number]["id"];
 
 export const isStatusId = (v: string): v is StatusId => STATUSES.some((s) => s.id === v);
 
+/** How far a deal got towards a win: Contacted 1, Lead (meeting) 2, Proposal 3, Win 4. Lose/drop/nurture are not progress. */
+const RANK: Partial<Record<StatusId, number>> = { contacted: 1, meeting: 2, proposal: 3, won: 4 };
+export const stageRank = (id: string) => RANK[id as StatusId] ?? 0;
+/** The highest stage reached so far, after a move to `statusId`; it never goes down. */
+export const nextPeak = (peak: number, statusId: string) => Math.max(peak, stageRank(statusId));
+
 /** The standard status an old one most likely means; null when it cannot tell. */
 export function suggestStatus(s: Status): StatusId | null {
+  const k = s.key;
   if (s.outcome === "none") return "prospect";
+  if (/\blos[et]\b|_los[et]/.test(k)) return "lose";
+  if (/nurture/.test(k)) return "nurture";
   if (s.outcome === "dropped") return "drop";
   if (s.outcome === "won") return "won";
-  const k = s.key;
   if (/propos|opportunit/.test(k)) return "proposal";
   if (/meeting|\bsql\b|_sql/.test(k)) return "meeting";
   if (/mql|contact/.test(k)) return "contacted";
@@ -63,6 +79,21 @@ export type DealRow = {
   grantAmount: number | null;
   grantCurrency: string;
   sourceRow: number | null;
+  global?: GlobalPart;   // the Global Sales Dashboard fields (lib/sales/global.ts)
+};
+
+/** The Global Sales Dashboard (HQ) fields of a deal; empty until someone fills them. */
+export type GlobalPart = {
+  projectName: string; budgetLocal: number | null; budgetKrw: number | null; winRate: number | null;
+  followUpOn: string | null; endOn: string | null; leadCreatedOn: string | null;
+  clientType: string; country: string; contactDept: string; referralSource: string; leadChannel: string;
+  creatorName: string; creatorCell: string; slackLink: string;
+};
+export const GLOBAL_TEXT = ["projectName", "clientType", "country", "contactDept", "referralSource", "leadChannel", "creatorName", "creatorCell", "slackLink"] as const;
+export const GLOBAL_KEYS = ["projectName", "budgetLocal", "budgetKrw", "winRate", "followUpOn", "endOn", "leadCreatedOn", ...GLOBAL_TEXT.slice(1)] as const;
+export const EMPTY_GLOBAL: GlobalPart = {
+  projectName: "", budgetLocal: null, budgetKrw: null, winRate: null, followUpOn: null, endOn: null, leadCreatedOn: null,
+  clientType: "", country: "", contactDept: "", referralSource: "", leadChannel: "", creatorName: "", creatorCell: "", slackLink: "",
 };
 
 export type ImportPlan = { rows: DealRow[]; missing: string[] };
@@ -144,8 +175,9 @@ export const fillTier = (d: ForCompleteness): 0 | 1 | 2 =>
 
 const ALL_TEXT: TextField[] = ["product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline"];
 
-export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links";
-export type FormResult = { ok: true; deal: Omit<DealRow, "picEmail" | "sourceRow"> } | { ok: false; errors: FormField[] };
+export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links"
+  | "budgetLocal" | "budgetKrw" | "winRate" | "followUpOn" | "endOn" | "leadCreatedOn" | "slackLink";
+export type FormResult = { ok: true; deal: Omit<DealRow, "picEmail" | "sourceRow" | "global"> & { global: GlobalPart } } | { ok: false; errors: FormField[] };
 
 const clean = (s: string | undefined) => (s ?? "").replace(/\r\n/g, "\n").trim();
 const one = (s: string | undefined) => clean(s).replace(/\s+/g, " ");
@@ -162,7 +194,29 @@ export function parseDealForm(f: Record<string, string | undefined>, statusIds: 
   if (!statusIds.includes(statusId) || !isStatusId(statusId)) errors.push("statusId");
   if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) errors.push("contactEmail");
   if (bad.length) errors.push("links");
+
+  // The Global part (lib/sales/global.ts): numbers and dates are checked, nothing is guessed.
+  const budgetLocal = parseIdr(clean(f.budgetLocal));
+  const budgetKrw = parseIdr(clean(f.budgetKrw));
+  const winRate = parseWinRate(clean(f.winRate));
+  if (budgetLocal === undefined) errors.push("budgetLocal");
+  if (budgetKrw === undefined) errors.push("budgetKrw");
+  if (winRate === undefined) errors.push("winRate");
+  const day = (k: "followUpOn" | "endOn" | "leadCreatedOn") => {
+    const v = clean(f[k]);
+    const d = v ? parseDay(v) : null;
+    if (v && !d) errors.push(k);
+    return d;
+  };
+  const followUpOn = day("followUpOn"), endOn = day("endOn"), leadCreatedOn = day("leadCreatedOn");
+  const slackLink = one(f.slackLink);
+  if (slackLink && !/^https?:\/\/\S+$/i.test(slackLink)) errors.push("slackLink");
   if (errors.length) return { ok: false, errors };
+  const global: GlobalPart = {
+    ...EMPTY_GLOBAL,
+    ...Object.fromEntries(GLOBAL_TEXT.map((k) => [k, one(f[k])])),
+    budgetLocal: budgetLocal ?? null, budgetKrw: budgetKrw ?? null, winRate: winRate ?? null, followUpOn, endOn, leadCreatedOn, slackLink,
+  };
 
   const details: DealRow["details"] = {};
   for (const k of ALL_TEXT) {
@@ -176,7 +230,7 @@ export function parseDealForm(f: Record<string, string | undefined>, statusIds: 
       pipeline: pipeline as PipelineKind, org, statusId: statusId as StatusId,
       segment: one(f.segment), picName: one(f.picName),
       contactName: one(f.contactName), contactRole: one(f.contactRole), contactEmail, contactWa: one(f.contactWa),
-      details, links, grantAmount: money?.amount ?? null, grantCurrency: money?.currency ?? "",
+      details, links, grantAmount: money?.amount ?? null, grantCurrency: money?.currency ?? "", global,
     },
   };
 }
@@ -189,6 +243,8 @@ export function changedFields(before: Comparable, after: Comparable): string[] {
   const out: string[] = SCALARS.filter((k) => (before[k] ?? "") !== (after[k] ?? ""));
   for (const k of ALL_TEXT) if ((before.details[k] ?? "") !== (after.details[k] ?? "")) out.push(k);
   if (JSON.stringify(before.links) !== JSON.stringify(after.links)) out.push("links");
+  const g0 = before.global ?? EMPTY_GLOBAL, g1 = after.global ?? EMPTY_GLOBAL;
+  for (const k of GLOBAL_KEYS) if ((g0[k] ?? "") !== (g1[k] ?? "")) out.push(k);
   return out;
 }
 
@@ -196,10 +252,11 @@ export function changedFields(before: Comparable, after: Comparable): string[] {
 
 export type StoredDeal = Omit<DealRow, "statusId" | "pipeline" | "details" | "links"> & {
   id: string; pipeline: string; statusId: string; details: unknown; links: unknown; updatedAt: Date; completeness?: number;
-};
+  peakRank?: number;
+} & Partial<GlobalPart>;
 
 /** A stored deal in the parsed shape, so lib/sales/summary.ts and the page work on both. */
-export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKind; statusId: StatusId; updatedAt: Date; completeness: number } {
+export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKind; statusId: StatusId; updatedAt: Date; completeness: number; peakRank: number; global: GlobalPart } {
   const i = STATUSES.findIndex((s) => s.id === r.statusId);
   const st = STATUSES[i] ?? STATUSES[0];
   return {
@@ -208,6 +265,8 @@ export function toDeal(r: StoredDeal): Deal & { id: string; pipeline: PipelineKi
     statusId: st.id,
     updatedAt: r.updatedAt,
     completeness: r.completeness ?? 0,
+    peakRank: r.peakRank ?? stageRank(st.id),
+    global: Object.fromEntries(GLOBAL_KEYS.map((k) => [k, r[k] ?? EMPTY_GLOBAL[k]])) as GlobalPart,
     row: r.sourceRow ?? 0,
     org: r.org,
     segment: r.segment,

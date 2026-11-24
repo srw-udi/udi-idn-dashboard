@@ -55,6 +55,23 @@ model SalesDeal {
   sourceRow     Int?         @map("source_row")            // row in the imported sheet
   completeness  Int          @default(0)                  // fields filled in (lib/sales/deals.ts), for sorting
   fillTier      Int          @default(0) @map("fill_tier") // 2 all filled, 1 has a proposal, 0 the rest
+  peakRank      Int          @default(0) @map("peak_rank") // highest stage reached: 1 MQL, 2 SQL, 3 proposal, 4 win (lib/sales/deals.ts)
+  // Global Sales Dashboard (HQ) fields; in the Global report from peakRank 1 (00_MQL) on.
+  projectName    String    @default("") @map("project_name")
+  budgetLocal    Float?    @map("budget_local")              // rupiah
+  budgetKrw      Float?    @map("budget_krw")                // typed by hand; otherwise rupiah × the rate (app_settings krw_per_idr)
+  winRate        Int?      @map("win_rate")                  // expected win rate, 0–100
+  followUpOn     String?   @map("follow_up_on")              // YYYY-MM-DD
+  endOn          String?   @map("end_on")
+  leadCreatedOn  String?   @map("lead_created_on")
+  clientType     String    @default("") @map("client_type")  // HQ's client types (Enterprise, …), apart from the internal segment
+  country        String    @default("")
+  contactDept    String    @default("") @map("contact_dept")
+  referralSource String    @default("") @map("referral_source")
+  leadChannel    String    @default("") @map("lead_channel")  // "how the lead found out"
+  creatorName    String    @default("") @map("creator_name")
+  creatorCell    String    @default("") @map("creator_cell")
+  slackLink      String    @default("") @map("slack_link")
   archivedAt    DateTime?    @map("archived_at")
   createdBy     String       @map("created_by")
   updatedBy     String       @map("updated_by")
