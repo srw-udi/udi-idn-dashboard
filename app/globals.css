@@ -587,3 +587,4 @@ span.task-check { cursor: default; }
 .task.is-done .task-title { color: var(--muted); text-decoration: line-through; }
 .task-body .act-v { margin-top: var(--s-1); }
 .task-body .card-note { margin-top: var(--s-1); }
+.set-title { font-size: var(--type-card); margin: 0; }

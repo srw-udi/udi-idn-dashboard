@@ -10,6 +10,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import { bucketOf, weekOf } from "@/lib/sales/week";
 import type { SalesDealView, weekList } from "@/lib/sales/store";
 import { contactedLead } from "./actions";
+import type { SalesCard } from "@/lib/sales/prefs";
 import { statusName } from "./shared";
 
 type T = ReturnType<typeof translator>;
@@ -18,8 +19,8 @@ type Week = Awaited<ReturnType<typeof weekList>>;
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
 
-export function WeekView({ q, week, today, editor, canMine, t, lang }: {
-  q: ListQuery; week: Week; today: string; editor: boolean; canMine: boolean; t: T; lang: Lang;
+export function WeekView({ q, week, today, editor, canMine, hidden, t, lang }: {
+  q: ListQuery; week: Week; today: string; editor: boolean; canMine: boolean; hidden: SalesCard[]; t: T; lang: Lang;
 }) {
   const { start, end } = weekOf(today);
   const day = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", ...opts });
@@ -48,7 +49,7 @@ export function WeekView({ q, week, today, editor, canMine, t, lang }: {
         </div>
       </div>
 
-      <section className="db-section kpis">
+      {!hidden.includes("week.kpis") && <section className="db-section kpis">
         <div className="stat-grid">
           <Stat label={t("sales.w.late")} value={fmtInt(late.length)} tone={late.length ? "bad" : undefined} foot={t("sales.w.lateFoot")} />
           <Stat label={t("sales.w.thisWeek")} value={fmtInt(due.length)} foot={t("sales.w.thisWeekFoot")} />
@@ -56,7 +57,7 @@ export function WeekView({ q, week, today, editor, canMine, t, lang }: {
                 foot={t("sales.w.notScheduledFoot", { n: fmtInt(week.notScheduledNew) })} />
           <Stat label={t("sales.w.later")} value={fmtInt(week.later)} foot={t("sales.w.laterFoot")} />
         </div>
-      </section>
+      </section>}
 
       {week.leads.length === 0 ? (
         <section className="db-section"><article className="db-card">

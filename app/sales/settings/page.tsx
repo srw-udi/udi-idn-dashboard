@@ -1,0 +1,161 @@
+// /sales/settings — what members set for everyone on the Sales tab: the order
+// and names of its tabs (a name typed in one language waits for the others; an
+// admin fills them with AI), which cards are hidden, and HQ's targets.
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { Header } from "@/components/Header";
+import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
+import { can } from "@/lib/access";
+import { hasDashboardDb, requireRole } from "@/lib/session";
+import { hiddenTabs, salesCards, salesTabs, salesTargets } from "@/lib/settings";
+import { SALES_CARDS } from "@/lib/sales/prefs";
+import { fmtInt } from "@/lib/format";
+import { TAB_LANGS, type SalesTab } from "@/lib/sales/tabs";
+import { canTranslate } from "@/lib/sales/translate";
+import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTargets, translateSalesTabs } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+const BUILT_IN: Record<SalesTab, Key> = {
+  week: "sales.view.week", plan: "sales.view.plan", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+};
+const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
+const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets card shows its own error
+
+export default async function SalesSettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; bad?: string }> }) {
+  const user = await requireRole("edit");
+  if ((await hiddenTabs()).includes("sales")) notFound();
+  const lang = await getLang();
+  const t = translator(lang);
+  const { ok, err, bad } = await searchParams;
+  const admin = can(user.role, "admin");
+  const [{ tabs, by, at }, hidden, tg] = await Promise.all([salesTabs(), salesCards(), salesTargets()]);
+  const when = (d: Date) => d.toLocaleString(lang === "ko" ? "ko-KR" : lang === "id" ? "id-ID" : "en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
+  const badFields = (bad ?? "").split(",");
+  const waiting = (Object.keys(tabs.stale) as SalesTab[]).filter((k) => tabs.stale[k]?.length);
+  const ai = canTranslate();
+
+  return (
+    <>
+      <Header lang={lang} user={user} />
+      <main className="db-main">
+        <div className="db-inner narrow-wide">
+          <article className="db-card">
+            <h1 className="card-title set-title">{t("sales.set.title")}</h1>
+            <p className="card-sub">{t("sales.set.sub")}</p>
+          </article>
+
+          <article className="db-card" id="tabs">
+            <h2 className="card-title">{t("sales.tabs.title")}</h2>
+            <p className="card-sub">{t("sales.tabs.sub", { lang: LANG_LABEL[lang] })}</p>
+            {by && at && <p className="card-note">{t("sales.tabs.lastBy", { by, time: at.toLocaleString(lang === "ko" ? "ko-KR" : lang === "id" ? "id-ID" : "en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }) })}</p>}
+            {!hasDashboardDb() && <p className="alert" role="alert">{t("sales.noDb")}</p>}
+            {err && TAB_ERRORS.includes(err) && <p className="alert" role="alert">{t(`sales.tabs.err.${err}` as Key)}</p>}
+            {ok === "translated" ? <p className="ok" role="status">{t("sales.tabs.translated")}</p> : ok && ok !== "targets" && <p className="ok" role="status">{t("admin.saved")}</p>}
+
+            <table className="db-table tabs-table">
+              <thead><tr><th>{t("sales.tabs.order")}</th><th>{t("sales.tabs.name", { lang: LANG_LABEL[lang] })}</th><th>{t("sales.tabs.others")}</th></tr></thead>
+              <tbody>
+                {tabs.order.map((tab, i) => (
+                  <tr key={tab}>
+                    <td data-label={t("sales.tabs.order")}>
+                      <span className="tabs-move">
+                        <form action={moveSalesTab}><input type="hidden" name="tab" value={tab} /><input type="hidden" name="dir" value="up" />
+                          <button className="btn btn-inline btn-quiet" disabled={i === 0} aria-label={t("sales.tabs.up")}>↑</button></form>
+                        <form action={moveSalesTab}><input type="hidden" name="tab" value={tab} /><input type="hidden" name="dir" value="down" />
+                          <button className="btn btn-inline btn-quiet" disabled={i === tabs.order.length - 1} aria-label={t("sales.tabs.down")}>↓</button></form>
+                        <span className="muted">{i + 1}</span>
+                      </span>
+                    </td>
+                    <td data-label={t("sales.tabs.name", { lang: LANG_LABEL[lang] })}>
+                      <form action={renameSalesTab} className="plan-form">
+                        <input type="hidden" name="tab" value={tab} /><input type="hidden" name="lang" value={lang} />
+                        <input name="name" maxLength={40} defaultValue={tabs.stale[tab]?.includes(lang) ? "" : tabs.names[tab]?.[lang] ?? ""} placeholder={t(BUILT_IN[tab])} aria-label={t("sales.tabs.name", { lang: LANG_LABEL[lang] })} className="tabs-name" />
+                        <button className="btn btn-inline btn-quiet">{t("sales.pl.save")}</button>
+                      </form>
+                    </td>
+                    <td data-label={t("sales.tabs.others")}>
+                      <span className="sales-contact">
+                        {TAB_LANGS.filter((l) => l !== lang).map((l) => (
+                          <span key={l}>
+                            <span className="muted">{LANG_LABEL[l]}: </span>
+                            {tabs.stale[tab]?.includes(l)
+                              ? <span className="chip plain plan-tag is-warn">{t("sales.tabs.waiting")}</span>
+                              : tabs.names[tab]?.[l] ?? <span className="muted">{translator(l)(BUILT_IN[tab])}</span>}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <form action={resetSalesTabs} className="danger-zone">
+              <button className="link-btn">{t("sales.tabs.reset")}</button>
+            </form>
+          </article>
+
+          <article className="db-card" id="cards">
+            <h2 className="card-title">{t("sales.cards.title")}</h2>
+            <p className="card-sub">{t("sales.cards.sub")}</p>
+            <table className="db-table">
+              <thead><tr><th>{t("sales.cards.card")}</th><th>{t("tabs.state")}</th><th></th></tr></thead>
+              <tbody>
+                {SALES_CARDS.map((c) => {
+                  const off = hidden.includes(c);
+                  return (
+                    <tr key={c}>
+                      <td data-label={t("sales.cards.card")}>{t(`sales.cards.${c}` as Key)}</td>
+                      <td data-label={t("tabs.state")}>{off ? <span className="chip plain plan-tag is-warn">{t("tabs.hidden")}</span> : t("tabs.shown")}</td>
+                      <td className="num">
+                        <form action={setSalesCard}>
+                          <input type="hidden" name="card" value={c} />
+                          <input type="hidden" name="hide" value={off ? "0" : "1"} />
+                          <button className="btn btn-inline btn-quiet">{t(off ? "tabs.show" : "tabs.hide")}</button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </article>
+
+          <article className="db-card" id="targets">
+            <h2 className="card-title">{t("sales.tg.title")}</h2>
+            <p className="card-sub">{t("sales.tg.sub")}</p>
+            <p className="card-note">{tg.by && tg.at ? t("sales.tabs.lastBy", { by: tg.by, time: when(tg.at) }) : t("sales.tg.default")}</p>
+            {ok === "targets" && <p className="ok" role="status">{t("admin.saved")}</p>}
+            {err === "targets" && <p className="alert" role="alert">{t("sales.tg.err")}</p>}
+            <form action={setSalesTargets} className="deal-form">
+              <div className="deal-grid">
+                {(["year", "contacted", "leads", "converted", "convertedKrw"] as const).map((k) => (
+                  <label key={k} className={badFields.includes(k) ? "field is-bad" : "field"}>
+                    <span className="filter-label">{t(`sales.tg.${k}` as Key)}</span>
+                    <input name={k} inputMode="numeric" defaultValue={k === "convertedKrw" ? fmtInt(tg.targets[k]) : String(tg.targets[k])} required />
+                    <span className="field-hint">{t(`sales.tg.${k}Hint` as Key)}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="deal-actions"><button className="btn">{t("sales.tg.save")}</button></div>
+            </form>
+          </article>
+
+          {waiting.length > 0 && (
+            <article className="db-card">
+              <h2 className="card-title">{t("sales.tabs.needTitle", { n: waiting.length })}</h2>
+              <p className="card-sub">{t(admin ? "sales.tabs.needAdmin" : "sales.tabs.needMember")}</p>
+              {admin && (
+                <form action={translateSalesTabs}>
+                  <button className="btn" disabled={!ai}>{t("sales.tabs.translate")}</button>
+                  {!ai && <p className="card-note">{t("sales.tabs.noAi")}</p>}
+                </form>
+              )}
+            </article>
+          )}
+          <p className="card-note"><Link href="/sales">{t("sales.tabs.back")}</Link></p>
+        </div>
+      </main>
+    </>
+  );
+}

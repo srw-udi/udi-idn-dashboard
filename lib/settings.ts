@@ -2,6 +2,7 @@
 // DATABASE_URL is set, otherwise HIDDEN_TABS (env) or the defaults in lib/tabs.ts.
 import { prisma } from "@/lib/db";
 import { parseSalesTabs, type SalesTabs } from "@/lib/sales/tabs";
+import { parseHiddenCards, parseTargets, type SalesCard, type Targets } from "@/lib/sales/prefs";
 import { hasDashboardDb } from "@/lib/session";
 import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
 
@@ -50,4 +51,29 @@ export async function salesTabs(): Promise<{ tabs: SalesTabs; by: string | null;
 export async function saveSalesTabs(tabs: SalesTabs, by: string) {
   const value = JSON.stringify(tabs);
   await prisma.setting.upsert({ where: { key: SALES_TABS_KEY }, create: { key: SALES_TABS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// Cards hidden on the Sales tab and HQ's targets (lib/sales/prefs.ts). Members set them.
+const SALES_CARDS_KEY = "sales_cards";
+const SALES_TARGETS_KEY = "sales_targets";
+
+export async function salesCards(): Promise<SalesCard[]> {
+  if (!hasDashboardDb()) return [];
+  return parseHiddenCards((await prisma.setting.findUnique({ where: { key: SALES_CARDS_KEY } }))?.value ?? null);
+}
+
+export async function saveSalesCards(hidden: SalesCard[], by: string) {
+  const value = JSON.stringify(hidden);
+  await prisma.setting.upsert({ where: { key: SALES_CARDS_KEY }, create: { key: SALES_CARDS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+export async function salesTargets(): Promise<{ targets: Targets; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { targets: parseTargets(null), by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: SALES_TARGETS_KEY } });
+  return { targets: parseTargets(row?.value ?? null), by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveSalesTargets(targets: Targets, by: string) {
+  const value = JSON.stringify(targets);
+  await prisma.setting.upsert({ where: { key: SALES_TARGETS_KEY }, create: { key: SALES_TARGETS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
