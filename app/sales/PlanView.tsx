@@ -5,10 +5,11 @@ import Link from "next/link";
 import type { Key, Lang, translator } from "@/lib/i18n";
 import { fmtInt } from "@/lib/format";
 import type { Outcome } from "@/lib/sales/parse";
-import { PAGE_SIZE, listHref, pageItems, type ListQuery } from "@/lib/sales/list";
+import { listHref, type ListQuery } from "@/lib/sales/list";
 import { weekOf } from "@/lib/sales/week";
 import type { planList } from "@/lib/sales/store";
 import { scheduleLead } from "./actions";
+import { Pager } from "./Pager";
 import { picValue, statusName, statusOptions } from "./shared";
 
 type T = ReturnType<typeof translator>;
@@ -20,9 +21,8 @@ export function PlanView({ q, plan, members, today, err, t }: {
   q: ListQuery; plan: Plan; members: { email: string; name: string }[]; today: string; err?: string; t: T; lang: Lang;
 }) {
   const { end } = weekOf(today);
-  const pages = Math.max(1, Math.ceil(plan.total / PAGE_SIZE));
-  const from = plan.total === 0 ? 0 : (q.page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(q.page * PAGE_SIZE, plan.total);
+  const from = plan.total === 0 ? 0 : (q.page - 1) * q.per + 1;
+  const to = Math.min(q.page * q.per, plan.total);
   const back = "/sales" + listHref(q, {});
   const active = statusOptions(t).filter((s) => ["prospect", "contacted", "meeting", "proposal", "nurture"].includes(s.id));
 
@@ -106,15 +106,7 @@ export function PlanView({ q, plan, members, today, err, t }: {
           </div>
         )}
 
-        {pages > 1 && (
-          <nav className="pager" aria-label={t("sales.pages")}>
-            {q.page > 1 ? <Link href={listHref(q, { page: q.page - 1 })} rel="prev">‹ {t("sales.prev")}</Link> : <span className="is-off">‹ {t("sales.prev")}</span>}
-            {pageItems(q.page, pages).map((p, i) => p === "…"
-              ? <span key={`gap${i}`} className="gap">…</span>
-              : <Link key={p} href={listHref(q, { page: p })} aria-current={p === q.page ? "page" : undefined}>{p}</Link>)}
-            {q.page < pages ? <Link href={listHref(q, { page: q.page + 1 })} rel="next">{t("sales.next")} ›</Link> : <span className="is-off">{t("sales.next")} ›</span>}
-          </nav>
-        )}
+        <Pager q={q} total={plan.total} t={t} />
       </article>
     </section>
   );
