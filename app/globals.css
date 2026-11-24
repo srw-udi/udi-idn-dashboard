@@ -539,3 +539,10 @@ a.hb-row:hover { background: var(--hover); }
 @media (max-width: 560px) { .hb-row { grid-template-columns: minmax(90px, 38%) minmax(0, 1fr) 64px; gap: var(--s-2); } }
 .wbars .vbar-label { white-space: normal; text-align: center; line-height: 1.25; min-height: 2.5em; overflow-wrap: anywhere; }
 .deal-note { margin: calc(-1 * var(--s-3)) 0 0; }
+
+/* Sales: the Global report */
+.g-facts { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-2); font-size: var(--type-small); color: var(--soft-ink); }
+.g-facts li::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--none-dot); vertical-align: 1px; }
+.g-facts li.is-bad::before { background: var(--bad); } .g-facts li.is-warn::before { background: var(--warn); }
+.rate-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s-3); }
+.rate-form .field input { min-width: 0; width: 140px; }

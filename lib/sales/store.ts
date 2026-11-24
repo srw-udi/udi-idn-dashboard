@@ -7,6 +7,7 @@ import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextP
 import type { SalesData } from "./parse";
 import { PAGE_SIZE, summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
+import { globalMetrics, globalRow, type GlobalRow, type planGlobalImport } from "./global";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
 
@@ -77,6 +78,46 @@ export async function pipelineStats(pipeline: string) {
     perPipeline: Object.fromEntries(perPipeline.map((g) => [g.pipeline, g._count._all])) as Record<string, number>,
   };
 }
+
+// ---- the Global report: deals that reached 00_MQL ----------------------------
+
+const GLOBAL_WHERE = { peakRank: { gte: 1 }, archivedAt: null } satisfies Prisma.SalesDealWhereInput;
+
+/** HQ metrics and counts per status over every deal in the report (a few columns each), plus one page of rows. */
+export async function globalReport(q: ListQuery, withContacts: boolean, rate: number | null, today: string) {
+  const fields = withContacts ? [...GLOBAL_SEARCH, ...CONTACT_SEARCH] : GLOBAL_SEARCH;
+  const where: Prisma.SalesDealWhereInput = {
+    ...GLOBAL_WHERE,
+    ...(q.status ? { statusId: q.status } : {}),
+    ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
+  };
+  const [all, rows, total] = await Promise.all([
+    prisma.salesDeal.findMany({ where: GLOBAL_WHERE, select: { statusId: true, peakRank: true, budgetLocal: true, budgetKrw: true, winRate: true, followUpOn: true } }),
+    prisma.salesDeal.findMany({
+      where,
+      // soonest follow-up first (overdue on top), then the rest by name
+      orderBy: [{ followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { id: "asc" }],
+      skip: (q.page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+    }),
+    prisma.salesDeal.count({ where }),
+  ]);
+  const byStatus = new Map<string, number>();
+  for (const d of all) byStatus.set(d.statusId, (byStatus.get(d.statusId) ?? 0) + 1);
+  return {
+    metrics: globalMetrics(all, rate, today),
+    byStatus: [...byStatus].map(([statusId, n]) => ({ statusId, n })),
+    deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: false })),
+    total,
+  };
+}
+
+/** Every deal in the report, in HQ's columns (the .xlsx for the Global Sales Dashboard). */
+export async function globalExportRows(rate: number | null) {
+  const rows = await prisma.salesDeal.findMany({ where: GLOBAL_WHERE, orderBy: [{ leadCreatedOn: { sort: "asc", nulls: "last" } }, { org: "asc" }] });
+  return rows.map((r) => globalRow({ ...r, followUpOn: r.followUpOn, endOn: r.endOn, leadCreatedOn: r.leadCreatedOn }, rate));
+}
+
+const GLOBAL_SEARCH = ["org", "projectName", "picName", "creatorName", "segment"] as const;
 
 /** Segments and PICs already in use, offered while typing in the form. */
 export async function suggestionValues() {
@@ -194,5 +235,50 @@ export async function applyImport(importId: string, rows: DealRow[], by: string)
     });
     await tx.salesEvent.createMany({ data: created.map((d) => ({ dealId: d.id, kind: "imported", toStatus: d.statusId, by })) });
     await tx.salesImport.update({ where: { id: importId }, data: { appliedAt: new Date(), appliedBy: by, dealCount: rows.length, data: json({ applied: true }) } });
+  }, { timeout: 60_000 });
+}
+
+// ---- the Global Sales Dashboard import ---------------------------------------
+
+export type GlobalImportData = { kind: "global"; rows: GlobalRow[] };
+export const isGlobalImport = (d: unknown): d is GlobalImportData => !!d && typeof d === "object" && (d as { kind?: string }).kind === "global";
+
+/** Pending like the pool import (one at a time, contacts dropped once applied). */
+export async function saveGlobalImport(fileName: string, rows: GlobalRow[], by: string): Promise<string> {
+  const [, created] = await prisma.$transaction([
+    prisma.salesImport.deleteMany({ where: { appliedAt: null } }),
+    prisma.salesImport.create({ data: { fileName, data: json({ kind: "global", rows }), createdBy: by } }),
+  ]);
+  return created.id;
+}
+
+/** The pool as the Global import matches it: every deal, archived included, oldest first. */
+export const poolForGlobal = () =>
+  prisma.salesDeal.findMany({
+    select: { id: true, org: true, statusId: true, peakRank: true, contactName: true, contactRole: true, contactEmail: true, contactWa: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+
+/**
+ * Applies a Global import in one transaction: matched deals take the sheet's
+ * status and Global fields; second projects and companies missing from the pool
+ * are added (clients). Every deal gets a "global" event.
+ */
+export async function applyGlobalImport(importId: string, plan: ReturnType<typeof planGlobalImport>, by: string) {
+  await prisma.$transaction(async (tx) => {
+    for (const u of plan.updates) {
+      await tx.salesDeal.update({ where: { id: u.dealId }, data: { ...u.data, statusId: u.toStatus, peakRank: u.peakRank, updatedBy: by } });
+      await tx.salesEvent.create({ data: { dealId: u.dealId, by, kind: "global",
+        fromStatus: u.fromStatus !== u.toStatus ? u.fromStatus : null, toStatus: u.fromStatus !== u.toStatus ? u.toStatus : null } });
+    }
+    for (const c of plan.creates) {
+      const deal = await tx.salesDeal.create({ data: {
+        pipeline: "clients", org: c.org, statusId: c.statusId, peakRank: c.peakRank, ...c.data,
+        createdBy: by, updatedBy: by,
+      } });
+      await tx.salesEvent.create({ data: { dealId: deal.id, by, kind: "global", toStatus: c.statusId } });
+    }
+    await tx.salesImport.update({ where: { id: importId }, data: { appliedAt: new Date(), appliedBy: by,
+      dealCount: plan.updates.length + plan.creates.length, data: json({ kind: "global", applied: true }) } });
   }, { timeout: 60_000 });
 }

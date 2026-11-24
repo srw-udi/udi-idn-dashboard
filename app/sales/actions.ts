@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
 import { createDeal, deleteDeal, setArchived, setStatus, updateDeal } from "@/lib/sales/store";
+import { parseRate } from "@/lib/sales/global";
+import { saveKrwRate } from "@/lib/settings";
 
 export type DealFormState = { errors: FormField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
 
@@ -59,4 +61,15 @@ export async function removeDeal(fd: FormData) {
     redirect("/sales");
   }
   redirect(`/sales/${id}?err=confirm`);
+}
+
+/** The rupiah → KRW rate of the Global report: any member (editor or admin) may set it. */
+export async function setKrwRate(fd: FormData) {
+  const user = await requireRole("edit");
+  const rate = parseRate(String(fd.get("rate") ?? ""));
+  if (!hasDashboardDb()) redirect("/sales?view=global&err=no_db");
+  if (rate === null) redirect("/sales?view=global&err=rate");
+  await saveKrwRate(rate, user.email);
+  revalidatePath("/sales");
+  redirect("/sales?view=global&ok=rate");
 }

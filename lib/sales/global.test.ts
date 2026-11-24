@@ -104,3 +104,25 @@ test("matching to the pool by company name; unknown companies become new deals, 
   assert.deepEqual(m.repeated.map((x) => [x.sameAs, x.row.row]), [["d1", 3]]);     // a second row for the same company: a second project, added as its own deal
   assert.deepEqual(m.unmatched.map((x) => x.org), ["New Co"]);
 });
+
+test("the Global import plan: fill the matched deals, add second projects and companies missing from the pool", async () => {
+  const { planGlobalImport } = await import("./global");
+  const rows = parseGlobalSheet([sheet]);
+  const pool = [
+    { id: "d1", org: "Sinar Mas Land", statusId: "meeting", peakRank: 2, contactName: "Budi", contactRole: "", contactEmail: "", contactWa: "0811" },
+    { id: "d2", org: "Other Org", statusId: "prospect", peakRank: 0, contactName: "", contactRole: "", contactEmail: "", contactWa: "" },
+  ];
+  const plan = planGlobalImport(rows, pool);
+  assert.equal(plan.updates.length, 1);
+  const u = plan.updates[0];
+  assert.deepEqual([u.dealId, u.fromStatus, u.toStatus, u.peakRank], ["d1", "meeting", "won", 4]);
+  assert.equal(u.data.projectName, "");                         // "project name" is the template's placeholder
+  assert.equal(u.data.budgetKrw, 1935500);
+  assert.equal(u.data.contactName, "Budi");                     // the pool's contact is kept; the sheet's placeholder is ignored
+  assert.equal(u.data.contactRole, "Head");                     // empty in the pool: taken from the sheet
+  assert.deepEqual(plan.creates.map((c) => [c.org, c.reason, c.statusId, c.peakRank]), [
+    ["Sinar Mas Land", "second_project", "meeting", 2],
+    ["New Co", "not_in_pool", "contacted", 1],
+  ]);
+  assert.deepEqual(plan.statusChanges, [{ from: "meeting", to: "won", n: 1 }]);
+});

@@ -192,4 +192,47 @@ export function matchGlobalRows(rows: GlobalRow[], pool: { id: string; org: stri
   return { matched, repeated, unmatched };
 }
 
+// ---- the import plan -------------------------------------------------------
+
+export type PoolDeal = { id: string; org: string; statusId: string; peakRank: number; contactName: string; contactRole: string; contactEmail: string; contactWa: string };
+type GlobalData = Omit<GlobalFields, "org" | "statusId">;
+export type GlobalUpdate = { dealId: string; fromStatus: string; toStatus: string; peakRank: number; data: GlobalData };
+export type GlobalCreate = { org: string; statusId: string; peakRank: number; reason: "second_project" | "not_in_pool"; sheetRow: number; data: GlobalData };
+
+const RANKS: Record<string, number> = { contacted: 1, meeting: 2, proposal: 3, won: 4 };
+/** In HQ's sheet means contacted at least, whatever the status says now. */
+const peakFor = (peak: number, statusId: string) => Math.max(peak, RANKS[statusId] ?? 0, 1);
+
+const DATA_KEYS = Object.values(COLUMN).filter((k) => k !== "org" && k !== "statusId") as (keyof GlobalData)[];
+const dataOf = (r: GlobalRow): GlobalData => Object.fromEntries(DATA_KEYS.map((k) => [k, r[k]])) as GlobalData;
+
+/**
+ * HQ's sheet is what was reported: its status and Global fields win on matched
+ * deals; the pool's contact stays, the sheet only fills what is empty.
+ */
+export function planGlobalImport(rows: GlobalRow[], pool: PoolDeal[]) {
+  const byId = new Map(pool.map((p) => [p.id, p]));
+  const m = matchGlobalRows(rows, pool);
+  const updates: GlobalUpdate[] = m.matched.map(({ dealId, row }) => {
+    const p = byId.get(dealId)!;
+    const d = dataOf(row);
+    return {
+      dealId, fromStatus: p.statusId, toStatus: row.statusId, peakRank: peakFor(p.peakRank, row.statusId),
+      data: { ...d, contactName: p.contactName || d.contactName, contactRole: p.contactRole || d.contactRole,
+        contactEmail: p.contactEmail || d.contactEmail, contactWa: p.contactWa || d.contactWa },
+    };
+  });
+  const creates: GlobalCreate[] = [
+    // a second project keeps the pool's spelling of the company
+    ...m.repeated.map(({ sameAs, row }) => ({ org: byId.get(sameAs)!.org, statusId: row.statusId, peakRank: peakFor(0, row.statusId), reason: "second_project" as const, sheetRow: row.row, data: dataOf(row) })),
+    ...m.unmatched.map((row) => ({ org: row.org, statusId: row.statusId, peakRank: peakFor(0, row.statusId), reason: "not_in_pool" as const, sheetRow: row.row, data: dataOf(row) })),
+  ].sort((a, b) => a.sheetRow - b.sheetRow);
+  const changes = new Map<string, number>();
+  for (const u of updates) if (u.fromStatus !== u.toStatus) changes.set(`${u.fromStatus}>${u.toStatus}`, (changes.get(`${u.fromStatus}>${u.toStatus}`) ?? 0) + 1);
+  return {
+    updates, creates,
+    statusChanges: [...changes].map(([k, n]) => { const [from, to] = k.split(">"); return { from, to, n }; }),
+  };
+}
+
 export type { StatusId };
