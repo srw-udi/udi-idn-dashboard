@@ -20,7 +20,8 @@ export function cohortMatches(rows: CohortRow[], lp: Record<CohortStage, number>
   return COHORT_STAGES.every((s) => rows.reduce((n, r) => n + r[s], 0) === lp[s]);
 }
 
-export type CohortDay = { day: string } & Record<CohortStage, number>;   // Jakarta sign-up day
+/** One Jakarta sign-up day and campaign link (profiles.source_campaign_id; null = none). */
+export type CohortDay = { day: string; campaignId?: number | null } & Record<CohortStage, number>;
 
 const zero = (): Record<CohortStage, number> => ({ signups: 0, starters: 0, reachedS2: 0, finishers: 0, completers: 0 });
 

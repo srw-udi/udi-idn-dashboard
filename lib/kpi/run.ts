@@ -78,7 +78,7 @@ async function countQuality(t: string) {
 // The cache key includes t; bump the version when the queries change, so an old result is not reused.
 const qualityAt = unstable_cache(countQuality, ["kpi-official-quality-v1"], { revalidate: false, tags: ["kpi-official"] });
 const trendAt = unstable_cache(trendDaily, ["kpi-official-trend-v1"], { revalidate: false, tags: ["kpi-official"] });
-const cohortAt = unstable_cache(funnelDaily, ["kpi-official-cohort-v2"], { revalidate: false, tags: ["kpi-official"] });
+const cohortAt = unstable_cache(funnelDaily, ["kpi-official-cohort-v3"], { revalidate: false, tags: ["kpi-official"] });
 
 const hourlyCount = unstable_cache(
   async () => countQuality(hourCutoff(new Date())),
