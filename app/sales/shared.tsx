@@ -14,7 +14,11 @@ export const pipelineNames = (t: T) =>
 const FORM_KEYS = ["pipeline", "org", "statusId", "segment", "picName", "contactName", "contactRole", "contactEmail", "contactWa",
   "product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline", "links",
   "linksHint", "grantHint", "contacts", "save", "saving", "cancel", "conflict", "noDb", "fix",
-  "err.org", "err.pipeline", "err.statusId", "err.contactEmail", "err.links"] as const;
+  "err.org", "err.pipeline", "err.statusId", "err.contactEmail", "err.links",
+  // Global Sales Dashboard (HQ) part
+  "globalSection", "globalHint", "projectName", "clientType", "budgetLocal", "budgetLocalHint", "budgetKrw", "budgetKrwHint", "winRate", "winRateHint",
+  "followUpOn", "leadCreatedOn", "endOn", "creatorName", "creatorCell", "referralSource", "leadChannel", "country", "contactDept", "slackLink",
+  "err.budgetLocal", "err.budgetKrw", "err.winRate", "err.followUpOn", "err.endOn", "err.leadCreatedOn", "err.slackLink"] as const;
 export const formLabels = (t: T) => Object.fromEntries(FORM_KEYS.map((k) => [k, t(`sales.f.${k}` as Key)]));
 
 function rowList(rows: number[]) {

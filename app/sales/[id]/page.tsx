@@ -33,6 +33,7 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
     segment: d.segment, picName: d.pic?.name ?? "",
     contactName: d.contact.name, contactRole: d.contact.role, contactEmail: d.contact.email, contactWa: d.contact.wa,
     ...(d.fields as Record<string, string>), links: formatLinks(d.links),
+    ...Object.fromEntries(Object.entries(d.global).map(([k, v]) => [k, v === null ? "" : String(v)])),
   };
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const fieldName = (f: string) => t(`sales.f.${f}` as Key);
@@ -56,7 +57,9 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
                   <span className="muted">{when(e.at)} · {e.by}</span>{" "}
                   {e.kind === "status"
                     ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
-                    : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}
+                    : e.kind === "global"
+                      ? <>{t("sales.ev.global")}{e.fromStatus && e.toStatus && <> · {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
+                      : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}
                   {e.fields.length > 0 && <> · {e.fields.map(fieldName).join(", ")}</>}
                 </li>
               ))}

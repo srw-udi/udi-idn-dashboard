@@ -3,10 +3,11 @@
 // change to sales_events in the same transaction.
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
-import { changedFields, completeness, fillTier, toDeal, type DealRow, type StoredDeal } from "./deals";
+import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, stageRank, toDeal, type DealRow, type GlobalPart, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
 import { PAGE_SIZE, summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
+import { globalMetrics, globalRow, type GlobalRow, type planGlobalImport } from "./global";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
 
@@ -78,6 +79,46 @@ export async function pipelineStats(pipeline: string) {
   };
 }
 
+// ---- the Global report: deals that reached 00_MQL ----------------------------
+
+const GLOBAL_WHERE = { peakRank: { gte: 1 }, archivedAt: null } satisfies Prisma.SalesDealWhereInput;
+
+/** HQ metrics and counts per status over every deal in the report (a few columns each), plus one page of rows. */
+export async function globalReport(q: ListQuery, withContacts: boolean, rate: number | null, today: string) {
+  const fields = withContacts ? [...GLOBAL_SEARCH, ...CONTACT_SEARCH] : GLOBAL_SEARCH;
+  const where: Prisma.SalesDealWhereInput = {
+    ...GLOBAL_WHERE,
+    ...(q.status ? { statusId: q.status } : {}),
+    ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
+  };
+  const [all, rows, total] = await Promise.all([
+    prisma.salesDeal.findMany({ where: GLOBAL_WHERE, select: { statusId: true, peakRank: true, budgetLocal: true, budgetKrw: true, winRate: true, followUpOn: true } }),
+    prisma.salesDeal.findMany({
+      where,
+      // soonest follow-up first (overdue on top), then the rest by name
+      orderBy: [{ followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { id: "asc" }],
+      skip: (q.page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+    }),
+    prisma.salesDeal.count({ where }),
+  ]);
+  const byStatus = new Map<string, number>();
+  for (const d of all) byStatus.set(d.statusId, (byStatus.get(d.statusId) ?? 0) + 1);
+  return {
+    metrics: globalMetrics(all, rate, today),
+    byStatus: [...byStatus].map(([statusId, n]) => ({ statusId, n })),
+    deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: false })),
+    total,
+  };
+}
+
+/** Every deal in the report, in HQ's columns (the .xlsx for the Global Sales Dashboard). */
+export async function globalExportRows(rate: number | null) {
+  const rows = await prisma.salesDeal.findMany({ where: GLOBAL_WHERE, orderBy: [{ leadCreatedOn: { sort: "asc", nulls: "last" } }, { org: "asc" }] });
+  return rows.map((r) => globalRow({ ...r, followUpOn: r.followUpOn, endOn: r.endOn, leadCreatedOn: r.leadCreatedOn }, rate));
+}
+
+const GLOBAL_SEARCH = ["org", "projectName", "picName", "creatorName", "segment"] as const;
+
 /** Segments and PICs already in use, offered while typing in the form. */
 export async function suggestionValues() {
   const [segments, pics] = await Promise.all([
@@ -96,9 +137,17 @@ export const countDeals = () => prisma.salesDeal.count();
 
 type FormDeal = Omit<DealRow, "picEmail" | "sourceRow">;
 
-export async function createDeal(d: FormDeal, by: string): Promise<string> {
+const withoutGlobal = (r: DealRow) => { const c = { ...r }; delete c.global; return c; };
+
+/** The Global part as stored: one column per field (lib/sales/deals.ts GlobalPart). */
+const globalOf = (r: Partial<GlobalPart>): GlobalPart =>
+  Object.fromEntries(GLOBAL_KEYS.map((k) => [k, r[k] ?? EMPTY_GLOBAL[k]])) as GlobalPart;
+
+export async function createDeal(input: FormDeal, by: string): Promise<string> {
+  const { global, ...d } = input;
   const deal = await prisma.salesDeal.create({
-    data: { ...d, completeness: completeness(d), fillTier: fillTier(d), details: json(d.details), links: json(d.links), createdBy: by, updatedBy: by,
+    data: { ...d, ...globalOf(global ?? {}), peakRank: stageRank(d.statusId), completeness: completeness(d), fillTier: fillTier(d),
+      details: json(d.details), links: json(d.links), createdBy: by, updatedBy: by,
       events: { create: { kind: "created", toStatus: d.statusId, by } } },
   });
   return deal.id;
@@ -110,16 +159,18 @@ export type UpdateResult = "ok" | "conflict" | "missing" | "unchanged";
  * Saves an edit made on a page loaded at `version` (the deal's updatedAt then).
  * "conflict" when someone saved the deal in between: nothing is overwritten.
  */
-export async function updateDeal(id: string, d: FormDeal, version: string, by: string): Promise<UpdateResult> {
+export async function updateDeal(id: string, input: FormDeal, version: string, by: string): Promise<UpdateResult> {
+  const { global, ...d } = input;
   return prisma.$transaction(async (tx) => {
     const before = await tx.salesDeal.findUnique({ where: { id } });
     if (!before) return "missing";
     if (before.updatedAt.toISOString() !== version) return "conflict";
-    const prev = { ...before, pipeline: before.pipeline, details: before.details, links: before.links } as unknown as DealRow;
-    const fields = changedFields(prev, { ...prev, ...d });
+    const prev = { ...before, global: globalOf(before) } as unknown as DealRow;
+    const fields = changedFields(prev, { ...prev, ...d, global: globalOf(global ?? {}) });
     if (fields.length === 0) return "unchanged";
     const picEmail = d.picName === before.picName ? before.picEmail : "";
-    await tx.salesDeal.update({ where: { id }, data: { ...d, picEmail, completeness: completeness(d), fillTier: fillTier(d), details: json(d.details), links: json(d.links), updatedBy: by } });
+    await tx.salesDeal.update({ where: { id }, data: { ...d, ...globalOf(global ?? {}), picEmail, peakRank: nextPeak(before.peakRank, d.statusId),
+      completeness: completeness(d), fillTier: fillTier(d), details: json(d.details), links: json(d.links), updatedBy: by } });
     const status = fields.includes("statusId");
     await tx.salesEvent.create({ data: {
       dealId: id, by, kind: status ? "status" : "edited",
@@ -136,7 +187,7 @@ export async function setStatus(id: string, statusId: string, by: string): Promi
     const before = await tx.salesDeal.findUnique({ where: { id } });
     if (!before) return "missing";
     if (before.statusId === statusId) return "unchanged";
-    await tx.salesDeal.update({ where: { id }, data: { statusId, updatedBy: by } });
+    await tx.salesDeal.update({ where: { id }, data: { statusId, peakRank: nextPeak(before.peakRank, statusId), updatedBy: by } });
     await tx.salesEvent.create({ data: { dealId: id, by, kind: "status", fromStatus: before.statusId, toStatus: statusId } });
     return "ok";
   });
@@ -178,10 +229,56 @@ export async function applyImport(importId: string, rows: DealRow[], by: string)
   await prisma.$transaction(async (tx) => {
     await tx.salesDeal.deleteMany({});
     const created = await tx.salesDeal.createManyAndReturn({
-      data: rows.map((r) => ({ ...r, completeness: completeness(r), fillTier: fillTier(r), details: json(r.details), links: json(r.links), createdBy: by, updatedBy: by })),
+      // planImport rows carry no Global part; the Global import (applyGlobalImport) fills it.
+      data: rows.map((r) => ({ ...withoutGlobal(r), peakRank: stageRank(r.statusId), completeness: completeness(r), fillTier: fillTier(r), details: json(r.details), links: json(r.links), createdBy: by, updatedBy: by })),
       select: { id: true, statusId: true },
     });
     await tx.salesEvent.createMany({ data: created.map((d) => ({ dealId: d.id, kind: "imported", toStatus: d.statusId, by })) });
     await tx.salesImport.update({ where: { id: importId }, data: { appliedAt: new Date(), appliedBy: by, dealCount: rows.length, data: json({ applied: true }) } });
+  }, { timeout: 60_000 });
+}
+
+// ---- the Global Sales Dashboard import ---------------------------------------
+
+export type GlobalImportData = { kind: "global"; rows: GlobalRow[] };
+export const isGlobalImport = (d: unknown): d is GlobalImportData => !!d && typeof d === "object" && (d as { kind?: string }).kind === "global";
+
+/** Pending like the pool import (one at a time, contacts dropped once applied). */
+export async function saveGlobalImport(fileName: string, rows: GlobalRow[], by: string): Promise<string> {
+  const [, created] = await prisma.$transaction([
+    prisma.salesImport.deleteMany({ where: { appliedAt: null } }),
+    prisma.salesImport.create({ data: { fileName, data: json({ kind: "global", rows }), createdBy: by } }),
+  ]);
+  return created.id;
+}
+
+/** The pool as the Global import matches it: every deal, archived included, oldest first. */
+export const poolForGlobal = () =>
+  prisma.salesDeal.findMany({
+    select: { id: true, org: true, statusId: true, peakRank: true, contactName: true, contactRole: true, contactEmail: true, contactWa: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+
+/**
+ * Applies a Global import in one transaction: matched deals take the sheet's
+ * status and Global fields; second projects and companies missing from the pool
+ * are added (clients). Every deal gets a "global" event.
+ */
+export async function applyGlobalImport(importId: string, plan: ReturnType<typeof planGlobalImport>, by: string) {
+  await prisma.$transaction(async (tx) => {
+    for (const u of plan.updates) {
+      await tx.salesDeal.update({ where: { id: u.dealId }, data: { ...u.data, statusId: u.toStatus, peakRank: u.peakRank, updatedBy: by } });
+      await tx.salesEvent.create({ data: { dealId: u.dealId, by, kind: "global",
+        fromStatus: u.fromStatus !== u.toStatus ? u.fromStatus : null, toStatus: u.fromStatus !== u.toStatus ? u.toStatus : null } });
+    }
+    for (const c of plan.creates) {
+      const deal = await tx.salesDeal.create({ data: {
+        pipeline: "clients", org: c.org, statusId: c.statusId, peakRank: c.peakRank, ...c.data,
+        createdBy: by, updatedBy: by,
+      } });
+      await tx.salesEvent.create({ data: { dealId: deal.id, by, kind: "global", toStatus: c.statusId } });
+    }
+    await tx.salesImport.update({ where: { id: importId }, data: { appliedAt: new Date(), appliedBy: by,
+      dealCount: plan.updates.length + plan.creates.length, data: json({ kind: "global", applied: true }) } });
   }, { timeout: 60_000 });
 }

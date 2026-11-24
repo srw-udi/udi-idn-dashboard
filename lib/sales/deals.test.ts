@@ -6,8 +6,10 @@ import { STATUSES, statusMappings, suggestStatus, planImport, parseDealForm, par
 const ids = STATUSES.map((s) => s.id);
 
 test("the standard statuses: open in order, then won and drop", () => {
-  assert.deepEqual(ids, ["prospect", "contacted", "meeting", "proposal", "won", "drop"]);
-  assert.deepEqual(STATUSES.filter((s) => s.outcome !== "open").map((s) => [s.id, s.outcome]), [["won", "won"], ["drop", "dropped"]]);
+  assert.deepEqual(ids, ["prospect", "contacted", "meeting", "proposal", "won", "lose", "drop", "nurture"]);
+  assert.deepEqual(STATUSES.filter((s) => s.outcome !== "open").map((s) => [s.id, s.outcome]), [["won", "won"], ["lose", "dropped"], ["drop", "dropped"]]);
+  // the labels are the Global Sales Dashboard's own statuses
+  assert.deepEqual(STATUSES.map((s) => s.label), ["Prospect", "00_MQL (contact)", "01_SQL (meeting)", "02_Opportunity (Proposal)", "03_Win (Contract)", "04_Lose", "05_Drop", "06_Long-term Nurture"]);
 });
 
 test("each status of the old sheet gets a suggestion", () => {
@@ -19,6 +21,14 @@ test("each status of the old sheet gets a suggestion", () => {
   assert.equal(s("03_Drop"), "drop");
   assert.equal(s("05_Drop"), "drop");
   assert.equal(s("Won"), "won");
+  // the Global Sales Dashboard's statuses
+  assert.equal(s("00_MQL (contact)"), "contacted");
+  assert.equal(s("01_SQL (meeting)"), "meeting");
+  assert.equal(s("02_opportunity (Proposal)"), "proposal");
+  assert.equal(s("03_Win (Contract)"), "won");
+  assert.equal(s("04_Lose"), "lose");
+  assert.equal(s("05_Drop"), "drop");
+  assert.equal(s("06_Long-term Nurture"), "nurture");
   assert.equal(s(""), "prospect");
   assert.equal(s("Waiting for budget"), null);           // no guess: the admin picks
 });
@@ -97,7 +107,7 @@ test("changed fields: what an edit touched, for the history", () => {
 test("a stored deal reads like a parsed one, so the summary and the page share one shape", () => {
   const d = toDeal({ id: "d1", pipeline: "clients", org: "Acme", segment: "", statusId: "won", picName: "Dinda", picEmail: "", contactName: "", contactRole: "", contactEmail: "", contactWa: "",
     details: { leadsOn: "Sep Week 2" }, links: [], grantAmount: null, grantCurrency: "", sourceRow: 4, updatedAt: new Date(0) });
-  assert.deepEqual([d.id, d.row, d.status.label, d.status.outcome, d.status.order, d.pic?.name, d.fields.leadsOn], ["d1", 4, "Won", "won", 4, "Dinda", "Sep Week 2"]);
+  assert.deepEqual([d.id, d.row, d.status.label, d.status.outcome, d.status.order, d.pic?.name, d.fields.leadsOn], ["d1", 4, "03_Win (Contract)", "won", 4, "Dinda", "Sep Week 2"]);
 });
 
 test("completeness: the fields of the deal's pipeline that are filled in (status not counted)", async () => {
@@ -125,4 +135,39 @@ test("fill tier: every field filled first, then deals with a proposal link, then
     details: { description: "1", potential: "2", mou: "3", nextSteps: "4" } };
   assert.equal(fillTier(full), 2);
   assert.equal(fillTier({ ...full, links: [] }), 0);                 // without a proposal it is not complete either
+});
+
+test("stage rank: how far a deal got on the way to a win; lose, drop and nurture are not progress", async () => {
+  const { stageRank, nextPeak } = await import("./deals");
+  assert.deepEqual(["prospect", "contacted", "meeting", "proposal", "won", "lose", "drop", "nurture"].map(stageRank), [0, 1, 2, 3, 4, 0, 0, 0]);
+  assert.equal(nextPeak(2, "drop"), 2);          // dropped after a meeting: it was a Lead
+  assert.equal(nextPeak(1, "proposal"), 3);
+  assert.equal(nextPeak(4, "contacted"), 4);     // the peak never goes down
+});
+
+test("the form's Global part: budget in rupiah, KRW by hand, win rate, dates and the Slack link", () => {
+  const base = { pipeline: "clients", org: "Acme", statusId: "proposal" };
+  const ok = parseDealForm({ ...base, projectName: " AI Clinic ", budgetLocal: "Rp 24.500.000", budgetKrw: "", winRate: "70%",
+    followUpOn: "2026-12-01", endOn: "", leadCreatedOn: "2026-06-18", clientType: "Enterprise", country: "Indonesia",
+    contactDept: "HR", referralSource: "Other", leadChannel: "Connection", creatorName: "Kusuma", creatorCell: "Glocal",
+    slackLink: "https://x.slack.com/archives/A" }, ids);
+  assert.equal(ok.ok, true);
+  if (!ok.ok) return;
+  assert.deepEqual(ok.deal.global, { projectName: "AI Clinic", budgetLocal: 24500000, budgetKrw: null, winRate: 70,
+    followUpOn: "2026-12-01", endOn: null, leadCreatedOn: "2026-06-18", clientType: "Enterprise", country: "Indonesia",
+    contactDept: "HR", referralSource: "Other", leadChannel: "Connection", creatorName: "Kusuma", creatorCell: "Glocal",
+    slackLink: "https://x.slack.com/archives/A" });
+
+  const bad = parseDealForm({ ...base, budgetLocal: "sekitar 20 jt", budgetKrw: "abc", winRate: "150", followUpOn: "besok", slackLink: "slack" }, ids);
+  assert.equal(bad.ok, false);
+  if (bad.ok) return;
+  assert.deepEqual(bad.errors.sort(), ["budgetKrw", "budgetLocal", "followUpOn", "slackLink", "winRate"]);
+});
+
+test("changed fields include the Global part", () => {
+  const g = { projectName: "", budgetLocal: null, budgetKrw: null, winRate: null, followUpOn: null, endOn: null, leadCreatedOn: null,
+    clientType: "", country: "", contactDept: "", referralSource: "", leadChannel: "", creatorName: "", creatorCell: "", slackLink: "" };
+  const before = { org: "Acme", statusId: "meeting", details: {}, links: [], global: g } as unknown as DealRow;
+  const after = { ...before, global: { ...g, winRate: 50, budgetLocal: 1000 } } as unknown as DealRow;
+  assert.deepEqual(changedFields(before, after), ["budgetLocal", "winRate"]);
 });

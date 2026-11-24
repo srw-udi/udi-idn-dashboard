@@ -7,13 +7,14 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { fmtInt } from "@/lib/format";
 import { MAX_UPLOAD_MB, statusMappings } from "@/lib/sales/deals";
-import { countDeals, getImport, lastApplied } from "@/lib/sales/store";
+import { countDeals, getImport, isGlobalImport, lastApplied, poolForGlobal } from "@/lib/sales/store";
+import { planGlobalImport } from "@/lib/sales/global";
 import { SalesChecks, statusName, statusOptions } from "@/app/sales/shared";
-import { applySales, uploadSales } from "./actions";
+import { applyGlobal, applySales, uploadGlobal, uploadSales } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["no_db", "no_file", "too_big", "not_xlsx", "unreadable", "empty", "gone", "unmapped", "confirm"];
+const ERRORS = ["no_db", "no_file", "too_big", "not_xlsx", "unreadable", "empty", "gone", "unmapped", "confirm", "global_empty", "confirm_global"];
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
 export default async function SalesImportPage({ searchParams }: { searchParams: Promise<{ import?: string; err?: string }> }) {
@@ -23,7 +24,9 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
   const { import: importId, err } = await searchParams;
   const db = hasDashboardDb();
   const [imp, existing, last] = db ? await Promise.all([importId ? getImport(importId) : null, countDeals(), lastApplied()]) : [null, 0, null];
-  const pending = imp && !imp.appliedAt ? imp : null;
+  const open = imp && !imp.appliedAt ? imp : null;
+  const pending = open && !isGlobalImport(open.data) ? open : null;
+  const pendingGlobal = open && isGlobalImport(open.data) ? { id: open.id, fileName: open.fileName, plan: planGlobalImport(open.data.rows, await poolForGlobal()) } : null;
   const when = (d: Date) => d.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -49,6 +52,63 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
               <button className="btn" disabled={!db}>{t("imp.upload")}</button>
             </form>
           </article>
+
+          <article className="db-card">
+            <h2 className="card-title">{t("imp.g.title")}</h2>
+            <p className="card-sub">{t("imp.g.sub")}</p>
+            <form action={uploadGlobal} className="member-form">
+              <label className="field">
+                <span className="filter-label">{t("imp.file", { mb: MAX_UPLOAD_MB })}</span>
+                <input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required disabled={!db} />
+              </label>
+              <button className="btn" disabled={!db}>{t("imp.upload")}</button>
+            </form>
+          </article>
+
+          {pendingGlobal && (
+            <form action={applyGlobal}>
+              <input type="hidden" name="import" value={pendingGlobal.id} />
+              <article className="db-card">
+                <h2 className="card-title">{t("imp.preview", { file: pendingGlobal.fileName })}</h2>
+                <ul className="g-facts">
+                  <li>{t("imp.g.matched", { n: fmtInt(pendingGlobal.plan.updates.length) })}</li>
+                  <li>{t("imp.g.second", { n: fmtInt(pendingGlobal.plan.creates.filter((c) => c.reason === "second_project").length) })}</li>
+                  <li className={pendingGlobal.plan.creates.some((c) => c.reason === "not_in_pool") ? "is-warn" : undefined}>
+                    {t("imp.g.notInPool", { n: fmtInt(pendingGlobal.plan.creates.filter((c) => c.reason === "not_in_pool").length) })}
+                  </li>
+                </ul>
+                {pendingGlobal.plan.creates.some((c) => c.reason === "not_in_pool") && (
+                  <p className="card-note">{t("imp.g.notInPoolList", { names: pendingGlobal.plan.creates.filter((c) => c.reason === "not_in_pool").map((c) => `${c.org} (${t("imp.g.row")} ${c.sheetRow})`).join(", ") })}</p>
+                )}
+              </article>
+              {pendingGlobal.plan.statusChanges.length > 0 && (
+                <article className="db-card">
+                  <h2 className="card-title">{t("imp.g.changes")}</h2>
+                  <p className="card-sub">{t("imp.g.changesSub")}</p>
+                  <table className="db-table">
+                    <thead><tr><th>{t("imp.g.from")}</th><th>{t("imp.g.to")}</th><th className="num">{t("sales.col.count")}</th></tr></thead>
+                    <tbody>
+                      {pendingGlobal.plan.statusChanges.map((c) => (
+                        <tr key={`${c.from}>${c.to}`}>
+                          <td data-label={t("imp.g.from")}>{statusName(t, c.from)}</td>
+                          <td data-label={t("imp.g.to")}>{statusName(t, c.to)}</td>
+                          <td className="num" data-label={t("sales.col.count")}>{fmtInt(c.n)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </article>
+              )}
+              <article className="db-card">
+                <h2 className="card-title">{t("imp.apply")}</h2>
+                {err === "confirm_global" && <p className="alert" role="alert">{t("imp.err.confirm_global")}</p>}
+                {pendingGlobal.plan.statusChanges.length > 0 && (
+                  <label className="check"><input type="checkbox" name="confirm" value="1" /> {t("imp.g.confirm", { n: fmtInt(pendingGlobal.plan.statusChanges.reduce((a, c) => a + c.n, 0)) })}</label>
+                )}
+                <button className="btn">{t("imp.g.applyBtn", { n: fmtInt(pendingGlobal.plan.updates.length + pendingGlobal.plan.creates.length) })}</button>
+              </article>
+            </form>
+          )}
 
           {pending && (
             <form action={applySales}>

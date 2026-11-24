@@ -81,12 +81,33 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props
 
       <h3 className="panel-title deal-sub">{L.contacts}</h3>
       <div className="deal-grid">
+        {text("contactDept")}
         {text("contactName")}
         {text("contactRole")}
         {text("contactEmail", { type: "email" })}
         {text("contactWa")}
       </div>
 
+      <h3 className="panel-title deal-sub">{L.globalSection}</h3>
+      <p className="field-hint deal-note">{L.globalHint}</p>
+      <div className="deal-grid">
+        {text("projectName")}
+        {text("clientType", { list: "sales-client-types" })}
+        <div>{text("budgetLocal")}<span className="field-hint">{L.budgetLocalHint}</span></div>
+        <div>{text("budgetKrw")}<span className="field-hint">{L.budgetKrwHint}</span></div>
+        <div>{text("winRate")}<span className="field-hint">{L.winRateHint}</span></div>
+        {text("followUpOn", { type: "date" })}
+        {text("leadCreatedOn", { type: "date" })}
+        {text("endOn", { type: "date" })}
+        {text("creatorName", { list: "sales-pics" })}
+        {text("creatorCell")}
+        {text("referralSource")}
+        {text("leadChannel")}
+        {text("country")}
+        {text("slackLink", { type: "url" })}
+      </div>
+
+      <datalist id="sales-client-types">{["Enterprise", "Government", "University", "School", "Foundation", "NGO", "Startup", "Other"].map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="sales-segments">{suggest.segments.map((s) => <option key={s} value={s} />)}</datalist>
       <datalist id="sales-pics">{suggest.pics.map((s) => <option key={s} value={s} />)}</datalist>
 

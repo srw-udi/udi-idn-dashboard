@@ -28,7 +28,7 @@ export default async function NewDeal({ searchParams }: { searchParams: Promise<
           <article className="db-card">
             <h2 className="card-title">{t("sales.f.newTitle")}</h2>
             <p className="card-sub">{t("sales.f.newSub")}</p>
-            <SalesDealForm values={{ pipeline }} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} L={formLabels(t)} />
+            <SalesDealForm values={{ pipeline, country: "Indonesia" }} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} L={formLabels(t)} />
           </article>
         </div>
       </main>

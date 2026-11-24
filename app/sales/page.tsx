@@ -17,7 +17,9 @@ import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { PAGE_SIZE, SORTS, listHref, pageItems, parseListQuery, type ListQuery } from "@/lib/sales/list";
-import { lastApplied, pipelineStats, searchDeals, type SalesDealView } from "@/lib/sales/store";
+import { globalReport, lastApplied, pipelineStats, searchDeals, type SalesDealView } from "@/lib/sales/store";
+import { krwRate } from "@/lib/settings";
+import { GlobalView } from "./GlobalView";
 import { completenessTotal } from "@/lib/sales/deals";
 import { statusName, statusOptions } from "./shared";
 
@@ -49,9 +51,18 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let list: { deals: SalesDealView[]; total: number } = { deals: [], total: 0 };
   let failed = false;
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
+  let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
-      [stats, list, source] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor), lastApplied()]);
+      if (q.view === "global") {
+        const rate = await krwRate();
+        const [s0, report] = await Promise.all([pipelineStats(q.pipeline), globalReport(q, editor, rate.rate, today)]);
+        stats = s0;
+        global = { report, rate };
+      } else {
+        [stats, list, source] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor), lastApplied()]);
+      }
     } catch (e) {
       console.error("sales: load failed", e);
       failed = true;
@@ -70,11 +81,16 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
                 <nav className="subtabs" aria-label={t("sales.views")}>
                   {PIPELINES.map((k) => (
-                    <a key={k} href={listHref(q, { pipeline: k, q: "", status: "", page: 1 })} aria-current={k === q.pipeline ? "page" : undefined}>
+                    <a key={k} href={listHref(q, { view: "pool", pipeline: k, q: "", status: "", page: 1 })} aria-current={q.view === "pool" && k === q.pipeline ? "page" : undefined}>
                       {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(stats!.perPipeline[k] ?? 0)}</span>
                     </a>
                   ))}
+                  <a href={listHref(q, { view: "global", q: "", status: "", page: 1, archived: false })} aria-current={q.view === "global" ? "page" : undefined}>
+                    {t("sales.view.global")}
+                  </a>
                 </nav>
+                {global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today}
+                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
                 <div className="sales-bar">
                   <p className="card-sub">
                     {nothingYet
@@ -95,6 +111,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 </div>
                 <PipelineCards q={q} stats={stats} t={t} lang={lang} />
                 <DealsCard q={q} list={list} editor={editor} t={t} lang={lang} />
+                </>}
               </>}
         </div>
       </main>
