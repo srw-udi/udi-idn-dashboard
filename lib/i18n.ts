@@ -481,7 +481,7 @@ const en = {
   "sales.g.rateErr": "The rate must be a positive number, e.g. 0.079.",
   "sales.g.byStatus": "Leads in the report by status",
   "sales.g.deals": "Leads in the report",
-  "sales.g.dealsSub": "Soonest follow-up first; past dates are marked. Open a name to fill the Global fields.",
+  "sales.g.dealsSub": "Leads with an amount first, or soonest follow-up first; past follow-up dates are marked. Open a name to fill the Global fields.",
   "sales.g.export": "Download for Global (.xlsx)",
   "sales.g.searchHint": "Company, project, PIC, creator",
   "sales.g.empty": "No contacted leads yet. A lead shows here by itself once its status is 00_MQL or further.",
@@ -552,6 +552,10 @@ const en = {
   "imp.step2": "Step 2",
   "imp.reimportWarn": "There are already {n} leads. Importing this sheet again replaces all of them, with their Global fields, contact dates, PICs and history. To change leads, edit them on the Sales tab; for HQ's sheet use step 2.",
   "imp.g.poolFirst": "Import the internal sheet (step 1) first: with an empty pool every row of HQ's sheet is added as \"not in the pool\".",
+  "sales.perPage": "Rows per page",
+  "sales.perN": "{n} per page",
+  "sales.g.sort.budget": "With an amount first",
+  "sales.g.sort.followup": "Soonest follow-up",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -1027,7 +1031,7 @@ const id: Dict = {
   "sales.g.rateErr": "Kurs harus angka positif, misalnya 0,079.",
   "sales.g.byStatus": "Lead di laporan per status",
   "sales.g.deals": "Lead di laporan",
-  "sales.g.dealsSub": "Follow-up terdekat di atas; tanggal yang sudah lewat ditandai. Buka nama lead untuk mengisi field Global.",
+  "sales.g.dealsSub": "Lead yang sudah ada nominalnya di atas, atau follow-up terdekat dulu; tanggal follow-up yang lewat ditandai. Buka nama lead untuk mengisi field Global.",
   "sales.g.export": "Unduh untuk Global (.xlsx)",
   "sales.g.searchHint": "Perusahaan, project, PIC, pembuat",
   "sales.g.empty": "Belum ada lead yang dikontak. Lead otomatis muncul di sini saat statusnya 00_MQL atau lebih.",
@@ -1098,6 +1102,10 @@ const id: Dict = {
   "imp.step2": "Langkah 2",
   "imp.reimportWarn": "Sudah ada {n} lead. Meng-import sheet ini lagi akan mengganti semuanya, termasuk isian Global, tanggal kontak, PIC, dan riwayat. Untuk mengubah lead, edit langsung di tab Sales; untuk sheet HQ pakai langkah 2.",
   "imp.g.poolFirst": "Import sheet internal (langkah 1) dulu: kalau pool masih kosong, semua baris sheet HQ akan ditambahkan sebagai \"tidak ada di pool\".",
+  "sales.perPage": "Baris per halaman",
+  "sales.perN": "{n} per halaman",
+  "sales.g.sort.budget": "Yang ada nominalnya dulu",
+  "sales.g.sort.followup": "Follow-up terdekat",
 };
 
 const ko: Dict = {
@@ -1571,7 +1579,7 @@ const ko: Dict = {
   "sales.g.rateErr": "환율은 양수여야 합니다(예: 0.079).",
   "sales.g.byStatus": "보고 대상 리드 상태별",
   "sales.g.deals": "보고 대상 리드",
-  "sales.g.dealsSub": "후속 조치일이 가까운 순, 지난 날짜는 표시됩니다. 이름을 열어 글로벌 항목을 채우세요.",
+  "sales.g.dealsSub": "금액이 있는 리드 먼저, 또는 후속 조치일이 가까운 순. 지난 후속 조치일은 표시됩니다. 이름을 열어 글로벌 항목을 채우세요.",
   "sales.g.export": "글로벌용 다운로드 (.xlsx)",
   "sales.g.searchHint": "회사, 프로젝트, 담당자, 작성자",
   "sales.g.empty": "아직 연락한 리드이 없습니다. 상태가 00_MQL 이상이 되면 자동으로 여기에 표시됩니다.",
@@ -1642,6 +1650,10 @@ const ko: Dict = {
   "imp.step2": "2단계",
   "imp.reimportWarn": "이미 리드가 {n}개 있습니다. 이 시트를 다시 가져오면 글로벌 항목, 연락일, 담당자, 기록까지 모두 교체됩니다. 리드는 세일즈 탭에서 수정하고, HQ 시트는 2단계를 쓰세요.",
   "imp.g.poolFirst": "내부 시트(1단계)를 먼저 가져오세요. 풀이 비어 있으면 HQ 시트의 모든 행이 \"풀에 없음\"으로 추가됩니다.",
+  "sales.perPage": "페이지당 행",
+  "sales.perN": "페이지당 {n}개",
+  "sales.g.sort.budget": "금액 있는 리드 먼저",
+  "sales.g.sort.followup": "후속 조치일 가까운 순",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

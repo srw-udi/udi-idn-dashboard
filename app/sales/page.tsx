@@ -16,7 +16,7 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
-import { PAGE_SIZE, SORTS, listHref, pageItems, parseListQuery, type ListQuery } from "@/lib/sales/list";
+import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
 import { globalReport, lastApplied, pipelineStats, planList, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
 import { krwRate } from "@/lib/settings";
 import { GlobalView } from "./GlobalView";
@@ -24,6 +24,7 @@ import { PlanView } from "./PlanView";
 import { WeekView } from "./WeekView";
 import { picMembers } from "./shared";
 import { completenessTotal } from "@/lib/sales/deals";
+import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -197,9 +198,8 @@ function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T
 function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: SalesDealView[]; total: number }; editor: boolean; t: T; lang: Lang }) {
   const cols = COLUMNS[q.pipeline];
   const statuses = statusOptions(t);
-  const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
-  const from = list.total === 0 ? 0 : (q.page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(q.page * PAGE_SIZE, list.total);
+  const from = list.total === 0 ? 0 : (q.page - 1) * q.per + 1;
+  const to = Math.min(q.page * q.per, list.total);
   const filtered = !!(q.q || q.status);
 
   return (
@@ -277,15 +277,7 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
           </div>
         )}
 
-        {pages > 1 && (
-          <nav className="pager" aria-label={t("sales.pages")}>
-            {q.page > 1 ? <Link href={listHref(q, { page: q.page - 1 })} rel="prev">‹ {t("sales.prev")}</Link> : <span className="is-off">‹ {t("sales.prev")}</span>}
-            {pageItems(q.page, pages).map((p, i) => p === "…"
-              ? <span key={`gap${i}`} className="gap">…</span>
-              : <Link key={p} href={listHref(q, { page: p })} aria-current={p === q.page ? "page" : undefined}>{p}</Link>)}
-            {q.page < pages ? <Link href={listHref(q, { page: q.page + 1 })} rel="next">{t("sales.next")} ›</Link> : <span className="is-off">{t("sales.next")} ›</span>}
-          </nav>
-        )}
+        <Pager q={q} total={list.total} t={t} />
       </article>
     </section>
   );

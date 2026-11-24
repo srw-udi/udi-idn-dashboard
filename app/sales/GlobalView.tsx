@@ -10,10 +10,11 @@ import type { Key, Lang, translator } from "@/lib/i18n";
 import { fmtInt, fmtPct } from "@/lib/format";
 import { STATUSES } from "@/lib/sales/deals";
 import { GLOBAL_TARGETS, krwOf, leadSales } from "@/lib/sales/global";
-import { PAGE_SIZE, listHref, pageItems, type ListQuery } from "@/lib/sales/list";
+import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
 import { setKrwRate } from "./actions";
+import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
 type T = ReturnType<typeof translator>;
@@ -36,9 +37,8 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
   const vs = (n: number, target: number, show: (x: number) => string) =>
     t("sales.g.target", { year: T.year, target: show(target), p: fmtPct(target ? n / target : 0, 0) });
   const statuses = statusOptions(t);
-  const pages = Math.max(1, Math.ceil(report.total / PAGE_SIZE));
-  const from = report.total === 0 ? 0 : (q.page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(q.page * PAGE_SIZE, report.total);
+  const from = report.total === 0 ? 0 : (q.page - 1) * q.per + 1;
+  const to = Math.min(q.page * q.per, report.total);
   const inReport = report.byStatus.reduce((a, s) => a + s.n, 0);
   const rows = STATUSES.flatMap((s) => {
     const n = report.byStatus.find((x) => x.statusId === s.id)?.n ?? 0;
@@ -130,6 +130,16 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
                 </select>
               </span>
             </label>
+            <label className="field">
+              <span className="filter-label">{t("sales.search.sort")}</span>
+              <span className="select-wrap">
+                <select name="gsort" defaultValue={q.gsort}>
+                  <option value="budget">{t("sales.g.sort.budget")}</option>
+                  <option value="followup">{t("sales.g.sort.followup")}</option>
+                </select>
+              </span>
+            </label>
+            {q.per !== 10 && <input type="hidden" name="per" value={q.per} />}
             <button className="btn btn-inline">{t("sales.search.go")}</button>
             {(q.q || q.status) && <Link className="chip-link" href={listHref(q, { q: "", status: "", page: 1 })}>{t("sales.search.reset")}</Link>}
           </form>
@@ -185,15 +195,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
             </div>
           )}
 
-          {pages > 1 && (
-            <nav className="pager" aria-label={t("sales.pages")}>
-              {q.page > 1 ? <Link href={listHref(q, { page: q.page - 1 })} rel="prev">‹ {t("sales.prev")}</Link> : <span className="is-off">‹ {t("sales.prev")}</span>}
-              {pageItems(q.page, pages).map((p, i) => p === "…"
-                ? <span key={`gap${i}`} className="gap">…</span>
-                : <Link key={p} href={listHref(q, { page: p })} aria-current={p === q.page ? "page" : undefined}>{p}</Link>)}
-              {q.page < pages ? <Link href={listHref(q, { page: q.page + 1 })} rel="next">{t("sales.next")} ›</Link> : <span className="is-off">{t("sales.next")} ›</span>}
-            </nav>
-          )}
+          <Pager q={q} total={report.total} t={t} />
         </article>
       </section>
     </>

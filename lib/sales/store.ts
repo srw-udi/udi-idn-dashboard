@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, stageRank, toDeal, type DealRow, type GlobalPart, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
-import { PAGE_SIZE, summaryFromGroups, type ListQuery } from "./list";
+import { summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
 import { ACTIVE, weekOf } from "./week";
 import { globalMetrics, globalRow, type GlobalRow, type planGlobalImport } from "./global";
@@ -43,8 +43,8 @@ export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<
     prisma.salesDeal.findMany({
       where,
       orderBy: ORDER[q.sort],
-      skip: (q.page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: (q.page - 1) * q.per,
+      take: q.per,
     }),
     prisma.salesDeal.count({ where }),
   ]);
@@ -96,9 +96,12 @@ export async function globalReport(q: ListQuery, withContacts: boolean, rate: nu
     prisma.salesDeal.findMany({ where: GLOBAL_WHERE, select: { statusId: true, peakRank: true, budgetLocal: true, budgetKrw: true, winRate: true, followUpOn: true } }),
     prisma.salesDeal.findMany({
       where,
-      // soonest follow-up first (overdue on top), then the rest by name
-      orderBy: [{ followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { id: "asc" }],
-      skip: (q.page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      orderBy: q.gsort === "followup"
+        // soonest follow-up first (overdue on top), then by name
+        ? [{ followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { id: "asc" }]
+        // leads with an amount first: rupiah amounts largest first, then KRW typed by hand (HQ's sheet), then none
+        : [{ budgetLocal: { sort: "desc", nulls: "last" } }, { budgetKrw: { sort: "desc", nulls: "last" } }, { followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { id: "asc" }],
+      skip: (q.page - 1) * q.per, take: q.per,
     }),
     prisma.salesDeal.count({ where }),
   ]);
@@ -311,7 +314,7 @@ export async function planList(q: ListQuery, mine: string | null, withContacts: 
   };
   const [rows, total] = await Promise.all([
     prisma.salesDeal.findMany({ where, orderBy: [{ followUpOn: { sort: "asc", nulls: "first" } }, { peakRank: "asc" }, { org: "asc" }, { id: "asc" }],
-      skip: (q.page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+      skip: (q.page - 1) * q.per, take: q.per }),
     prisma.salesDeal.count({ where }),
   ]);
   return { leads: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: false })), total };

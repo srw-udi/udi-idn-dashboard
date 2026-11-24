@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PAGE_SIZE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
+import { PAGE_SIZE, PER_PAGE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false });   // most complete first by default
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false, per: 10, gsort: "budget" });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
-    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false });
+    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false, per: 10, gsort: "budget" });
   assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);
@@ -26,7 +26,7 @@ test("page numbers: first, last and two around the current one, with gaps", () =
   assert.deepEqual(pageItems(6, 12), [1, "…", 4, 5, 6, 7, 8, "…", 12]);
   assert.deepEqual(pageItems(1, 12), [1, 2, 3, "…", 12]);
   assert.deepEqual(pageItems(12, 12), [1, "…", 10, 11, 12]);
-  assert.equal(PAGE_SIZE, 25);
+  assert.equal(PAGE_SIZE, 10);   // the default; 25 on request
 });
 
 test("the cards come from grouped counts, not from every row", () => {
@@ -53,4 +53,19 @@ test("the view: this week's contacts by default; the plan, a pipeline or the Glo
   assert.equal(listHref(parseListQuery({}), { view: "pool", pipeline: "partners" }), "?view=pool&p=partners");
   assert.equal(parseListQuery({ mine: "1" }).mine, true);
   assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?mine=1");
+});
+
+test("page size: 10 by default, or 25; anything else falls back", () => {
+  assert.equal(parseListQuery({}).per, 10);
+  assert.equal(parseListQuery({ per: "25" }).per, 25);
+  assert.equal(parseListQuery({ per: "1000" }).per, 10);
+  assert.equal(listHref(parseListQuery({ per: "25" }), { page: 2 }), "?per=25&page=2");
+  assert.deepEqual([...PER_PAGE], [10, 25]);
+});
+
+test("the Global report's order: leads with an amount first by default, or soonest follow-up", () => {
+  assert.equal(parseListQuery({}).gsort, "budget");
+  assert.equal(parseListQuery({ gsort: "followup" }).gsort, "followup");
+  assert.equal(parseListQuery({ gsort: "x" }).gsort, "budget");
+  assert.equal(listHref(parseListQuery({ view: "global", gsort: "followup" }), {}), "?view=global&gsort=followup");
 });
