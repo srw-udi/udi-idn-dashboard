@@ -379,7 +379,7 @@ const en = {
   "imp.pick": "— pick —",
   "imp.checksSub": "What the import found in the sheet. These rows are still imported; fix them afterwards on the Sales tab.",
   "imp.apply": "Import",
-  "imp.replace": "Replace the {n} leads in the database now, with their history.",
+  "imp.replace": "Replace the {n} leads in the database now: their Global fields, contact dates, PICs and history go too.",
   "imp.first": "The database has no leads yet.",
   "imp.applyBtn": "Import {n} leads",
   "imp.alreadyApplied": "This upload was already imported.",
@@ -548,6 +548,10 @@ const en = {
   "sales.f.picNone": "— no PIC —",
   "sales.f.picText": "from the sheet, not a member",
   "sales.f.err.pic": "Pick a PIC from the members list.",
+  "imp.step1": "Step 1",
+  "imp.step2": "Step 2",
+  "imp.reimportWarn": "There are already {n} leads. Importing this sheet again replaces all of them, with their Global fields, contact dates, PICs and history. To change leads, edit them on the Sales tab; for HQ's sheet use step 2.",
+  "imp.g.poolFirst": "Import the internal sheet (step 1) first: with an empty pool every row of HQ's sheet is added as \"not in the pool\".",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -921,7 +925,7 @@ const id: Dict = {
   "imp.pick": "— pilih —",
   "imp.checksSub": "Temuan dari sheet. Baris-baris ini tetap diimport; rapikan nanti dari tab Sales.",
   "imp.apply": "Import",
-  "imp.replace": "Ganti {n} lead yang ada di database sekarang, beserta riwayatnya.",
+  "imp.replace": "Ganti {n} lead yang ada di database sekarang: isian Global, tanggal kontak, PIC, dan riwayatnya ikut hilang.",
   "imp.first": "Database belum punya lead.",
   "imp.applyBtn": "Import {n} lead",
   "imp.alreadyApplied": "Upload ini sudah diimport.",
@@ -1090,6 +1094,10 @@ const id: Dict = {
   "sales.f.picNone": "— tanpa PIC —",
   "sales.f.picText": "dari sheet, bukan member",
   "sales.f.err.pic": "Pilih PIC dari daftar member.",
+  "imp.step1": "Langkah 1",
+  "imp.step2": "Langkah 2",
+  "imp.reimportWarn": "Sudah ada {n} lead. Meng-import sheet ini lagi akan mengganti semuanya, termasuk isian Global, tanggal kontak, PIC, dan riwayat. Untuk mengubah lead, edit langsung di tab Sales; untuk sheet HQ pakai langkah 2.",
+  "imp.g.poolFirst": "Import sheet internal (langkah 1) dulu: kalau pool masih kosong, semua baris sheet HQ akan ditambahkan sebagai \"tidak ada di pool\".",
 };
 
 const ko: Dict = {
@@ -1461,7 +1469,7 @@ const ko: Dict = {
   "imp.pick": "— 선택 —",
   "imp.checksSub": "시트에서 발견한 내용입니다. 이 행들도 가져오며, 나중에 세일즈 탭에서 고치면 됩니다.",
   "imp.apply": "가져오기",
-  "imp.replace": "현재 데이터베이스의 리드 {n}개를 기록과 함께 교체합니다.",
+  "imp.replace": "현재 데이터베이스의 리드 {n}개를 교체합니다. 글로벌 항목, 연락일, 담당자, 기록도 함께 사라집니다.",
   "imp.first": "데이터베이스에 아직 리드이 없습니다.",
   "imp.applyBtn": "리드 {n}개 가져오기",
   "imp.alreadyApplied": "이 업로드는 이미 가져왔습니다.",
@@ -1630,6 +1638,10 @@ const ko: Dict = {
   "sales.f.picNone": "— 담당자 없음 —",
   "sales.f.picText": "시트에서 가져옴, 멤버 아님",
   "sales.f.err.pic": "멤버 목록에서 담당자를 고르세요.",
+  "imp.step1": "1단계",
+  "imp.step2": "2단계",
+  "imp.reimportWarn": "이미 리드가 {n}개 있습니다. 이 시트를 다시 가져오면 글로벌 항목, 연락일, 담당자, 기록까지 모두 교체됩니다. 리드는 세일즈 탭에서 수정하고, HQ 시트는 2단계를 쓰세요.",
+  "imp.g.poolFirst": "내부 시트(1단계)를 먼저 가져오세요. 풀이 비어 있으면 HQ 시트의 모든 행이 \"풀에 없음\"으로 추가됩니다.",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };
