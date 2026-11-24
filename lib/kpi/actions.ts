@@ -3,8 +3,14 @@
 // and is never fixed. Owners follow the IDN team areas of the v0.3 draft:
 // Marketing = dinda, Education & Content = kusuma, the rest (Operations,
 // Partnerships) = sandy. Pure.
-import type { Issue, IssueId } from "./combine";
+import { combine, rankIssues, type Combined, type Issue, type IssueId } from "./combine";
+import { cohortMatches, toWeeks, totalsSince, type CohortDay } from "./cohort";
+import { LEGACY } from "./legacy";
 import type { DailyRow, TrendKind } from "./trend";
+import type { QualityRow } from "@/lib/lms/figures";
+
+/** The internship campaign started on 28 Oct 2026 (Jakarta); its funnel counts from that day. */
+export const CAMPAIGN_START = "2026-10-28";
 
 export type Owner = "sandy" | "dinda" | "kusuma";
 export type Action = Issue & { priority: "High" | "Medium"; owner: Owner };
@@ -21,6 +27,30 @@ export function nextActions(issues: { ranked: Issue[] }): Action[] {
   return issues.ranked
     .filter((i): i is Issue & { id: keyof typeof OWNER } => i.id in OWNER && i.rate >= 0.01)
     .map((i, r) => ({ ...i, priority: r < 2 ? "High" : "Medium", owner: OWNER[i.id] }));
+}
+
+export type ActionScope = { combined: Combined; issues: ReturnType<typeof rankIssues>; actions: Action[] };
+
+/**
+ * The next actions of one run, for the page and for the AI suggestions alike:
+ * all time (Launchpad + Legacy), and the internship campaign — Launchpad people
+ * who signed up from CAMPAIGN_START — only when the sign-up days add up to the
+ * funnel. The campaign has no working-link check, so it ends at Completed.
+ */
+export function actionScopes(q: Pick<QualityRow, "launchpad">, cohort: CohortDay[] | null): { all: ActionScope; camp: ActionScope | null } {
+  const scope = (combined: Combined): ActionScope => {
+    const issues = rankIssues(combined);
+    return { combined, issues, actions: nextActions(issues) };
+  };
+  const all = scope(combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality));
+  if (!cohort || !cohortMatches(toWeeks(cohort), q.launchpad)) return { all, camp: null };
+  const tot = totalsSince(cohort, CAMPAIGN_START);
+  const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
+  return {
+    all,
+    camp: scope({ signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
+      finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) }),
+  };
 }
 
 /** People in the last `days` days up to and including `lastDay` (Jakarta dates), or null without daily data. */

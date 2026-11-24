@@ -113,3 +113,40 @@ model SalesImport {
 
   @@map("sales_imports")
 }
+
+// The AI read of the next actions, one row per official Slack post (t = its
+// cutoff, UTC literal). status: pending → ready | failed (lib/kpi/advice.ts).
+// input = the aggregates sent; advice = { summary, items } in EN/ID/KO.
+model AiAdvice {
+  t         String   @id
+  status    String
+  model     String
+  input     Json?
+  advice    Json?
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_advice")
+}
+
+// Team tasks taken on from a next action on the Action AI page (lib/kpi/tasks.ts).
+// status: open | done. scope + issue_id = the action it came from, when any.
+model ActionTask {
+  id        String    @id @default(cuid())
+  title     String
+  detail    String    @default("")
+  pic       String                                  // e-mail, an editor or admin
+  scope     String?                                 // all | camp
+  issueId   String?   @map("issue_id")              // start | s1 | mid | out
+  adviceT   String?   @map("advice_t")              // ai_advice.t of the suggestion copied
+  status    String    @default("open")
+  createdBy String    @map("created_by")
+  doneBy    String?   @map("done_by")
+  doneAt    DateTime? @map("done_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("action_tasks")
+}
