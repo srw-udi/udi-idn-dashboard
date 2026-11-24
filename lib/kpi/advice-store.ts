@@ -11,6 +11,7 @@ import { actionScopes, lastDays } from "./actions";
 import { adviceInput, advicePrompt, parseAdviceReply, shouldGenerate, type Advice } from "./advice";
 import { trendMatches } from "./trend";
 import type { Run } from "./run";
+import { trackedLinkScopes } from "./links-store";
 
 export type StoredAdvice = { t: string; model: string; at: Date; advice: Advice };
 
@@ -48,6 +49,7 @@ export async function ensureAdvice(run: Run, opts: { force?: boolean; now?: Date
   const before = await prisma.aiAdvice.findFirst({ where: { status: "ready", t: { lt: run.t } }, orderBy: { t: "desc" }, select: { advice: true } });
   const input = adviceInput({
     t: run.t, all: scopes.all, camp: scopes.camp, last7,
+    links: (await trackedLinkScopes(run).catch(() => [])).map((l) => ({ code: l.code, label: l.label, ...l.scope })),
     previousSummary: (before?.advice as unknown as Advice | null)?.summary.en ?? null,
   });
   const { system, user } = advicePrompt(input);

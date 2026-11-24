@@ -48,3 +48,12 @@ test("open tasks first (oldest first), then done ones (latest first)", () => {
   ];
   assert.deepEqual(sortTasks(tasks).map((t) => t.id), ["o1", "o2", "d2", "d1"]);
 });
+
+test("a task can come from a campaign link's next action (scope link:CODE)", () => {
+  const ok = parseTaskForm({ title: "x", pic: "sandy@udimpact.ai", scope: "link:SQD-CHLG", issueId: "s1" }, pics);
+  assert.deepEqual(ok.ok && [ok.task.scope, ok.task.issueId], ["link:SQD-CHLG", "s1"]);
+  for (const bad of ["link:", "link:has space", "link:" + "A".repeat(41), "linked:SQD"]) {
+    const r = parseTaskForm({ title: "x", pic: "sandy@udimpact.ai", scope: bad }, pics);
+    assert.equal(r.ok && r.task.scope, null, bad);
+  }
+});

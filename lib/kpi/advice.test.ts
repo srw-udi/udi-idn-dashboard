@@ -10,7 +10,7 @@ import { DATALABS_RUN } from "./datalabs";
 
 const c = combine({ ...DATALABS_RUN.quality.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
 const all = nextActions(rankIssues(c));
-const input = adviceInput({ t: "2026-11-25 01:00:00", all: { combined: c, actions: all }, camp: null, last7: { join: 120, start: 80, complete: 30 }, previousSummary: null });
+const input = adviceInput({ t: "2026-11-25 01:00:00", all: { combined: c, actions: all }, camp: null, links: [], last7: { join: 120, start: 80, complete: 30 }, previousSummary: null });
 
 test("the input carries only totals and the computed losses, keyed scope:issue", () => {
   assert.deepEqual(input.actions.map((a) => a.key), ["all:start", "all:out", "all:mid", "all:s1"]);
@@ -77,4 +77,15 @@ test("an admin's 'generate now' asks again even when ready or failed a minute ag
   assert.equal(shouldGenerate({ status: "failed", updatedAt: new Date("2026-11-25T01:29:00Z") }, now, force), true);
   assert.equal(shouldGenerate({ status: "pending", updatedAt: new Date("2026-11-25T01:25:00Z") }, now, force), false);
   assert.equal(shouldGenerate({ status: "pending", updatedAt: new Date("2026-11-25T01:15:00Z") }, now, force), true);   // stuck
+});
+
+test("campaign links go to the model as their own funnels and keys link:CODE:issue", () => {
+  const link = { combined: c, actions: all.slice(0, 2) };
+  const x = adviceInput({ t: "2026-11-25 01:00:00", all: { combined: c, actions: all }, camp: null,
+    links: [{ code: "SQD-CHLG", label: "Squad challenge", ...link }], last7: null, previousSummary: null });
+  assert.deepEqual(x.actions.slice(-2).map((a) => a.key), ["link:SQD-CHLG:start", "link:SQD-CHLG:out"]);
+  assert.equal(x.funnel.links[0].code, "SQD-CHLG");
+  assert.equal(x.funnel.links[0].label, "Squad challenge");
+  const reply = { summary: tri("s"), items: Object.fromEntries(x.actions.map((a) => [a.key, tri(a.key)])) };
+  assert.equal(adviceText(parseAdviceReply(reply, x), "link:SQD-CHLG", "out", "id"), "link:SQD-CHLG:out (id)");
 });
