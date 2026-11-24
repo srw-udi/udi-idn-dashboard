@@ -102,9 +102,15 @@ export function adviceText(a: Advice | null, scope: Scope, issueId: string, lang
 
 export const RETRY_MS = 10 * 60 * 1000;
 
-/** Once per Slack post: no row yet, or a try that failed or never finished more than 10 minutes ago. */
-export function shouldGenerate(row: { status: string; updatedAt: Date } | null, now: Date): boolean {
+/**
+ * Once per Slack post: no row yet, or a try that failed or never finished more
+ * than 10 minutes ago. `force` (an admin's "generate now") also asks again over
+ * a ready or failed row, but never beside a try that is still running.
+ */
+export function shouldGenerate(row: { status: string; updatedAt: Date } | null, now: Date, opts: { force?: boolean } = {}): boolean {
   if (!row) return true;
-  if (row.status === "ready") return false;
-  return now.getTime() - row.updatedAt.getTime() >= RETRY_MS;
+  const old = now.getTime() - row.updatedAt.getTime() >= RETRY_MS;
+  if (row.status === "pending") return old;
+  if (opts.force) return true;
+  return row.status !== "ready" && old;
 }

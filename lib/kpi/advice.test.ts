@@ -68,3 +68,13 @@ test("ask the model once per Slack post; retry a failed or stuck try after 10 mi
   assert.equal(shouldGenerate({ status: "failed", updatedAt: new Date("2026-11-25T01:19:59Z") }, now), true);
   assert.equal(shouldGenerate({ status: "failed", updatedAt: new Date("2026-11-25T01:25:00Z") }, now), false);
 });
+
+test("an admin's 'generate now' asks again even when ready or failed a minute ago, but never beside a try still running", () => {
+  const now = new Date("2026-11-25T01:30:00Z");
+  const force = { force: true };
+  assert.equal(shouldGenerate(null, now, force), true);
+  assert.equal(shouldGenerate({ status: "ready", updatedAt: new Date("2026-11-25T01:29:00Z") }, now, force), true);
+  assert.equal(shouldGenerate({ status: "failed", updatedAt: new Date("2026-11-25T01:29:00Z") }, now, force), true);
+  assert.equal(shouldGenerate({ status: "pending", updatedAt: new Date("2026-11-25T01:25:00Z") }, now, force), false);
+  assert.equal(shouldGenerate({ status: "pending", updatedAt: new Date("2026-11-25T01:15:00Z") }, now, force), true);   // stuck
+});

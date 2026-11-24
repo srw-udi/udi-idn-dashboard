@@ -14,24 +14,28 @@ import type { Run } from "./run";
 
 export type StoredAdvice = { t: string; model: string; at: Date; advice: Advice };
 
-/** The ready suggestions for this Slack post, or null (the page then shows the standard text). */
+/**
+ * The suggestions for this Slack post, or null (the page then shows the
+ * standard text). `advice` is written only by a good reply, so while an admin
+ * regenerates, or after that try failed, the last good suggestions stay.
+ */
 export async function adviceFor(t: string): Promise<StoredAdvice | null> {
   if (!hasDashboardDb()) return null;
   const row = await prisma.aiAdvice.findUnique({ where: { t } });
-  if (row?.status !== "ready" || !row.advice) return null;
+  if (!row?.advice) return null;
   return { t: row.t, model: row.model, at: row.updatedAt, advice: row.advice as unknown as Advice };
 }
 
 export type AdviceOutcome = "off" | "skipped" | "ready" | "failed";
 
-/** Asks the model once per Slack post. Two runs at once: only the one that claims the row asks. */
-export async function ensureAdvice(run: Run, now = new Date()): Promise<AdviceOutcome> {
+/** Asks the model once per Slack post (again with `force`, for an admin). Two runs at once: only the one that claims the row asks. */
+export async function ensureAdvice(run: Run, opts: { force?: boolean; now?: Date } = {}): Promise<AdviceOutcome> {
   const cfg = aiConfig();
   if (!cfg || !hasDashboardDb()) return "off";
   const row = await prisma.aiAdvice.findUnique({ where: { t: run.t }, select: { status: true, updatedAt: true } });
-  if (!shouldGenerate(row, now)) return "skipped";
+  if (!shouldGenerate(row, opts.now ?? new Date(), { force: opts.force })) return "skipped";
   const claimed = row
-    ? (await prisma.aiAdvice.updateMany({ where: { t: run.t, updatedAt: row.updatedAt }, data: { status: "pending", model: cfg.models[0], error: null } })).count === 1
+    ? (await prisma.aiAdvice.updateMany({ where: { t: run.t, updatedAt: row.updatedAt }, data: { status: "pending", error: null } })).count === 1
     : await prisma.aiAdvice.create({ data: { t: run.t, status: "pending", model: cfg.models[0] } }).then(() => true, () => false);
   if (!claimed) return "skipped";
 
@@ -56,7 +60,9 @@ export async function ensureAdvice(run: Run, now = new Date()): Promise<AdviceOu
     return "ready";
   } catch (e) {
     console.error("kpi: AI advice failed", e);
-    await prisma.aiAdvice.update({ where: { t: run.t }, data: { status: "failed", input: json(input), error: String(e).slice(0, 500) } });
+    // A failed regenerate keeps the row ready: its last good advice is still there.
+    const kept = row?.status === "ready";
+    await prisma.aiAdvice.update({ where: { t: run.t }, data: { status: kept ? "ready" : "failed", ...(kept ? {} : { input: json(input) }), error: String(e).slice(0, 500) } });
     return "failed";
   }
 }
