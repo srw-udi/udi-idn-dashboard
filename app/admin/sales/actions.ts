@@ -4,7 +4,7 @@
 // replaces every deal, so it asks for a tick when deals already exist.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { hasDashboardDb, requireRole } from "@/lib/session";
+import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { parseWorkbook } from "@/lib/sales/parse";
 import { readXlsx } from "@/lib/sales/xlsx";
 import { MAX_UPLOAD_MB, planImport } from "@/lib/sales/deals";
@@ -41,7 +41,7 @@ export async function applySales(fd: FormData) {
   const mapping = Object.fromEntries([...fd.entries()]
     .filter(([k]) => k.startsWith("map:"))
     .map(([k, v]) => [k.slice(4), String(v)]));
-  const plan = planImport(imp.data, mapping);
+  const plan = planImport(imp.data, mapping, (await listMembers()).map((m) => m.email));
   if (plan.missing.length) return back(`import=${id}&err=unmapped`);
   if ((await countDeals()) > 0 && fd.get("confirm") !== "1") return back(`import=${id}&err=confirm`);
   await applyImport(id, plan.rows, user.email);

@@ -7,6 +7,7 @@
 import { PIPELINES, parseMoney, type Deal, type Link, type Money, type Outcome, type PipelineKind, type SalesData, type Status, type TextField } from "./parse";
 import { summarize } from "./summary";
 import { parseDay, parseIdr, parseWinRate } from "./global";
+import { memberName, picMatch } from "./week";
 
 /** The largest .xlsx an admin can upload (Server Actions body limit in next.config.ts). */
 export const MAX_UPLOAD_MB = 10;
@@ -99,7 +100,8 @@ export const EMPTY_GLOBAL: GlobalPart = {
 export type ImportPlan = { rows: DealRow[]; missing: string[] };
 
 /** The workbook as rows to insert; missing = old statuses without a (valid) mapping. */
-export function planImport(data: SalesData, mapping: Record<string, string>): ImportPlan {
+/** members: who may be PIC; a sheet PIC that matches one gets that member's e-mail (lib/sales/week.ts picMatch). */
+export function planImport(data: SalesData, mapping: Record<string, string>, members: readonly string[] = []): ImportPlan {
   const missing = new Set<string>();
   const rows: DealRow[] = [];
   for (const p of data.pipelines) {
@@ -112,7 +114,8 @@ export function planImport(data: SalesData, mapping: Record<string, string>): Im
         segment: d.segment,
         statusId: to,
         picName: d.pic?.name ?? "",
-        picEmail: d.pic?.email ?? "",
+        // with the members list: the member this PIC means (or none); without it: the sheet's e-mail as it is
+        picEmail: members.length ? picMatch(d.pic?.name ?? "", d.pic?.email ?? "", [...members]) : d.pic?.email ?? "",
         contactName: d.contact.name,
         contactRole: d.contact.role,
         contactEmail: d.contact.email,
@@ -175,15 +178,28 @@ export const fillTier = (d: ForCompleteness): 0 | 1 | 2 =>
 
 const ALL_TEXT: TextField[] = ["product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline"];
 
-export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links"
+export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links" | "pic"
   | "budgetLocal" | "budgetKrw" | "winRate" | "followUpOn" | "endOn" | "leadCreatedOn" | "slackLink";
-export type FormResult = { ok: true; deal: Omit<DealRow, "picEmail" | "sourceRow" | "global"> & { global: GlobalPart } } | { ok: false; errors: FormField[] };
+export type FormResult = { ok: true; deal: Omit<DealRow, "sourceRow" | "global"> & { global: GlobalPart } } | { ok: false; errors: FormField[] };
 
 const clean = (s: string | undefined) => (s ?? "").replace(/\r\n/g, "\n").trim();
 const one = (s: string | undefined) => clean(s).replace(/\s+/g, " ");
 
-export function parseDealForm(f: Record<string, string | undefined>, statusIds: readonly string[]): FormResult {
+/**
+ * `pic` is a member's e-mail, "text:<name>" for an old PIC that is no member
+ * (kept as it was), or "" for none. `members` = who may be PIC (editors, admins).
+ */
+export function parseDealForm(f: Record<string, string | undefined>, statusIds: readonly string[], members: readonly string[] = []): FormResult {
   const errors: FormField[] = [];
+  const picRaw = clean(f.pic);
+  let picEmail = "", picName = one(f.picName);
+  if (f.pic !== undefined) {
+    if (picRaw.startsWith("text:")) picName = one(picRaw.slice(5));
+    else if (picRaw) {
+      const e = picRaw.toLowerCase();
+      if (members.map((m) => m.toLowerCase()).includes(e)) { picEmail = e; picName = memberName(e); } else errors.push("pic");
+    } else picName = "";
+  }
   const pipeline = clean(f.pipeline);
   const org = one(f.org);
   const statusId = clean(f.statusId);
@@ -228,7 +244,7 @@ export function parseDealForm(f: Record<string, string | undefined>, statusIds: 
     ok: true,
     deal: {
       pipeline: pipeline as PipelineKind, org, statusId: statusId as StatusId,
-      segment: one(f.segment), picName: one(f.picName),
+      segment: one(f.segment), picName, picEmail,
       contactName: one(f.contactName), contactRole: one(f.contactRole), contactEmail, contactWa: one(f.contactWa),
       details, links, grantAmount: money?.amount ?? null, grantCurrency: money?.currency ?? "", global,
     },

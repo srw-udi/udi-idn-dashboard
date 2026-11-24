@@ -171,3 +171,23 @@ test("changed fields include the Global part", () => {
   const after = { ...before, global: { ...g, winRate: 50, budgetLocal: 1000 } } as unknown as DealRow;
   assert.deepEqual(changedFields(before, after), ["budgetLocal", "winRate"]);
 });
+
+test("the PIC is a member (by e-mail) or, for an old PIC that is not one, its text", () => {
+  const base = { pipeline: "clients", org: "Acme", statusId: "prospect" };
+  const members = ["dinda@udimpact.ai", "kusuma@udimpact.ai"];
+  const m = parseDealForm({ ...base, pic: "dinda@udimpact.ai" }, ids, members);
+  assert.equal(m.ok && [m.deal.picEmail, m.deal.picName].join("|"), "dinda@udimpact.ai|Dinda");
+  const tx = parseDealForm({ ...base, pic: "text:Rani" }, ids, members);
+  assert.equal(tx.ok && [tx.deal.picEmail, tx.deal.picName].join("|"), "|Rani");
+  const none = parseDealForm({ ...base, pic: "" }, ids, members);
+  assert.equal(none.ok && [none.deal.picEmail, none.deal.picName].join("|"), "|");
+  const bad = parseDealForm({ ...base, pic: "someone@else.com" }, ids, members);
+  assert.equal(bad.ok, false);
+  assert.deepEqual(!bad.ok && bad.errors, ["pic"]);
+});
+
+test("the import matches sheet PICs to members when it has the list", () => {
+  const members = ["dinda@udimpact.ai", "kusuma@udimpact.ai"];
+  const plan = planImport(data, { "02_sql (meeting)": "meeting", "waiting for budget": "proposal", won: "won", "03_drop": "drop" }, members);
+  assert.equal(plan.rows[0].picEmail, "dinda@udimpact.ai");      // mailto chip, a member
+});

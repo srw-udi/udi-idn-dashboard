@@ -10,13 +10,14 @@ type Props = {
   values: Record<string, string>;          // id, version, pipeline, org, … (empty for a new deal)
   statuses: { id: string; label: string }[];
   pipelines: Record<PipelineKind, string>;
-  suggest: { segments: string[]; pics: string[] };
+  suggest: { segments: string[] };
+  members: { email: string; name: string }[];   // who may be PIC
   L: Record<string, string>;               // labels, already translated
 };
 
 const LONG = new Set(["description", "potential", "outcomes", "nextSteps"]);
 
-export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props) {
+export function SalesDealForm({ values, statuses, pipelines, suggest, members, L }: Props) {
   const [state, action, pending] = useActionState<DealFormState, FormData>(saveDeal, { errors: [] });
   const v = state.values ?? values;
   const [pipeline, setPipeline] = useState<PipelineKind>((v.pipeline as PipelineKind) || "clients");
@@ -68,7 +69,17 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props
         </label>
         {text("org", { required: true })}
         {text("segment", { list: "sales-segments" })}
-        {text("picName", { list: "sales-pics" })}
+        <label className={err("pic") ? "field is-bad" : "field"}>
+          <span className="filter-label">{L.pic}</span>
+          <span className="select-wrap">
+            <select name="pic" defaultValue={v.pic ?? ""}>
+              <option value="">{L.picNone}</option>
+              {members.map((m) => <option key={m.email} value={m.email}>{m.name} ({m.email})</option>)}
+              {v.pic?.startsWith("text:") && <option value={v.pic}>{v.pic.slice(5)} · {L.picText}</option>}
+            </select>
+          </span>
+          {fieldErr("pic")}
+        </label>
         {FORM_FIELDS[pipeline].filter((f) => !LONG.has(f)).map((f) => (
           <div key={f}>{f === "grant" ? <>{text(f)}<span className="field-hint">{L.grantHint}</span></> : text(f)}</div>
         ))}
@@ -99,7 +110,7 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props
         {text("followUpOn", { type: "date" })}
         {text("leadCreatedOn", { type: "date" })}
         {text("endOn", { type: "date" })}
-        {text("creatorName", { list: "sales-pics" })}
+        {text("creatorName", { list: "sales-members" })}
         {text("creatorCell")}
         {text("referralSource")}
         {text("leadChannel")}
@@ -108,8 +119,8 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, L }: Props
       </div>
 
       <datalist id="sales-client-types">{["Enterprise", "Government", "University", "School", "Foundation", "NGO", "Startup", "Other"].map((s) => <option key={s} value={s} />)}</datalist>
+      <datalist id="sales-members">{members.map((m) => <option key={m.email} value={m.name} />)}</datalist>
       <datalist id="sales-segments">{suggest.segments.map((s) => <option key={s} value={s} />)}</datalist>
-      <datalist id="sales-pics">{suggest.pics.map((s) => <option key={s} value={s} />)}</datalist>
 
       <div className="deal-actions">
         <button className="btn" disabled={pending}>{pending ? L.saving : L.save}</button>

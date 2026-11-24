@@ -10,7 +10,7 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { formatLinks } from "@/lib/sales/deals";
 import { getDeal, suggestionValues } from "@/lib/sales/store";
 import { archiveDeal, removeDeal } from "../actions";
-import { formLabels, pipelineNames, statusName, statusOptions } from "../shared";
+import { formLabels, picMembers, picValue, pipelineNames, statusName, statusOptions } from "../shared";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +24,13 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
   const { err } = await searchParams;
-  const [found, suggest] = await Promise.all([getDeal(id), suggestionValues()]);
+  const [found, suggest, members] = await Promise.all([getDeal(id), suggestionValues(), picMembers()]);
   if (!found) notFound();
   const { deal: d, row, events } = found;
 
   const values: Record<string, string> = {
     id: d.id, version: row.updatedAt.toISOString(), pipeline: d.pipeline, org: d.org, statusId: d.statusId,
-    segment: d.segment, picName: d.pic?.name ?? "",
+    segment: d.segment, pic: picValue(d.pic),
     contactName: d.contact.name, contactRole: d.contact.role, contactEmail: d.contact.email, contactWa: d.contact.wa,
     ...(d.fields as Record<string, string>), links: formatLinks(d.links),
     ...Object.fromEntries(Object.entries(d.global).map(([k, v]) => [k, v === null ? "" : String(v)])),
@@ -46,7 +46,7 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
           <article className="db-card">
             <h2 className="card-title">{d.org}{d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h2>
             <p className="card-sub">{t("sales.f.editSub", { by: row.updatedBy, time: when(row.updatedAt) })}</p>
-            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} L={formLabels(t)} />
+            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} members={members} L={formLabels(t)} />
           </article>
 
           <article className="db-card">

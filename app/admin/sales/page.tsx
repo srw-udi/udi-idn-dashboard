@@ -35,8 +35,9 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
       <main className="db-main">
         <div className="db-inner narrow-wide">
           <article className="db-card">
-            <h2 className="card-title">{t("imp.title")}</h2>
+            <h2 className="card-title">{t("imp.step1")} · {t("imp.title")}</h2>
             <p className="card-sub">{t("imp.sub")}</p>
+            {existing > 0 && <p className="alert" role="note">{t("imp.reimportWarn", { n: fmtInt(existing) })}</p>}
             {err && ERRORS.includes(err) && <p className="alert" role="alert">{t(`imp.err.${err}` as Key, { mb: MAX_UPLOAD_MB })}</p>}
             {!db && <p className="card-note">{t("sales.noDb")}</p>}
             <p className="card-note">
@@ -54,8 +55,9 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
           </article>
 
           <article className="db-card">
-            <h2 className="card-title">{t("imp.g.title")}</h2>
+            <h2 className="card-title">{t("imp.step2")} · {t("imp.g.title")}</h2>
             <p className="card-sub">{t("imp.g.sub")}</p>
+            {db && existing === 0 && <p className="card-note">{t("imp.g.poolFirst")}</p>}
             <form action={uploadGlobal} className="member-form">
               <label className="field">
                 <span className="filter-label">{t("imp.file", { mb: MAX_UPLOAD_MB })}</span>

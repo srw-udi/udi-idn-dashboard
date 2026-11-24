@@ -3,10 +3,11 @@
 // admin-only; editors archive instead. Every change lands in sales_events.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { hasDashboardDb, requireRole } from "@/lib/session";
+import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
-import { createDeal, deleteDeal, setArchived, setStatus, updateDeal } from "@/lib/sales/store";
-import { parseRate } from "@/lib/sales/global";
+import { createDeal, deleteDeal, markContacted, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
+import { memberName } from "@/lib/sales/week";
+import { parseDay, parseRate } from "@/lib/sales/global";
 import { saveKrwRate } from "@/lib/settings";
 
 export type DealFormState = { errors: FormField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
@@ -20,7 +21,7 @@ export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<Deal
   const user = await requireRole("edit");
   const values = strings(fd);
   if (!hasDashboardDb()) return { errors: [], noDb: true, values };
-  const parsed = parseDealForm(values, STATUS_IDS);
+  const parsed = parseDealForm(values, STATUS_IDS, (await listMembers()).map((m) => m.email));
   if (!parsed.ok) return { errors: parsed.errors, values };
 
   const id = values.id;
@@ -72,4 +73,29 @@ export async function setKrwRate(fd: FormData) {
   await saveKrwRate(rate, user.email);
   revalidatePath("/sales");
   redirect("/sales?view=global&ok=rate");
+}
+
+/** The plan page: next contact date and PIC for one lead (members only). */
+export async function scheduleLead(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  const day = String(fd.get("followUpOn") ?? "").trim();
+  const followUpOn = day ? parseDay(day) : null;
+  const pic = String(fd.get("pic") ?? "").trim().toLowerCase();
+  const raw = String(fd.get("back") ?? "");
+  const back = raw.startsWith("/sales") && !raw.startsWith("//") ? raw : "/sales?view=plan";   // only back to this tab
+  const members = (await listMembers()).map((m) => m.email);
+  const keep = pic.startsWith("text:") ? { email: "", name: pic.slice(5) } : null;
+  if (!hasDashboardDb() || !id || (day && !followUpOn) || (pic && !keep && !members.includes(pic))) redirect(`${back}${back.includes("?") ? "&" : "?"}err=schedule`);
+  await setSchedule(id, followUpOn, keep ?? (pic ? { email: pic, name: memberName(pic) } : { email: "", name: "" }), user.email);
+  revalidatePath("/sales");
+  redirect(back);
+}
+
+/** This week's list: the lead was contacted (prospect → 00_MQL), off the list until a new date is set. */
+export async function contactedLead(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  if (hasDashboardDb() && id) await markContacted(id, user.email);
+  revalidatePath("/sales");
 }

@@ -17,9 +17,12 @@ import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { PAGE_SIZE, SORTS, listHref, pageItems, parseListQuery, type ListQuery } from "@/lib/sales/list";
-import { globalReport, lastApplied, pipelineStats, searchDeals, type SalesDealView } from "@/lib/sales/store";
+import { globalReport, lastApplied, pipelineStats, planList, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
 import { krwRate } from "@/lib/settings";
 import { GlobalView } from "./GlobalView";
+import { PlanView } from "./PlanView";
+import { WeekView } from "./WeekView";
+import { picMembers } from "./shared";
 import { completenessTotal } from "@/lib/sales/deals";
 import { statusName, statusOptions } from "./shared";
 
@@ -45,17 +48,29 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const q: ListQuery = { ...parseListQuery(sp), ...(editor ? {} : { archived: false }) };
+  const parsed = parseListQuery(sp);
+  // the plan page is for members; anyone else lands on this week's list
+  const q: ListQuery = { ...parsed, ...(editor ? {} : { archived: false, view: parsed.view === "plan" ? "week" : parsed.view }) };
+  const canMine = editor;   // PICs are members, so only they have "my leads"
+  const mine = canMine && q.mine ? user.email : null;
 
   let stats: Stats | null = null;
   let list: { deals: SalesDealView[]; total: number } = { deals: [], total: 0 };
   let failed = false;
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
   let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
+  let week: Awaited<ReturnType<typeof weekList>> | null = null;
+  let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
-      if (q.view === "global") {
+      if (q.view === "week") {
+        [stats, week] = await Promise.all([pipelineStats(q.pipeline), weekList(today, mine)]);
+      } else if (q.view === "plan") {
+        const [s0, list0, members] = await Promise.all([pipelineStats(q.pipeline), planList(q, mine, editor), picMembers()]);
+        stats = s0;
+        plan = { list: list0, members };
+      } else if (q.view === "global") {
         const rate = await krwRate();
         const [s0, report] = await Promise.all([pipelineStats(q.pipeline), globalReport(q, editor, rate.rate, today)]);
         stats = s0;
@@ -80,6 +95,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             : <>
                 {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
                 <nav className="subtabs" aria-label={t("sales.views")}>
+                  <a href={listHref(q, { view: "week", q: "", status: "", page: 1 })} aria-current={q.view === "week" ? "page" : undefined}>{t("sales.view.week")}</a>
+                  {editor && <a href={listHref(q, { view: "plan", q: "", status: "", page: 1 })} aria-current={q.view === "plan" ? "page" : undefined}>{t("sales.view.plan")}</a>}
                   {PIPELINES.map((k) => (
                     <a key={k} href={listHref(q, { view: "pool", pipeline: k, q: "", status: "", page: 1 })} aria-current={q.view === "pool" && k === q.pipeline ? "page" : undefined}>
                       {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(stats!.perPipeline[k] ?? 0)}</span>
@@ -89,7 +106,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     {t("sales.view.global")}
                   </a>
                 </nav>
-                {global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today}
+                {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} t={t} lang={lang} />
+                : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
+                : global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
                 <div className="sales-bar">
                   <p className="card-sub">
