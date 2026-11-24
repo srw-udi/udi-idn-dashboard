@@ -78,3 +78,19 @@ export const homeOf = (c: SalesTabs, member: boolean): SalesTab => visibleTabs(c
 export function tabQuery(t: SalesTab): { view: View; pipeline?: PipelineKind } {
   return t === "clients" || t === "partners" || t === "rfps" ? { view: "pool", pipeline: t } : { view: t };
 }
+
+/**
+ * The names an AI reply carries ({en, id, ko}), or null when one is missing or
+ * empty. The language the member typed keeps their exact words.
+ */
+export function readTranslation(json: unknown, from: TabLang, typed: string): Record<TabLang, string> | null {
+  if (!json || typeof json !== "object") return null;
+  const out = {} as Record<TabLang, string>;
+  for (const l of TAB_LANGS) {
+    const v = (json as Record<string, unknown>)[l];
+    if (typeof v !== "string" || !v.trim()) return null;
+    out[l] = v.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
+  }
+  out[from] = typed;
+  return out;
+}
