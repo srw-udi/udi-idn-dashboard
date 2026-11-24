@@ -23,6 +23,7 @@ import { listTasks } from "@/lib/kpi/tasks-store";
 import { campaignFunnelTotals, trackedCampaigns } from "@/lib/kpi/campaigns";
 import { campaignLinks, type CampaignLinks } from "@/lib/launchpad/api";
 import { addTask, markTask } from "@/app/task-actions";
+import { regenerateAdvice } from "@/app/advice-actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
@@ -43,8 +44,12 @@ const dayLabel = (day: string, lang: Lang) =>
 type View = "overview" | "detail" | "actions";
 const VIEWS: View[] = ["overview", "detail", "actions"];
 
-export default async function KpiPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const { view: v } = await searchParams;
+const AI_OUTCOMES = ["ready", "failed", "skipped", "off"] as const;
+type AiOutcome = (typeof AI_OUTCOMES)[number];
+
+export default async function KpiPage({ searchParams }: { searchParams: Promise<{ view?: string; ai?: string }> }) {
+  const { view: v, ai } = await searchParams;
+  const aiOutcome = (AI_OUTCOMES as readonly string[]).includes(ai ?? "") ? (ai as AiOutcome) : null;
   const view: View = VIEWS.includes(v as View) ? (v as View) : "overview";
   const user = await requireRole("view");
   const hidden = await hiddenTabs();
@@ -68,7 +73,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? await teamData(run.t, user) : null}
+            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run.t, user)), aiOutcome } : null}
                 links={view === "overview" ? await campaignLinks() : null} />}
         </div>
       </main>
@@ -77,7 +82,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
 }
 
 /** The AI suggestions and team tasks, read only for the Next actions view. Either failing leaves the rest of the page. */
-type Team = { aiOn: boolean; advice: StoredAdvice | null; tasks: TaskView[] | null; tasksFailed: boolean; canEdit: boolean; pics: string[] };
+type Team = { aiOutcome?: AiOutcome | null; isAdmin: boolean; aiOn: boolean; advice: StoredAdvice | null; tasks: TaskView[] | null; tasksFailed: boolean; canEdit: boolean; pics: string[] };
 async function teamData(t: string, user: Viewer): Promise<Team> {
   const quiet = (what: string) => (e: unknown) => { console.error(`kpi: ${what} failed`, e); return null; };
   const [advice, tasks, members] = await Promise.all([
@@ -85,7 +90,7 @@ async function teamData(t: string, user: Viewer): Promise<Team> {
     hasDashboardDb() ? listTasks().catch(quiet("tasks")) : null,
     listMembers(),
   ]);
-  return { aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
+  return { isAdmin: can(user.role, "admin"), aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
 }
 
 function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: Lang; view: View; team: Team | null; links: CampaignLinks | null }) {
@@ -437,7 +442,7 @@ function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: La
 
       {view === "actions" && <>
       {/* 6. Next actions: the AI read, all time and the internship campaign, then the team's tasks */}
-      {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} t={t} lang={lang} />}
+      {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} admin={team.isAdmin} outcome={team.aiOutcome ?? null} t={t} lang={lang} />}
       <section className="db-section db-grid">
         <ActionList scope="all" title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} lang={lang} team={team} />
         {campIssues
@@ -687,13 +692,19 @@ function Snapshots({ run, t }: { run: Run; t: T }) {
 }
 
 /** The AI read of this Slack post's figures; without one, says the standard suggestions are shown. */
-function AiSummary({ advice, state, t, lang }: { advice: StoredAdvice | null; state: "off" | "waiting" | "datalabs"; t: T; lang: Lang }) {
+function AiSummary({ advice, state, admin, outcome, t, lang }: { advice: StoredAdvice | null; state: "off" | "waiting" | "datalabs"; admin: boolean; outcome: AiOutcome | null; t: T; lang: Lang }) {
   return (
     <section className="db-section">
       <article className="db-card ai-card">
         <div className="card-head">
           <div><h2 className="card-title">{t("ai.title")} <span className="chip plain ai-chip">{t("ai.badge")}</span></h2></div>
+          {admin && state === "waiting" && (
+            <form action={regenerateAdvice}>
+              <button type="submit" className="btn btn-inline btn-quiet" title={t("ai.regenerateHint")}>{t(advice ? "ai.regenerate" : "ai.generate")}</button>
+            </form>
+          )}
         </div>
+        {outcome && <p className={outcome === "ready" ? "empty-ok" : "alert"} role="status">{t(`ai.outcome.${outcome}` as Key)}</p>}
         {advice ? <>
           <p className="ai-summary">{advice.advice.summary[lang as AdviceLang]}</p>
           <p className="card-note">{t("ai.note", { model: advice.model, kst: utcToKst(advice.t) })}</p>
