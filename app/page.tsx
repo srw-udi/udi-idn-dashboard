@@ -6,7 +6,7 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { redirect } from "next/navigation";
 import { hasDashboardDb, listMembers, requireRole, type Viewer } from "@/lib/session";
 import { can, normalizeEmail } from "@/lib/access";
-import { hiddenTabs } from "@/lib/settings";
+import { hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
 import { homeHref } from "@/lib/tabs";
 import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
@@ -74,7 +74,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
             : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run.t, user)), aiOutcome } : null}
-                links={view === "overview" ? await campaignLinks() : null} />}
+                links={view === "overview" ? await campaignLinks() : null} tracked={view === "overview" ? (await trackedCampaignCodes()).codes : []} />}
         </div>
       </main>
     </>
@@ -93,7 +93,7 @@ async function teamData(t: string, user: Viewer): Promise<Team> {
   return { isAdmin: can(user.role, "admin"), aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
 }
 
-function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: Lang; view: View; team: Team | null; links: CampaignLinks | null }) {
+function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T; lang: Lang; view: View; team: Team | null; links: CampaignLinks | null; tracked: string[] }) {
   const { snapshot: s, quality: q } = run;
   const scopes = actionScopes(q, run.cohort);
   const c = scopes.all.combined;
@@ -164,7 +164,7 @@ function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: La
   // Tracked campaign links (lib/kpi/campaigns.ts): link numbers from the Launchpad API,
   // the funnel from the same sign-up-day rows as the internship campaign, by link.
   const linkFunnels = links?.state === "ok" && cohortOk
-    ? trackedCampaigns(links.list).map(({ code, link }) => {
+    ? trackedCampaigns(links.list, tracked).map(({ code, link }) => {
         if (!link) return { code, link, funnel: null, people: 0 };
         const tot = campaignFunnelTotals(run.cohort!, link.id);
         const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
@@ -242,7 +242,7 @@ function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: La
         </article>
       </section>
 
-      {links && (
+      {links && (links.state !== "ok" || tracked.length > 0) && (
         <section className="db-section db-grid">
           {linkFunnels ? linkFunnels.map(({ code, link, funnel }) => (
             <article className="db-card col-6" key={code}>

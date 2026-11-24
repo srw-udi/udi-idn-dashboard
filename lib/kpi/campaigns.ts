@@ -10,8 +10,25 @@
 // Pure: no fetch.
 import { COHORT_STAGES, type CohortDay, type CohortStage } from "./cohort";
 
-/** Campaign codes on the page, in this order. */
+/** Campaign codes on the page until an admin chooses others in /admin (app_settings "tracked_campaigns"). */
 export const TRACKED_CAMPAIGNS = ["FRT-OCT-2026", "SQD-CHLG"] as const;
+/** At most this many campaign funnels on the overview. */
+export const MAX_TRACKED = 6;
+
+/** The stored choice (a JSON list of codes). Never set, or unreadable: the defaults. An empty list stays empty. */
+export function parseTrackedSetting(value: string | null): string[] {
+  if (value === null) return [...TRACKED_CAMPAIGNS];
+  let raw: unknown;
+  try { raw = JSON.parse(value); } catch { return [...TRACKED_CAMPAIGNS]; }
+  if (!Array.isArray(raw)) return [...TRACKED_CAMPAIGNS];
+  return [...new Set(raw.filter((c): c is string => typeof c === "string").map((c) => c.trim()).filter(Boolean))];
+}
+
+/** An admin's ticks: codes the API knows, once each, in the API's order, at most MAX_TRACKED. */
+export function pickTracked(ticked: string[], list: CampaignLink[]): string[] {
+  const set = new Set(ticked);
+  return list.filter((c) => set.has(c.code)).map((c) => c.code).filter((c, i, a) => a.indexOf(c) === i).slice(0, MAX_TRACKED);
+}
 
 type Env = Record<string, string | undefined>;
 

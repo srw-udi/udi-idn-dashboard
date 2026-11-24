@@ -2,13 +2,16 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { hiddenTabs } from "@/lib/settings";
+import { hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { campaignLinks } from "@/lib/launchpad/api";
+import { MAX_TRACKED } from "@/lib/kpi/campaigns";
+import { fmtInt } from "@/lib/format";
 import { TOGGLEABLE_TABS, canToggleTabs } from "@/lib/tabs";
-import { removeMember, saveMember, setTabHidden } from "./actions";
+import { removeMember, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
@@ -18,6 +21,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const { ok, err } = await searchParams;
   const tabOwner = canToggleTabs(user.email);
   const hidden = tabOwner ? await hiddenTabs() : [];
+  const [links, tracked] = await Promise.all([campaignLinks(), trackedCampaignCodes()]);
 
   return (
     <>
@@ -79,6 +83,33 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <h2 className="card-title">{t("imp.title")}</h2>
             <p className="card-sub">{t("imp.adminCard")}</p>
             <p><Link href="/admin/sales">{t("imp.open")}</Link></p>
+          </article>
+
+          <article className="db-card" id="campaigns">
+            <h2 className="card-title">{t("camp.pick.title")}</h2>
+            <p className="card-sub">{t("camp.pick.sub", { max: MAX_TRACKED })}</p>
+            {ok === "campaigns" && <p className="empty-ok" role="status">{t("camp.pick.saved")}</p>}
+            {links.state !== "ok" ? <p className="card-note">{t(links.state === "off" ? "link.off" : "link.failed")}</p> : (
+              <form action={saveTrackedCampaigns}>
+                <table className="db-table">
+                  <thead><tr><th></th><th>{t("camp.pick.code")}</th><th>{t("camp.pick.label")}</th><th>{t("camp.pick.program")}</th><th className="num">{t("camp.pick.accounts")}</th></tr></thead>
+                  <tbody>
+                    {links.list.map((c) => (
+                      <tr key={c.id}>
+                        <td><input type="checkbox" name="code" value={c.code} defaultChecked={tracked.codes.includes(c.code)} aria-label={c.code} disabled={!hasDashboardDb()} /></td>
+                        <td data-label={t("camp.pick.code")}><b>{c.code}</b>{!c.active && <> <span className="chip plain">{t("camp.pick.off")}</span></>}</td>
+                        <td data-label={t("camp.pick.label")}>{c.label ?? "–"}</td>
+                        <td data-label={t("camp.pick.program")}>{c.program.name}</td>
+                        <td className="num" data-label={t("camp.pick.accounts")}>{fmtInt(c.totals.accounts)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!hasDashboardDb() ? <p className="card-note">{t("tabs.noDb")}</p>
+                  : <button type="submit" className="btn">{t("camp.pick.save")}</button>}
+                {tracked.by && tracked.at && <p className="card-note">{t("camp.pick.last", { by: tracked.by, date: tracked.at.toISOString().slice(0, 10) })}</p>}
+              </form>
+            )}
           </article>
 
           {tabOwner && (
