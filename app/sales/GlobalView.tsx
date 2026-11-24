@@ -9,7 +9,8 @@ import { SalesStatusSelect } from "@/components/SalesStatusSelect";
 import type { Key, Lang, translator } from "@/lib/i18n";
 import { fmtInt, fmtPct } from "@/lib/format";
 import { STATUSES } from "@/lib/sales/deals";
-import { GLOBAL_TARGETS, krwOf, leadSales } from "@/lib/sales/global";
+import { krwOf, leadSales } from "@/lib/sales/global";
+import type { SalesCard, Targets } from "@/lib/sales/prefs";
 import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
@@ -28,12 +29,13 @@ const krw = (n: number, lang: Lang, compact = false) =>
   new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "KRW", maximumFractionDigits: compact ? 1 : 0, ...(compact ? { notation: "compact" } : {}) }).format(n);
 const idr = (n: number, lang: Lang) => new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
-export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
+export function GlobalView({ q, report, rate, editor, today, msg, hidden, targets, t, lang }: {
   q: ListQuery; report: Report; rate: { rate: number | null; by: string | null; at: Date | null };
-  editor: boolean; today: string; msg: { ok?: string; err?: string }; t: T; lang: Lang;
+  editor: boolean; today: string; msg: { ok?: string; err?: string }; hidden: SalesCard[]; targets: Targets; t: T; lang: Lang;
 }) {
+  const on = (c: SalesCard) => !hidden.includes(c);   // members hide cards in /sales/settings
   const m = report.metrics;
-  const T = GLOBAL_TARGETS;
+  const T = targets;   // set by members in /sales/settings; HQ's draft until then
   const vs = (n: number, target: number, show: (x: number) => string) =>
     t("sales.g.target", { year: T.year, target: show(target), p: fmtPct(target ? n / target : 0, 0) });
   const statuses = statusOptions(t);
@@ -51,7 +53,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
       {msg.ok === "rate" && <p className="ok" role="status">{t("sales.g.rateOk")}</p>}
       {msg.err === "rate" && <p className="alert" role="alert">{t("sales.g.rateErr")}</p>}
 
-      <section className="db-section kpis" aria-label={t("sales.view.global")}>
+      {on("global.targets") && <section className="db-section kpis" aria-label={t("sales.view.global")}>
         <div className="stat-grid">
           <Stat label={t("sales.g.contacted")} value={fmtInt(m.counts.contacted)} foot={vs(m.counts.contacted, T.contacted, fmtInt)} />
           <Stat label={t("sales.g.leads")} value={fmtInt(m.counts.leads)} foot={vs(m.counts.leads, T.leads, fmtInt)} />
@@ -59,10 +61,10 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
           <Stat label={t("sales.g.convertedValue")} value={rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–"}
                 foot={vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true))} />
         </div>
-      </section>
+      </section>}
 
       <section className="db-section db-grid">
-        <article className="db-card col-6">
+        {on("global.pipeline") && <article className="db-card col-6">
           <div className="card-head"><div>
             <h2 className="card-title">{t("sales.g.pipeline")}</h2>
             <p className="card-sub">{t("sales.g.pipelineFoot")}</p>
@@ -72,8 +74,8 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
             <li className={m.overdue ? "is-bad" : undefined}>{t("sales.g.overdue", { n: fmtInt(m.overdue) })}</li>
             <li className={m.missingBudget ? "is-warn" : undefined}>{t("sales.g.missingBudget", { n: fmtInt(m.missingBudget), total: fmtInt(inReport) })}</li>
           </ul>
-        </article>
-        <article className="db-card col-6">
+        </article>}
+        <article className={`db-card ${on("global.pipeline") ? "col-6" : "col-12"}`}>
           <div className="card-head"><div>
             <h2 className="card-title">{t("sales.g.rate")}</h2>
             <p className="card-sub">
@@ -93,13 +95,13 @@ export function GlobalView({ q, report, rate, editor, today, msg, t, lang }: {
           )}
         </article>
 
-        <article className="db-card col-12">
+        {on("global.status") && <article className="db-card col-12">
           <div className="card-head"><div>
             <h2 className="card-title">{t("sales.g.byStatus")}</h2>
             <p className="card-sub">{t("sales.byStatusSubDb")}</p>
           </div></div>
           {rows.length ? <HBars rows={rows} total={inReport} emptyLabel={t("sales.empty")} /> : <p className="card-sub">{t("sales.g.empty")}</p>}
-        </article>
+        </article>}
       </section>
 
       <section className="db-section">

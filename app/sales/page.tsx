@@ -18,7 +18,8 @@ import { fmtInt } from "@/lib/format";
 import { waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
 import { globalReport, lastApplied, pipelineStats, planList, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
-import { krwRate, salesTabs } from "@/lib/settings";
+import { krwRate, salesCards, salesTabs, salesTargets } from "@/lib/settings";
+import type { SalesCard } from "@/lib/sales/prefs";
 import { homeOf, tabLabel, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
@@ -53,8 +54,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const { tabs } = await salesTabs();
-  // /sales with no view opens the first tab (members order them in /sales/tabs)
+  const [{ tabs }, cards, { targets }] = await Promise.all([salesTabs(), salesCards(), salesTargets()]);
+  // /sales with no view opens the first tab (members order them in /sales/settings)
   const parsed = { ...parseListQuery(sp), ...(typeof sp.view === "string" ? {} : tabQuery(homeOf(tabs, editor))) };
   // the plan page is for members; anyone else lands on this week's list
   const q: ListQuery = { ...parsed, ...(editor ? {} : { archived: false, view: parsed.view === "plan" ? "week" : parsed.view }) };
@@ -112,14 +113,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                       </a>
                     );
                   })}
-                  {editor && <Link className="subtab-tool" href="/sales/tabs" title={t("sales.tabs.title")}>{t("sales.tabs.link")}</Link>}
+                  {editor && <Link className="subtab-tool" href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>}
                 </nav>
                 {can(user.role, "admin") && Object.keys(tabs.stale).length > 0 && (
-                  <p className="card-note"><Link href="/sales/tabs">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
+                  <p className="card-note"><Link href="/sales/settings">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
                 )}
-                {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} t={t} lang={lang} />
+                {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
-                : global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today}
+                : global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
                 <div className="sales-bar">
                   <p className="card-sub">
@@ -139,7 +140,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     </div>
                   )}
                 </div>
-                <PipelineCards q={q} stats={stats} t={t} lang={lang} />
+                <PipelineCards q={q} stats={stats} hidden={cards} t={t} lang={lang} />
                 <DealsCard q={q} list={list} editor={editor} t={t} lang={lang} />
                 </>}
               </>}
@@ -157,11 +158,14 @@ function money(m: Pick<Money, "currency">, amount: number, lang: Lang) {
     : fmtInt(amount);
 }
 
-function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T; lang: Lang }) {
+function PipelineCards({ q, stats, hidden, t, lang }: { q: ListQuery; stats: Stats; hidden: SalesCard[]; t: T; lang: Lang }) {
   const s = stats.summary;
+  const on = (c: SalesCard) => !hidden.includes(c);   // members hide cards in /sales/settings
+  const half = on("pool.status") && on("pool.segment") ? "col-6" : "col-12";
+  const weekly = on("pool.weekly") && stats.weeks.some((w) => w.label);
   return (
     <>
-      <section className="db-section kpis" aria-label={t(`sales.p.${q.pipeline}` as Key)}>
+      {on("pool.kpis") && <section className="db-section kpis" aria-label={t(`sales.p.${q.pipeline}` as Key)}>
         <div className="stat-grid">
           <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFootDb")} />
           <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFootDb")} />
@@ -171,26 +175,26 @@ function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T
                     foot={t("sales.k.moneyFoot", { won: s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" · ") || "–" })} />
             : <Stat label={t("sales.k.dropped")} value={fmtInt(s.totals.dropped)} />}
         </div>
-      </section>
+      </section>}
 
-      <section className="db-section db-grid">
-        <article className="db-card col-6">
+      {(on("pool.status") || on("pool.segment") || weekly) && <section className="db-section db-grid">
+        {on("pool.status") && <article className={`db-card ${half}`}>
           <div className="card-head"><div>
             <h2 className="card-title">{t("sales.byStatus")}</h2>
             <p className="card-sub">{t("sales.byStatusSubDb")}</p>
           </div></div>
           <HBars total={s.totals.all} emptyLabel={t("sales.empty")}
             rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, tone: TONE[x.outcome], chip: CHIP[x.outcome], href: listHref(q, { status: x.key as ListQuery["status"], page: 1 }) }))} />
-        </article>
-        <article className="db-card col-6">
+        </article>}
+        {on("pool.segment") && <article className={`db-card ${half}`}>
           <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
           <Counted rows={stats.segments} total={s.totals.all} t={t} />
           {q.pipeline !== "rfps" && stats.pics.length > 0 && <>
             <h3 className="panel-title sales-sub">{t("sales.byPic")}</h3>
             <Counted rows={stats.pics} total={s.totals.all} t={t} />
           </>}
-        </article>
-        {stats.weeks.some((w) => w.label) && (
+        </article>}
+        {weekly && (
           <article className="db-card col-12">
             <div className="card-head"><div>
               <h2 className="card-title">{t("sales.weekly")}</h2>
@@ -200,7 +204,7 @@ function PipelineCards({ q, stats, t, lang }: { q: ListQuery; stats: Stats; t: T
               legend={{ won: t("sales.k.won"), open: t("sales.k.open"), dropped: t("sales.k.dropped") }} />
           </article>
         )}
-      </section>
+      </section>}
     </>
   );
 }

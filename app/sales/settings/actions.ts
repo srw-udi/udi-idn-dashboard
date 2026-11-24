@@ -1,15 +1,16 @@
 "use server";
-// The tabs inside Sales: members move and rename them; an admin translates a
-// new name into the other languages with AI (lib/sales/translate.ts).
+// The Sales settings: members move and rename the tabs (an admin translates a
+// new name with AI, lib/sales/translate.ts), hide cards and set HQ's targets.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { salesTabs, saveSalesTabs } from "@/lib/settings";
+import { salesCards, salesTabs, saveSalesCards, saveSalesTabs, saveSalesTargets } from "@/lib/settings";
+import { SALES_CARDS, parseTargetsForm, toggleCard, type SalesCard } from "@/lib/sales/prefs";
 import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, renameTab, type SalesTab, type TabLang } from "@/lib/sales/tabs";
 import { canTranslate, translateTabName } from "@/lib/sales/translate";
 
-const back = (q = "") => { revalidatePath("/sales", "layout"); redirect(`/sales/tabs${q}`); };
+const back = (q = "") => { revalidatePath("/sales", "layout"); redirect(`/sales/settings${q}`); };
 const tabOf = (fd: FormData) => { const t = String(fd.get("tab") ?? ""); return (SALES_TABS as readonly string[]).includes(t) ? (t as SalesTab) : null; };
 
 export async function moveSalesTab(fd: FormData) {
@@ -67,3 +68,22 @@ export async function resetSalesTabs() {
   back("?ok=1");
 }
 
+
+/** Hide or show one card on the Sales tab, for everyone. */
+export async function setSalesCard(fd: FormData) {
+  const user = await requireRole("edit");
+  const card = String(fd.get("card") ?? "");
+  if (!hasDashboardDb() || !(SALES_CARDS as readonly string[]).includes(card)) return back("?err=save#cards");
+  await saveSalesCards(toggleCard(await salesCards(), card as SalesCard, fd.get("hide") === "1"), user.email);
+  back("?ok=1#cards");
+}
+
+/** HQ's targets, for the Global report's cards. */
+export async function setSalesTargets(fd: FormData) {
+  const user = await requireRole("edit");
+  if (!hasDashboardDb()) return back("?err=save#targets");
+  const parsed = parseTargetsForm(Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)])));
+  if (!parsed.ok) return back(`?err=targets&bad=${parsed.errors.join(",")}#targets`);
+  await saveSalesTargets(parsed.targets, user.email);
+  back("?ok=targets#targets");
+}
