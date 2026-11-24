@@ -64,11 +64,11 @@ export async function trendDaily(t: string): Promise<DailyRow[]> {
   return rows.map((r) => ({ kind: String(r.kind) as TrendKind, day: String(r.day), n: n(r.n)! }));
 }
 
-/** Launchpad funnel by sign-up day (Jakarta), at T. */
+/** Launchpad funnel by sign-up day (Jakarta) and campaign link, at T. */
 export async function funnelDaily(t: string): Promise<CohortDay[]> {
   const rows = await readOnly<Row>(FUNNEL_DAILY, [t]);
   return rows.map((r) => ({
-    day: String(r.day), signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
+    day: String(r.day), campaignId: n(r.campaign_id), signups: n(r.people)!, starters: n(r.started)!, reachedS2: n(r.reached_s2)!,
     finishers: n(r.course_completers)!, completers: n(r.certified_completers)!,
   }));
 }

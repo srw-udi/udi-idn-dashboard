@@ -1,0 +1,55 @@
+// Campaign links tracked on the Action AI page: the link numbers come from the
+// Launchpad API, the learner funnel from the sign-up-day rows of the read-only count.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, trackedCampaigns } from "./campaigns";
+import { totalsSince, type CohortDay } from "./cohort";
+
+const api = {
+  data: [
+    { id: 3, code: "IG-OCT", label: null, active: false, program: { id: 2, name: "Other" }, totals: { opens: 5, accounts: 1, joined: 1 } },
+    { id: 19, code: "SQD-CHLG", label: "Action AI Squad Referral Challenge", active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 99, accounts: 13, joined: 11 } },
+    { id: 14, code: "FRT-OCT-2026", label: "Pre campaign - Future Ready Talent", active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 274, accounts: 88, joined: 84 } },
+  ],
+};
+
+test("the two campaigns tracked now, in this order", () => {
+  assert.deepEqual(TRACKED_CAMPAIGNS, ["FRT-OCT-2026", "SQD-CHLG"]);
+});
+
+test("LAUNCHPAD_API_URL and LAUNCHPAD_API_KEY, both needed", () => {
+  assert.deepEqual(launchpadApi({ LAUNCHPAD_API_URL: "https://actionai.act-preneur.ai/api/v1/", LAUNCHPAD_API_KEY: "udk_x" }), {
+    url: "https://actionai.act-preneur.ai/api/v1", key: "udk_x",
+  });
+  assert.equal(launchpadApi({ LAUNCHPAD_API_KEY: "udk_x" }), null);
+  assert.equal(launchpadApi({ LAUNCHPAD_API_URL: "https://x" }), null);
+});
+
+test("the API list keeps only well-formed links", () => {
+  const list = parseCampaignList({ data: [...api.data, { id: "x", code: 1 }, null] });
+  assert.equal(list?.length, 3);
+  assert.deepEqual(list?.[1].totals, { opens: 99, accounts: 13, joined: 11 });
+  assert.equal(parseCampaignList({ error: { code: "unauthorized", message: "no" } }), null);
+  assert.equal(parseCampaignList(null), null);
+});
+
+test("tracked codes in the configured order; a code the API does not know comes back as missing", () => {
+  const list = parseCampaignList(api)!;
+  const t = trackedCampaigns(list, ["FRT-OCT-2026", "SQD-CHLG", "NOPE"]);
+  assert.deepEqual(t.map((x) => [x.code, x.link?.id ?? null]), [["FRT-OCT-2026", 14], ["SQD-CHLG", 19], ["NOPE", null]]);
+});
+
+const day = (d: string, campaignId: number | null, signups: number, starters: number, completers = 0): CohortDay =>
+  ({ day: d, campaignId, signups, starters, reachedS2: starters, finishers: completers, completers });
+
+test("a campaign's funnel adds up its rows across sign-up days", () => {
+  const rows = [day("2026-10-28", 14, 10, 6, 1), day("2026-10-28", null, 500, 300), day("2026-11-20", 14, 5, 2), day("2026-11-20", 19, 3, 1)];
+  assert.deepEqual(campaignFunnelTotals(rows, 14), { signups: 15, starters: 8, reachedS2: 8, finishers: 1, completers: 1 });
+  assert.deepEqual(campaignFunnelTotals(rows, 19), { signups: 3, starters: 1, reachedS2: 1, finishers: 0, completers: 0 });
+  assert.deepEqual(campaignFunnelTotals(rows, 99), { signups: 0, starters: 0, reachedS2: 0, finishers: 0, completers: 0 });
+});
+
+test("rows split by campaign still add up to the same totals for the 28 Oct funnel", () => {
+  const rows = [day("2026-10-28", 14, 10, 6), day("2026-10-28", null, 500, 300), day("2026-10-27", null, 7, 7)];
+  assert.equal(totalsSince(rows, "2026-10-28").signups, 510);
+});

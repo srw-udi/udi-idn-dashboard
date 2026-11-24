@@ -10,7 +10,7 @@ import { hiddenTabs } from "@/lib/settings";
 import { homeHref } from "@/lib/tabs";
 import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
-import { STAGES, alertTotals, combine, kpis, learningGain } from "@/lib/kpi/combine";
+import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches, weekToDate, weeksSince, type DailyRow, type TrendKind } from "@/lib/kpi/trend";
@@ -20,6 +20,8 @@ import { aiConfig } from "@/lib/ai/chat";
 import { adviceFor, type StoredAdvice } from "@/lib/kpi/advice-store";
 import { openTaskFor, ownerEmail, type Scope, type TaskView } from "@/lib/kpi/tasks";
 import { listTasks } from "@/lib/kpi/tasks-store";
+import { campaignFunnelTotals, trackedCampaigns } from "@/lib/kpi/campaigns";
+import { campaignLinks, type CampaignLinks } from "@/lib/launchpad/api";
 import { addTask, markTask } from "@/app/task-actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
@@ -66,7 +68,8 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? await teamData(run.t, user) : null} />}
+            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? await teamData(run.t, user) : null}
+                links={view === "overview" ? await campaignLinks() : null} />}
         </div>
       </main>
     </>
@@ -85,7 +88,7 @@ async function teamData(t: string, user: Viewer): Promise<Team> {
   return { aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
 }
 
-function Figures({ run, t, lang, view, team }: { run: Run; t: T; lang: Lang; view: View; team: Team | null }) {
+function Figures({ run, t, lang, view, team, links }: { run: Run; t: T; lang: Lang; view: View; team: Team | null; links: CampaignLinks | null }) {
   const { snapshot: s, quality: q } = run;
   const scopes = actionScopes(q, run.cohort);
   const c = scopes.all.combined;
@@ -152,6 +155,19 @@ function Figures({ run, t, lang, view, team }: { run: Run; t: T; lang: Lang; vie
   const campIssues = scopes.camp?.issues ?? null;
   const campActions = scopes.camp?.actions ?? [];
   const campFunnel = camp ? funnelOf(camp, stageDefs.slice(0, 5), campIssues!.ranked[0]?.id) : null;
+
+  // Tracked campaign links (lib/kpi/campaigns.ts): link numbers from the Launchpad API,
+  // the funnel from the same sign-up-day rows as the internship campaign, by link.
+  const linkFunnels = links?.state === "ok" && cohortOk
+    ? trackedCampaigns(links.list).map(({ code, link }) => {
+        if (!link) return { code, link, funnel: null, people: 0 };
+        const tot = campaignFunnelTotals(run.cohort!, link.id);
+        const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
+        const cc: Combined = { signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
+          finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) };
+        return { code, link, funnel: tot.signups > 0 ? funnelOf(cc, stageDefs.slice(0, 5), rankIssues(cc).ranked[0]?.id) : null, people: tot.signups };
+      })
+    : null;
 
   // Platform split: Launchpad live vs Legacy LMS (fixed, people only on Legacy).
   const lp = q.launchpad, lg = LEGACY.quality;
@@ -220,6 +236,27 @@ function Figures({ run, t, lang, view, team }: { run: Run; t: T; lang: Lang; vie
           {campFunnel && <FunnelBars stages={campFunnel.stages} steps={campFunnel.steps} bigLabel={t("flag.big")} />}
         </article>
       </section>
+
+      {links && (
+        <section className="db-section db-grid">
+          {linkFunnels ? linkFunnels.map(({ code, link, funnel }) => (
+            <article className="db-card col-6" key={code}>
+              <div className="card-head"><div>
+                <h2 className="card-title">{t("chart.funnel.title")} · {link?.label ?? code} <span className="chip plain">{code}</span></h2>
+                <p className="card-sub">{!link ? t("link.unknown", { code }) : t("link.sub", { code })}</p>
+                {link && <p className="card-note">{t("link.totals", { opens: fmtInt(link.totals.opens), accounts: fmtInt(link.totals.accounts), joined: fmtInt(link.totals.joined) })}</p>}
+              </div></div>
+              {link && (funnel ? <FunnelBars stages={funnel.stages} steps={funnel.steps} bigLabel={t("flag.big")} />
+                : <p className="card-sub">{t("link.empty")}</p>)}
+            </article>
+          )) : (
+            <article className="db-card col-12">
+              <h2 className="card-title">{t("link.title")}</h2>
+              <p className="card-sub">{t(links.state === "off" ? "link.off" : links.state === "failed" ? "link.failed" : "funnel.campNone", { date: campDate })}</p>
+            </article>
+          )}
+        </section>
+      )}
 
       {fullWeeks.length > 1 && (
         <section className="db-section">
