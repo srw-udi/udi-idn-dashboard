@@ -4,20 +4,27 @@
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/session";
+import { hasDashboardDb, listMembers, requireRole, type Viewer } from "@/lib/session";
+import { can, normalizeEmail } from "@/lib/access";
 import { hiddenTabs } from "@/lib/settings";
 import { homeHref } from "@/lib/tabs";
 import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
-import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/lib/kpi/combine";
+import { STAGES, alertTotals, combine, kpis, learningGain } from "@/lib/kpi/combine";
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches, weekToDate, weeksSince, type DailyRow, type TrendKind } from "@/lib/kpi/trend";
-import { lastDays, nextActions, sinceDay } from "@/lib/kpi/actions";
+import { CAMPAIGN_START, actionScopes, lastDays, sinceDay } from "@/lib/kpi/actions";
+import { adviceText, type AdviceLang } from "@/lib/kpi/advice";
+import { aiConfig } from "@/lib/ai/chat";
+import { adviceFor, type StoredAdvice } from "@/lib/kpi/advice-store";
+import { openTaskFor, ownerEmail, type Scope, type TaskView } from "@/lib/kpi/tasks";
+import { listTasks } from "@/lib/kpi/tasks-store";
+import { addTask, markTask } from "@/app/task-actions";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
-import { COHORT_STAGES, cohortMatches, cohortSince, toWeeks, totalsSince, type CohortRow } from "@/lib/kpi/cohort";
+import { COHORT_STAGES, cohortMatches, cohortSince, toWeeks, type CohortRow } from "@/lib/kpi/cohort";
 import type { Combined, Issue } from "@/lib/kpi/combine";
 import type { Action } from "@/lib/kpi/actions";
 import { FunnelTrend, TrendCharts } from "@/components/TrendCharts";
@@ -27,8 +34,6 @@ export const maxDuration = 300;   // only the first view after a deploy computes
 
 type T = ReturnType<typeof translator>;
 
-/** The internship campaign started on 28 Oct 2026 (Jakarta); the headline counts from that day. */
-const CAMPAIGN_START = "2026-10-28";
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const dayLabel = (day: string, lang: Lang) =>
   new Date(day + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", timeZone: "UTC" });
@@ -61,21 +66,33 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} view={view} />}
+            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? await teamData(run.t, user) : null} />}
         </div>
       </main>
     </>
   );
 }
 
-function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: View }) {
+/** The AI suggestions and team tasks, read only for the Next actions view. Either failing leaves the rest of the page. */
+type Team = { aiOn: boolean; advice: StoredAdvice | null; tasks: TaskView[] | null; tasksFailed: boolean; canEdit: boolean; pics: string[] };
+async function teamData(t: string, user: Viewer): Promise<Team> {
+  const quiet = (what: string) => (e: unknown) => { console.error(`kpi: ${what} failed`, e); return null; };
+  const [advice, tasks, members] = await Promise.all([
+    adviceFor(t).catch(quiet("AI advice")),
+    hasDashboardDb() ? listTasks().catch(quiet("tasks")) : null,
+    listMembers(),
+  ]);
+  return { aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
+}
+
+function Figures({ run, t, lang, view, team }: { run: Run; t: T; lang: Lang; view: View; team: Team | null }) {
   const { snapshot: s, quality: q } = run;
-  const c = combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality);
+  const scopes = actionScopes(q, run.cohort);
+  const c = scopes.all.combined;
   const k = kpis(c);
   const k3 = learningGain({ launchpad: q.launchpad.paired, sumPre: q.sumPre, sumPost: q.sumPost }, LEGACY.prePost);
   const alert = alertTotals(s, LEGACY.alert.certificateOverlap);
-  const issues = rankIssues(c);
-  const actions = nextActions(issues);
+  const { issues, actions } = scopes.all;
   const sessions = sessionSeries(q, LEGACY);
   // Shown only when the days add up to the Launchpad totals of the funnel.
   const trend = run.trend && trendMatches(run.trend, q.launchpad) ? run.trend : null;
@@ -129,16 +146,11 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
   };
   const { stages: funnelStages, steps: funnelSteps } = funnelOf(c, stageDefs, top?.id);
 
-  // The internship campaign's own funnel: Launchpad people who signed up from its first day.
-  // No working-link check for them, so it ends at Completed and has no "out" loss.
-  const camp: Combined | null = cohortOk ? (() => {
-    const tot = totalsSince(run.cohort!, CAMPAIGN_START);
-    const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
-    return { signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
-      finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) };
-  })() : null;
-  const campIssues = camp ? rankIssues(camp) : null;
-  const campActions = campIssues ? nextActions(campIssues) : [];
+  // The internship campaign's own funnel: Launchpad people who signed up from its first day
+  // (lib/kpi/actions.ts actionScopes). No working-link check for them, so it ends at Completed.
+  const camp = scopes.camp?.combined ?? null;
+  const campIssues = scopes.camp?.issues ?? null;
+  const campActions = scopes.camp?.actions ?? [];
   const campFunnel = camp ? funnelOf(camp, stageDefs.slice(0, 5), campIssues!.ranked[0]?.id) : null;
 
   // Platform split: Launchpad live vs Legacy LMS (fixed, people only on Legacy).
@@ -387,13 +399,15 @@ function Figures({ run, t, lang, view }: { run: Run; t: T; lang: Lang; view: Vie
       </>}
 
       {view === "actions" && <>
-      {/* 6. Next actions: all time and the internship campaign */}
+      {/* 6. Next actions: the AI read, all time and the internship campaign, then the team's tasks */}
+      {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} t={t} lang={lang} />}
       <section className="db-section db-grid">
-        <ActionList title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} />
+        <ActionList scope="all" title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} lang={lang} team={team} />
         {campIssues
-          ? <ActionList title={`${t("actions.title")} · ${t("funnel.camp", { date: campDate })}`} sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} />
+          ? <ActionList scope="camp" title={`${t("actions.title")} · ${t("funnel.camp", { date: campDate })}`} sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} lang={lang} team={team} />
           : <article className="db-card col-6"><h2 className="card-title">{t("funnel.camp", { date: campDate })}</h2><p className="card-sub">{t("funnel.campNone", { date: campDate })}</p></article>}
       </section>
+      {team && <TaskList team={team} t={t} lang={lang} />}
 
       </>}
 
@@ -635,7 +649,24 @@ function Snapshots({ run, t }: { run: Run; t: T }) {
   );
 }
 
-function ActionList({ title, sub, actions, cert, t }: { title: string; sub: string; actions: Action[]; cert: Issue; t: T }) {
+/** The AI read of this Slack post's figures; without one, says the standard suggestions are shown. */
+function AiSummary({ advice, state, t, lang }: { advice: StoredAdvice | null; state: "off" | "waiting" | "datalabs"; t: T; lang: Lang }) {
+  return (
+    <section className="db-section">
+      <article className="db-card ai-card">
+        <div className="card-head">
+          <div><h2 className="card-title">{t("ai.title")} <span className="chip plain ai-chip">{t("ai.badge")}</span></h2></div>
+        </div>
+        {advice ? <>
+          <p className="ai-summary">{advice.advice.summary[lang as AdviceLang]}</p>
+          <p className="card-note">{t("ai.note", { model: advice.model, kst: utcToKst(advice.t) })}</p>
+        </> : <p className="card-sub">{t(state === "off" ? "ai.off" : state === "waiting" ? "ai.none" : "ai.noneDatalabs")}</p>}
+      </article>
+    </section>
+  );
+}
+
+function ActionList({ scope, title, sub, actions, cert, t, lang, team }: { scope: Scope; title: string; sub: string; actions: Action[]; cert: Issue; t: T; lang: Lang; team: Team | null }) {
   return (
     <article className="db-card col-6">
       <div className="card-head">
@@ -644,26 +675,100 @@ function ActionList({ title, sub, actions, cert, t }: { title: string; sub: stri
       </div>
       {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
         <ol className="actions">
-          {actions.map((a, i) => (
-            <li className="act" key={a.id}>
-              <span className="act-num" aria-hidden="true">{i + 1}</span>
-              <div className="act-body">
-                <div className="act-meta">
-                  <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
-                  <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
-                  <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
+          {actions.map((a, i) => {
+            const ai = adviceText(team?.advice?.advice ?? null, scope, a.id, lang as AdviceLang);
+            const todo = ai ?? t(`act.${a.id}.action` as Key);
+            const task = team?.tasks ? openTaskFor(team.tasks, scope, a.id) : null;
+            return (
+              <li className="act" key={a.id}>
+                <span className="act-num" aria-hidden="true">{i + 1}</span>
+                <div className="act-body">
+                  <div className="act-meta">
+                    <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
+                    <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
+                    <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
+                  </div>
+                  <div className="act-cols">
+                    <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
+                    <div className="do">
+                      <p className="act-k">{t(ai ? "act.aiSuggests" : "act.recommended")}{ai && <span className="chip plain ai-chip">{t("ai.badge")}</span>}</p>
+                      <p className="act-v">{todo}</p>
+                    </div>
+                  </div>
+                  {task ? <p className="act-task"><span className="chip st-ok">{t("task.taken", { pic: picName(task.pic) })}</span></p>
+                    : team?.canEdit && (
+                    <details className="task-new">
+                      <summary>{t("task.make")}</summary>
+                      <form action={addTask} className="deal-form">
+                        <input type="hidden" name="scope" value={scope} />
+                        <input type="hidden" name="issueId" value={a.id} />
+                        {ai && <input type="hidden" name="adviceT" value={team.advice!.t} />}
+                        <label className="field"><span className="filter-label">{t("task.title")} *</span>
+                          <input name="title" required maxLength={200} defaultValue={t(`act.${a.id}.title` as Key)} /></label>
+                        <label className="field"><span className="filter-label">{t("task.detail")}</span>
+                          <textarea name="detail" rows={3} maxLength={2000} defaultValue={todo} /></label>
+                        <div className="task-row">
+                          <label className="field"><span className="filter-label">{t("task.pic")}</span>
+                            <span className="select-wrap"><select name="pic" defaultValue={team.pics.includes(ownerEmail(a.owner)) ? ownerEmail(a.owner) : team.pics[0]}>
+                              {team.pics.map((p) => <option key={p} value={p}>{p}</option>)}
+                            </select></span></label>
+                          <button type="submit" className="btn btn-inline">{t("task.add")}</button>
+                        </div>
+                      </form>
+                    </details>
+                  )}
                 </div>
-                <div className="act-cols">
-                  <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
-                  <div className="do"><p className="act-k">{t("act.recommended")}</p><p className="act-v">{t(`act.${a.id}.action` as Key)}</p></div>
-                </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       )}
       <p className="card-note">{t("issues.cert", { n: fmtInt(cert.n), p: fmtPct(cert.rate) })}</p>
     </article>
+  );
+}
+
+const picName = (email: string) => email.split("@")[0].replace(/^./, (ch) => ch.toUpperCase());
+
+/** The team's tasks taken on from next actions: open first, then done in the last 30 days. */
+function TaskList({ team, t, lang }: { team: Team; t: T; lang: Lang }) {
+  const tasks = team.tasks;
+  const open = tasks?.filter((x) => x.status === "open").length ?? 0;
+  const date = (d: Date) => d.toLocaleDateString(LOCALE[lang], { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+  return (
+    <section className="db-section">
+      <article className="db-card">
+        <div className="card-head">
+          <div>
+            <h2 className="card-title">{t("task.listTitle")}</h2>
+            <p className="card-sub">{!tasks ? t(team.tasksFailed ? "task.loadError" : "task.noDb") : tasks.length === 0 ? t(team.canEdit ? "task.emptyEditor" : "task.emptyViewer") : t("task.listSub", { n: open })}</p>
+          </div>
+        </div>
+        {tasks && tasks.length > 0 && (
+          <ul className="task-list">
+            {tasks.map((x) => (
+              <li key={x.id} className={x.status === "done" ? "task is-done" : "task"}>
+                {team.canEdit ? (
+                  <form action={markTask}>
+                    <input type="hidden" name="id" value={x.id} />
+                    <input type="hidden" name="done" value={x.status === "done" ? "0" : "1"} />
+                    <button type="submit" className="task-check" aria-pressed={x.status === "done"} aria-label={t(x.status === "done" ? "task.reopen" : "task.done")} title={t(x.status === "done" ? "task.reopen" : "task.done")}>{x.status === "done" ? "✓" : ""}</button>
+                  </form>
+                ) : <span className="task-check" aria-hidden="true">{x.status === "done" ? "✓" : ""}</span>}
+                <div className="task-body">
+                  <p className="task-title">{x.title}</p>
+                  {x.detail && <p className="act-v">{x.detail}</p>}
+                  <p className="card-note">
+                    {t("task.meta", { pic: picName(x.pic), by: picName(x.createdBy), date: date(x.createdAt) })}
+                    {x.status === "done" && x.doneAt && <> · {t("task.doneMeta", { by: picName(x.doneBy ?? ""), date: date(x.doneAt) })}</>}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+    </section>
   );
 }
 

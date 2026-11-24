@@ -557,3 +557,24 @@ a.hb-row:hover { background: var(--hover); }
 .plan-form input[type="date"] { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 5px 8px; }
 .plan-tag { display: inline-flex; margin-top: 4px; font-size: var(--type-caption); }
 .plan-tag.is-warn { background: var(--warn-bg); }
+
+/* Next actions: the AI read and the team's tasks */
+.ai-chip { margin-left: var(--s-2); vertical-align: middle; font-size: var(--type-caption); }
+.ai-summary { margin: var(--s-3) 0 0; font-size: var(--type-card); line-height: 1.6; color: var(--ink); }
+.act-k .ai-chip { margin-left: var(--s-2); padding: 2px 7px; }
+.act-task { margin: var(--s-3) 0 0; }
+.task-new { margin-top: var(--s-3); }
+.task-new > summary { cursor: pointer; font-size: var(--type-small); font-weight: 700; color: var(--accent); }
+.task-new .deal-form { margin-top: var(--s-3); gap: var(--s-3); }
+.task-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
+.task-list { list-style: none; margin: var(--s-4) 0 0; padding: 0; }
+.task { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--s-3); padding: var(--s-4) 0; border-top: 1px solid var(--line); }
+.task:first-child { border-top: 0; padding-top: 0; }
+.task-check { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: 0; padding: 0; border: 2px solid var(--muted); border-radius: var(--r-sm); background: transparent; color: #FFFFFF; font-weight: 700; line-height: 1; cursor: pointer; }
+span.task-check { cursor: default; }
+.task.is-done .task-check { border-color: var(--ok); background: var(--ok); }
+.task-body p { margin: 0; }
+.task-title { font-size: var(--type-body); font-weight: 700; color: var(--ink); }
+.task.is-done .task-title { color: var(--muted); text-decoration: line-through; }
+.task-body .act-v { margin-top: var(--s-1); }
+.task-body .card-note { margin-top: var(--s-1); }

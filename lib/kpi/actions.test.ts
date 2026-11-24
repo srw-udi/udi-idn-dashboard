@@ -1,7 +1,7 @@
 // Next actions come from the loss ranking (Data Labs §6 Layer A), never a fixed list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextActions, lastDays, sinceDay } from "./actions";
+import { CAMPAIGN_START, actionScopes, nextActions, lastDays, sinceDay } from "./actions";
 import { combine, rankIssues } from "./combine";
 import { LEGACY } from "./legacy";
 import { DATALABS_RUN } from "./datalabs";
@@ -47,4 +47,21 @@ test("people since a start day, for the internship campaign headline", () => {
   assert.equal(sinceDay(rows, "join", "2026-10-28", "2026-11-08"), 8);
   assert.equal(sinceDay(rows, "start", "2026-10-28", "2026-11-08"), 0);
   assert.equal(sinceDay(null, "join", "2026-10-28", "2026-11-08"), null);
+});
+
+test("both scopes from one run: all time, and the campaign only when the sign-up days add up", () => {
+  const q = DATALABS_RUN.quality;
+  const none = actionScopes(q, null);
+  assert.deepEqual(none.all.actions.map((a) => a.id), nextActions(rankIssues(c)).map((a) => a.id));
+  assert.equal(none.camp, null);
+
+  const lp = q.launchpad;
+  const days = [
+    { day: "2026-10-01", signups: lp.signups - 100, starters: lp.starters - 50, reachedS2: lp.reachedS2 - 30, finishers: lp.finishers - 20, completers: lp.completers - 10 },
+    { day: CAMPAIGN_START, signups: 100, starters: 50, reachedS2: 30, finishers: 20, completers: 10 },
+  ];
+  const s = actionScopes(q, days);
+  assert.equal(s.camp?.combined.signups.total, 100);
+  assert.deepEqual(s.camp?.actions.map((a) => [a.id, a.n]), [["start", 50], ["s1", 20], ["mid", 10]]);
+  assert.equal(actionScopes(q, [days[1]]).camp, null);   // does not add up to the funnel
 });
