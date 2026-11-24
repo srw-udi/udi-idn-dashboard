@@ -557,3 +557,12 @@ a.hb-row:hover { background: var(--hover); }
 .plan-form input[type="date"] { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 5px 8px; }
 .plan-tag { display: inline-flex; margin-top: 4px; font-size: var(--type-caption); }
 .plan-tag.is-warn { background: var(--warn-bg); }
+.pager-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-5); }
+.pager-row .pager { margin-top: 0; }
+
+/* Sales tabs settings */
+.subtab-tool { margin-left: auto; font-size: var(--type-small) !important; color: var(--muted) !important; }
+.tabs-move { display: inline-flex; align-items: center; gap: var(--s-2); }
+.tabs-move form { margin: 0; }
+.tabs-move .btn { padding: 4px 10px; }
+.tabs-name { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 6px 10px; min-width: 200px; }

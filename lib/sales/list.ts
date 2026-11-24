@@ -5,7 +5,14 @@ import { PIPELINES, type Money, type PipelineKind } from "./parse";
 import { STATUSES, isStatusId, type StatusId } from "./deals";
 import type { Summary } from "./summary";
 
-export const PAGE_SIZE = 25;
+/** Rows per page: the viewer picks 10 (default) or 25. */
+export const PER_PAGE = [10, 25] as const;
+export type PerPage = (typeof PER_PAGE)[number];
+export const PAGE_SIZE: PerPage = 10;
+
+/** The Global report: leads with an amount first (default), or soonest follow-up first. */
+export const GLOBAL_SORTS = ["budget", "followup"] as const;
+export type GlobalSort = (typeof GLOBAL_SORTS)[number];
 const MAX_Q = 100;
 
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
@@ -15,7 +22,7 @@ export type Sort = (typeof SORTS)[number];
 export const VIEWS = ["week", "plan", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean };
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -32,6 +39,8 @@ export function parseListQuery(sp: Params): ListQuery {
     archived: first(sp.archived) === "1",
     view: (VIEWS as readonly string[]).includes(first(sp.view)) ? (first(sp.view) as View) : "week",
     mine: first(sp.mine) === "1",
+    per: (PER_PAGE as readonly number[]).includes(Number(first(sp.per))) ? (Number(first(sp.per)) as PerPage) : PAGE_SIZE,
+    gsort: first(sp.gsort) === "followup" ? "followup" : "budget",
   };
 }
 
@@ -39,13 +48,15 @@ export function parseListQuery(sp: Params): ListQuery {
 export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   const v = { ...q, ...change };
   const u = new URLSearchParams();
-  if (v.view !== "week") u.set("view", v.view);
+  u.set("view", v.view);   // always: /sales with no view opens the first tab, which members can reorder
   if (v.pipeline !== "clients") u.set("p", v.pipeline);
   if (v.q) u.set("q", v.q);
   if (v.status) u.set("status", v.status);
   if (v.sort !== "complete") u.set("sort", v.sort);
   if (v.archived) u.set("archived", "1");
   if (v.mine) u.set("mine", "1");
+  if (v.per !== PAGE_SIZE) u.set("per", String(v.per));
+  if (v.gsort !== "budget") u.set("gsort", v.gsort);
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }
