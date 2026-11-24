@@ -2,7 +2,7 @@
 // Launchpad API, the learner funnel from the sign-up-day rows of the read-only count.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, trackedCampaigns } from "./campaigns";
+import { MAX_TRACKED, TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, parseTrackedSetting, pickTracked, trackedCampaigns } from "./campaigns";
 import { totalsSince, type CohortDay } from "./cohort";
 
 const api = {
@@ -52,4 +52,20 @@ test("a campaign's funnel adds up its rows across sign-up days", () => {
 test("rows split by campaign still add up to the same totals for the 28 Oct funnel", () => {
   const rows = [day("2026-10-28", 14, 10, 6), day("2026-10-28", null, 500, 300), day("2026-10-27", null, 7, 7)];
   assert.equal(totalsSince(rows, "2026-10-28").signups, 510);
+});
+
+test("the stored choice: never set = the two default links; an empty choice is kept empty", () => {
+  assert.deepEqual(parseTrackedSetting(null), ["FRT-OCT-2026", "SQD-CHLG"]);
+  assert.deepEqual(parseTrackedSetting('["SQD-CHLG"]'), ["SQD-CHLG"]);
+  assert.deepEqual(parseTrackedSetting("[]"), []);
+  assert.deepEqual(parseTrackedSetting("not json"), ["FRT-OCT-2026", "SQD-CHLG"]);
+  assert.deepEqual(parseTrackedSetting('["A", 3, "A", " B "]'), ["A", "B"]);
+});
+
+test("an admin's ticks: only codes the API knows, once each, in the API's order, at most six", () => {
+  const list = parseCampaignList(api)!;
+  assert.deepEqual(pickTracked(["FRT-OCT-2026", "NOPE", "IG-OCT", "FRT-OCT-2026"], list), ["IG-OCT", "FRT-OCT-2026"]);
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...list[0], id: 100 + i, code: `C${i}` }));
+  assert.equal(pickTracked(many.map((c) => c.code), many).length, MAX_TRACKED);
+  assert.equal(MAX_TRACKED, 6);
 });

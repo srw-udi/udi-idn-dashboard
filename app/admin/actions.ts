@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { hiddenTabs, saveHiddenTabs } from "@/lib/settings";
+import { hiddenTabs, saveHiddenTabs, saveTrackedCampaignCodes } from "@/lib/settings";
+import { pickTracked } from "@/lib/kpi/campaigns";
+import { campaignLinks } from "@/lib/launchpad/api";
 import { canToggleTabs, checkTabChange, isToggleableTab, toggleTab } from "@/lib/tabs";
 
 const done = (q: string) => {
@@ -54,4 +56,16 @@ export async function setTabHidden(formData: FormData) {
   await saveHiddenTabs(toggleTab(hidden, tab, hide), actor.email);
   revalidatePath("/", "layout");   // tab row and the draft
   done("ok=1");
+}
+
+/** The campaign links with a funnel on the Action AI overview. Admins; only codes the Launchpad API knows. */
+export async function saveTrackedCampaigns(formData: FormData) {
+  const actor = await requireRole("admin");
+  if (!hasDashboardDb()) return done("err=no_db");
+  const links = await campaignLinks();
+  if (links.state !== "ok") return done("err=no_links");
+  const ticked = formData.getAll("code").filter((v): v is string => typeof v === "string");
+  await saveTrackedCampaignCodes(pickTracked(ticked, links.list), actor.email);
+  revalidatePath("/");
+  done("ok=campaigns#campaigns");
 }

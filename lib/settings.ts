@@ -5,6 +5,7 @@ import { parseSalesTabs, type SalesTabs } from "@/lib/sales/tabs";
 import { parseHiddenCards, parseTargets, type SalesCard, type Targets } from "@/lib/sales/prefs";
 import { hasDashboardDb } from "@/lib/session";
 import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
+import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
 
 const HIDDEN_TABS = "hidden_tabs";
 
@@ -76,4 +77,18 @@ export async function salesTargets(): Promise<{ targets: Targets; by: string | n
 export async function saveSalesTargets(targets: Targets, by: string) {
   const value = JSON.stringify(targets);
   await prisma.setting.upsert({ where: { key: SALES_TARGETS_KEY }, create: { key: SALES_TARGETS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// The campaign links with a funnel on the Action AI overview (lib/kpi/campaigns.ts). Admins choose them in /admin.
+const TRACKED_CAMPAIGNS_KEY = "tracked_campaigns";
+
+export async function trackedCampaignCodes(): Promise<{ codes: string[]; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { codes: [...TRACKED_CAMPAIGNS], by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: TRACKED_CAMPAIGNS_KEY } });
+  return { codes: parseTrackedSetting(row?.value ?? null), by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveTrackedCampaignCodes(codes: string[], by: string) {
+  const value = JSON.stringify(codes);
+  await prisma.setting.upsert({ where: { key: TRACKED_CAMPAIGNS_KEY }, create: { key: TRACKED_CAMPAIGNS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
