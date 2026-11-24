@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { PAGE_SIZE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "pool" });   // most complete first by default
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
-    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "pool" });
+    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false });
   assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);
@@ -44,10 +44,13 @@ test("the completeness orders are accepted from the URL", () => {
   assert.equal(parseListQuery({ sort: "incomplete" }).sort, "incomplete");
 });
 
-test("the view: the internal pool by default, or the Global report", () => {
-  assert.equal(parseListQuery({}).view, "pool");
-  assert.equal(parseListQuery({ view: "global" }).view, "global");
-  assert.equal(parseListQuery({ view: "x" }).view, "pool");
+test("the view: this week's contacts by default; the plan, a pipeline or the Global report", () => {
+  assert.equal(parseListQuery({}).view, "week");
+  for (const v of ["plan", "pool", "global"]) assert.equal(parseListQuery({ view: v }).view, v);
+  assert.equal(parseListQuery({ view: "x" }).view, "week");
   assert.equal(listHref(parseListQuery({ view: "global", page: "2" }), {}), "?view=global&page=2");
-  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "pool" }), "?");
+  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "week" }), "?");
+  assert.equal(listHref(parseListQuery({}), { view: "pool", pipeline: "partners" }), "?view=pool&p=partners");
+  assert.equal(parseListQuery({ mine: "1" }).mine, true);
+  assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?mine=1");
 });

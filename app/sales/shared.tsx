@@ -16,6 +16,7 @@ const FORM_KEYS = ["pipeline", "org", "statusId", "segment", "picName", "contact
   "linksHint", "grantHint", "contacts", "save", "saving", "cancel", "conflict", "noDb", "fix",
   "err.org", "err.pipeline", "err.statusId", "err.contactEmail", "err.links",
   // Global Sales Dashboard (HQ) part
+  "pic", "picNone", "picText", "err.pic",
   "globalSection", "globalHint", "projectName", "clientType", "budgetLocal", "budgetLocalHint", "budgetKrw", "budgetKrwHint", "winRate", "winRateHint",
   "followUpOn", "leadCreatedOn", "endOn", "creatorName", "creatorCell", "referralSource", "leadChannel", "country", "contactDept", "slackLink",
   "err.budgetLocal", "err.budgetKrw", "err.winRate", "err.followUpOn", "err.endOn", "err.leadCreatedOn", "err.slackLink"] as const;
@@ -37,3 +38,13 @@ export function SalesChecks({ issues, t }: { issues: Issue[]; t: T }) {
     ? <p className="empty-ok">{t("sales.checksNone")}</p>
     : <ul className="insight-list">{issues.map((i, n) => <li key={n}>{text(i)}</li>)}</ul>;
 }
+
+/** Who may be PIC: the dashboard's members (editors and admins), by name. */
+export async function picMembers() {
+  const { listMembers } = await import("@/lib/session");
+  const { memberName } = await import("@/lib/sales/week");
+  return (await listMembers()).map((m) => ({ email: m.email, name: memberName(m.email) })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The form's PIC value: a member's e-mail, or "text:<name>" for an old PIC that is none. */
+export const picValue = (pic: { name: string; email: string } | null) => (pic?.email ? pic.email : pic?.name ? `text:${pic.name}` : "");

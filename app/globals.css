@@ -546,3 +546,14 @@ a.hb-row:hover { background: var(--hover); }
 .g-facts li.is-bad::before { background: var(--bad); } .g-facts li.is-warn::before { background: var(--warn); }
 .rate-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s-3); }
 .rate-form .field input { min-width: 0; width: 140px; }
+
+/* Sales: contact this week and the plan */
+.seg.seg-sm { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-full); background: var(--control); }
+.seg a { padding: 5px 12px; border-radius: var(--r-full); color: var(--soft-ink); font-size: var(--type-small); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.seg a[aria-current="page"] { background: var(--active); color: var(--ink); }
+.stat-card.is-bad .stat-num { color: var(--bad); }
+.stat-card.is-warn .stat-label::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.plan-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.plan-form input[type="date"] { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 5px 8px; }
+.plan-tag { display: inline-flex; margin-top: 4px; font-size: var(--type-caption); }
+.plan-tag.is-warn { background: var(--warn-bg); }

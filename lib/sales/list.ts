@@ -11,10 +11,11 @@ const MAX_Q = 100;
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
-export const VIEWS = ["pool", "global"] as const;   // the internal pool, or the Global Sales Dashboard report
+/** week = who to contact this week (the first page); plan = members set dates and PICs; pool = one pipeline; global = HQ report. */
+export const VIEWS = ["week", "plan", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View };
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -29,7 +30,8 @@ export function parseListQuery(sp: Params): ListQuery {
     sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "complete",
     page: Number.isFinite(page) && page > 1 ? page : 1,
     archived: first(sp.archived) === "1",
-    view: first(sp.view) === "global" ? "global" : "pool",
+    view: (VIEWS as readonly string[]).includes(first(sp.view)) ? (first(sp.view) as View) : "week",
+    mine: first(sp.mine) === "1",
   };
 }
 
@@ -37,12 +39,13 @@ export function parseListQuery(sp: Params): ListQuery {
 export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   const v = { ...q, ...change };
   const u = new URLSearchParams();
-  if (v.view !== "pool") u.set("view", v.view);
+  if (v.view !== "week") u.set("view", v.view);
   if (v.pipeline !== "clients") u.set("p", v.pipeline);
   if (v.q) u.set("q", v.q);
   if (v.status) u.set("status", v.status);
   if (v.sort !== "complete") u.set("sort", v.sort);
   if (v.archived) u.set("archived", "1");
+  if (v.mine) u.set("mine", "1");
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }
