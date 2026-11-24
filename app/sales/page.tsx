@@ -15,10 +15,11 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
-import { PIPELINES, waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
+import { waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
 import { globalReport, lastApplied, pipelineStats, planList, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
-import { krwRate } from "@/lib/settings";
+import { krwRate, salesTabs } from "@/lib/settings";
+import { homeOf, tabLabel, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
 import { WeekView } from "./WeekView";
@@ -40,7 +41,10 @@ const COLUMNS: Record<PipelineKind, string[]> = {
   partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
   rfps: ["segment", "grant", "timeline", "nextSteps", "proposal"],
 };
-const TOP = 10;   // rows shown in the segment and PIC counts
+const TOP = 10;
+const TAB_KEY: Record<SalesTab, Key> = {
+  week: "sales.view.week", plan: "sales.view.plan", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+};   // rows shown in the segment and PIC counts
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -49,7 +53,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const parsed = parseListQuery(sp);
+  const { tabs } = await salesTabs();
+  // /sales with no view opens the first tab (members order them in /sales/tabs)
+  const parsed = { ...parseListQuery(sp), ...(typeof sp.view === "string" ? {} : tabQuery(homeOf(tabs, editor))) };
   // the plan page is for members; anyone else lands on this week's list
   const q: ListQuery = { ...parsed, ...(editor ? {} : { archived: false, view: parsed.view === "plan" ? "week" : parsed.view }) };
   const canMine = editor;   // PICs are members, so only they have "my leads"
@@ -96,17 +102,21 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             : <>
                 {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
                 <nav className="subtabs" aria-label={t("sales.views")}>
-                  <a href={listHref(q, { view: "week", q: "", status: "", page: 1 })} aria-current={q.view === "week" ? "page" : undefined}>{t("sales.view.week")}</a>
-                  {editor && <a href={listHref(q, { view: "plan", q: "", status: "", page: 1 })} aria-current={q.view === "plan" ? "page" : undefined}>{t("sales.view.plan")}</a>}
-                  {PIPELINES.map((k) => (
-                    <a key={k} href={listHref(q, { view: "pool", pipeline: k, q: "", status: "", page: 1 })} aria-current={q.view === "pool" && k === q.pipeline ? "page" : undefined}>
-                      {t(`sales.p.${k}` as Key)} <span className="muted">{fmtInt(stats!.perPipeline[k] ?? 0)}</span>
-                    </a>
-                  ))}
-                  <a href={listHref(q, { view: "global", q: "", status: "", page: 1, archived: false })} aria-current={q.view === "global" ? "page" : undefined}>
-                    {t("sales.view.global")}
-                  </a>
+                  {visibleTabs(tabs, editor).map((tab) => {
+                    const to = tabQuery(tab);
+                    const here = q.view === to.view && (to.view !== "pool" || q.pipeline === to.pipeline);
+                    const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
+                    return (
+                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
+                        {label}{to.pipeline && <> <span className="muted">{fmtInt(stats!.perPipeline[to.pipeline] ?? 0)}</span></>}
+                      </a>
+                    );
+                  })}
+                  {editor && <Link className="subtab-tool" href="/sales/tabs" title={t("sales.tabs.title")}>{t("sales.tabs.link")}</Link>}
                 </nav>
+                {can(user.role, "admin") && Object.keys(tabs.stale).length > 0 && (
+                  <p className="card-note"><Link href="/sales/tabs">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
+                )}
                 {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} t={t} lang={lang} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today}

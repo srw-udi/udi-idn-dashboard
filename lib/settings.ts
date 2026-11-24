@@ -1,6 +1,7 @@
 // lib/settings.ts — reads and writes app settings: the dashboard database when
 // DATABASE_URL is set, otherwise HIDDEN_TABS (env) or the defaults in lib/tabs.ts.
 import { prisma } from "@/lib/db";
+import { parseSalesTabs, type SalesTabs } from "@/lib/sales/tabs";
 import { hasDashboardDb } from "@/lib/session";
 import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
 
@@ -35,4 +36,18 @@ export async function krwRate(): Promise<{ rate: number | null; by: string | nul
 export async function saveKrwRate(rate: number, by: string) {
   const value = String(rate);
   await prisma.setting.upsert({ where: { key: KRW_RATE }, create: { key: KRW_RATE, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// The order and names of the tabs inside Sales (lib/sales/tabs.ts). Members set them.
+const SALES_TABS_KEY = "sales_tabs";
+
+export async function salesTabs(): Promise<{ tabs: SalesTabs; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { tabs: parseSalesTabs(null), by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: SALES_TABS_KEY } });
+  return { tabs: parseSalesTabs(row?.value ?? null), by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveSalesTabs(tabs: SalesTabs, by: string) {
+  const value = JSON.stringify(tabs);
+  await prisma.setting.upsert({ where: { key: SALES_TABS_KEY }, create: { key: SALES_TABS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }

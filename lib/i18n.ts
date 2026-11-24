@@ -556,6 +556,30 @@ const en = {
   "sales.perN": "{n} per page",
   "sales.g.sort.budget": "With an amount first",
   "sales.g.sort.followup": "Soonest follow-up",
+
+  // Sales tabs: order and names (app/sales/tabs)
+  "sales.tabs.title": "Sales tabs",
+  "sales.tabs.link": "⚙ Tabs",
+  "sales.tabs.sub": "Change the order and the names of the tabs inside Sales, for everyone. You type names in {lang} (the language you are using); the other languages show the built-in name until a translation is added. Leave a name empty to go back to the built-in one.",
+  "sales.tabs.lastBy": "Last changed by {by}, {time} WIB.",
+  "sales.tabs.err.save": "That could not be saved.",
+  "sales.tabs.err.no_ai": "AI translation is off: ANTHROPIC_API_KEY is not set on the server.",
+  "sales.tabs.err.translate": "The translation did not come back; the tabs translated before the error are saved. Try again.",
+  "sales.tabs.translated": "Translated. Check the names above and change any that read wrong.",
+  "sales.tabs.order": "Order",
+  "sales.tabs.name": "Name ({lang})",
+  "sales.tabs.others": "Other languages",
+  "sales.tabs.up": "Move up",
+  "sales.tabs.down": "Move down",
+  "sales.tabs.waiting": "waiting for translation",
+  "sales.tabs.reset": "Back to the built-in order and names",
+  "sales.tabs.needTitle": "{n} tab names wait for a translation",
+  "sales.tabs.needAdmin": "Translate them into the other languages with AI. You can check and change each name above afterwards.",
+  "sales.tabs.needMember": "An admin translates them; until then those languages show the built-in name.",
+  "sales.tabs.translate": "Translate with AI",
+  "sales.tabs.noAi": "ANTHROPIC_API_KEY is not set on the server, so AI translation is off. Whoever manages Vercel can add it.",
+  "sales.tabs.back": "Back to Sales",
+  "sales.tabs.flag": "{n} tab names wait for a translation — translate them",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -1106,6 +1130,30 @@ const id: Dict = {
   "sales.perN": "{n} per halaman",
   "sales.g.sort.budget": "Yang ada nominalnya dulu",
   "sales.g.sort.followup": "Follow-up terdekat",
+
+  // Sales tabs: order and names (app/sales/tabs)
+  "sales.tabs.title": "Tab Sales",
+  "sales.tabs.link": "⚙ Atur tab",
+  "sales.tabs.sub": "Ubah urutan dan nama tab di dalam Sales, berlaku untuk semua orang. Nama diketik dalam {lang} (bahasa yang sedang kamu pakai); bahasa lain menampilkan nama bawaan sampai terjemahannya ditambahkan. Kosongkan nama untuk kembali ke nama bawaan.",
+  "sales.tabs.lastBy": "Terakhir diubah oleh {by}, {time} WIB.",
+  "sales.tabs.err.save": "Tidak bisa disimpan.",
+  "sales.tabs.err.no_ai": "Terjemahan AI mati: ANTHROPIC_API_KEY belum diisi di server.",
+  "sales.tabs.err.translate": "Terjemahan tidak kembali; tab yang sudah diterjemahkan sebelum error tetap tersimpan. Coba lagi.",
+  "sales.tabs.translated": "Sudah diterjemahkan. Cek nama di atas dan ubah kalau ada yang kurang pas.",
+  "sales.tabs.order": "Urutan",
+  "sales.tabs.name": "Nama ({lang})",
+  "sales.tabs.others": "Bahasa lain",
+  "sales.tabs.up": "Naikkan",
+  "sales.tabs.down": "Turunkan",
+  "sales.tabs.waiting": "menunggu terjemahan",
+  "sales.tabs.reset": "Kembali ke urutan dan nama bawaan",
+  "sales.tabs.needTitle": "{n} nama tab menunggu terjemahan",
+  "sales.tabs.needAdmin": "Terjemahkan ke bahasa lain dengan AI. Setelah itu tiap nama masih bisa dicek dan diubah di atas.",
+  "sales.tabs.needMember": "Admin yang menerjemahkan; sampai itu, bahasa lain menampilkan nama bawaan.",
+  "sales.tabs.translate": "Terjemahkan dengan AI",
+  "sales.tabs.noAi": "ANTHROPIC_API_KEY belum diisi di server, jadi terjemahan AI mati. Yang mengelola Vercel bisa menambahkannya.",
+  "sales.tabs.back": "Kembali ke Sales",
+  "sales.tabs.flag": "{n} nama tab menunggu terjemahan — terjemahkan",
 };
 
 const ko: Dict = {
@@ -1654,6 +1702,30 @@ const ko: Dict = {
   "sales.perN": "페이지당 {n}개",
   "sales.g.sort.budget": "금액 있는 리드 먼저",
   "sales.g.sort.followup": "후속 조치일 가까운 순",
+
+  // Sales tabs: order and names (app/sales/tabs)
+  "sales.tabs.title": "세일즈 탭",
+  "sales.tabs.link": "⚙ 탭 설정",
+  "sales.tabs.sub": "세일즈 안 탭의 순서와 이름을 모두에게 적용되도록 바꿉니다. 이름은 {lang}(지금 쓰는 언어)로 입력하며, 다른 언어는 번역이 추가될 때까지 기본 이름이 보입니다. 이름을 비우면 기본 이름으로 돌아갑니다.",
+  "sales.tabs.lastBy": "{by}, {time} WIB에 마지막으로 변경.",
+  "sales.tabs.err.save": "저장하지 못했습니다.",
+  "sales.tabs.err.no_ai": "AI 번역이 꺼져 있습니다: 서버에 ANTHROPIC_API_KEY가 없습니다.",
+  "sales.tabs.err.translate": "번역을 받지 못했습니다. 오류 전에 번역된 탭은 저장되었습니다. 다시 시도하세요.",
+  "sales.tabs.translated": "번역했습니다. 위의 이름을 확인하고 어색한 것은 고치세요.",
+  "sales.tabs.order": "순서",
+  "sales.tabs.name": "이름 ({lang})",
+  "sales.tabs.others": "다른 언어",
+  "sales.tabs.up": "위로",
+  "sales.tabs.down": "아래로",
+  "sales.tabs.waiting": "번역 대기",
+  "sales.tabs.reset": "기본 순서와 이름으로 되돌리기",
+  "sales.tabs.needTitle": "탭 이름 {n}개가 번역을 기다립니다",
+  "sales.tabs.needAdmin": "AI로 다른 언어로 번역하세요. 번역 후에도 위에서 이름을 확인하고 바꿀 수 있습니다.",
+  "sales.tabs.needMember": "관리자가 번역합니다. 그때까지 다른 언어는 기본 이름이 보입니다.",
+  "sales.tabs.translate": "AI로 번역",
+  "sales.tabs.noAi": "서버에 ANTHROPIC_API_KEY가 없어 AI 번역이 꺼져 있습니다. Vercel 관리자가 추가할 수 있습니다.",
+  "sales.tabs.back": "세일즈로 돌아가기",
+  "sales.tabs.flag": "탭 이름 {n}개가 번역을 기다립니다 — 번역하기",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

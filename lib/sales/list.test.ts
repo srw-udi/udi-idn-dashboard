@@ -15,9 +15,9 @@ test("the list query from the URL: unknown values fall back, the page is at leas
 
 test("links keep the other filters and leave defaults out", () => {
   const q = parseListQuery({ p: "partners", q: "umn", status: "drop" });
-  assert.equal(listHref(q, { page: 2 }), "?p=partners&q=umn&status=drop&page=2");
-  assert.equal(listHref(q, { q: "", status: "", page: 1 }), "?p=partners");
-  assert.equal(listHref(parseListQuery({}), {}), "?");
+  assert.equal(listHref(q, { page: 2 }), "?view=week&p=partners&q=umn&status=drop&page=2");
+  assert.equal(listHref(q, { q: "", status: "", page: 1 }), "?view=week&p=partners");
+  assert.equal(listHref(parseListQuery({}), {}), "?view=week");   // the view is always named: /sales alone opens the first tab
 });
 
 test("page numbers: first, last and two around the current one, with gaps", () => {
@@ -40,7 +40,7 @@ test("the cards come from grouped counts, not from every row", () => {
 });
 
 test("the completeness orders are accepted from the URL", () => {
-  assert.equal(listHref(parseListQuery({ sort: "org" }), {}), "?sort=org");
+  assert.equal(listHref(parseListQuery({ sort: "org" }), {}), "?view=week&sort=org");
   assert.equal(parseListQuery({ sort: "incomplete" }).sort, "incomplete");
 });
 
@@ -49,17 +49,17 @@ test("the view: this week's contacts by default; the plan, a pipeline or the Glo
   for (const v of ["plan", "pool", "global"]) assert.equal(parseListQuery({ view: v }).view, v);
   assert.equal(parseListQuery({ view: "x" }).view, "week");
   assert.equal(listHref(parseListQuery({ view: "global", page: "2" }), {}), "?view=global&page=2");
-  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "week" }), "?");
+  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "week" }), "?view=week");
   assert.equal(listHref(parseListQuery({}), { view: "pool", pipeline: "partners" }), "?view=pool&p=partners");
   assert.equal(parseListQuery({ mine: "1" }).mine, true);
-  assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?mine=1");
+  assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?view=week&mine=1");
 });
 
 test("page size: 10 by default, or 25; anything else falls back", () => {
   assert.equal(parseListQuery({}).per, 10);
   assert.equal(parseListQuery({ per: "25" }).per, 25);
   assert.equal(parseListQuery({ per: "1000" }).per, 10);
-  assert.equal(listHref(parseListQuery({ per: "25" }), { page: 2 }), "?per=25&page=2");
+  assert.equal(listHref(parseListQuery({ per: "25" }), { page: 2 }), "?view=week&per=25&page=2");
   assert.deepEqual([...PER_PAGE], [10, 25]);
 });
 

@@ -48,7 +48,7 @@ export function parseListQuery(sp: Params): ListQuery {
 export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   const v = { ...q, ...change };
   const u = new URLSearchParams();
-  if (v.view !== "week") u.set("view", v.view);
+  u.set("view", v.view);   // always: /sales with no view opens the first tab, which members can reorder
   if (v.pipeline !== "clients") u.set("p", v.pipeline);
   if (v.q) u.set("q", v.q);
   if (v.status) u.set("status", v.status);
