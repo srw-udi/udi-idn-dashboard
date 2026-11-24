@@ -46,3 +46,15 @@ test("the plan tab is for members; the home page is the first tab one can see", 
   assert.deepEqual(tabQuery("partners"), { view: "pool", pipeline: "partners" });
   assert.deepEqual(tabQuery("global"), { view: "global" });
 });
+
+test("an AI reply becomes names only when it has all three languages; the typed one is kept", async () => {
+  const { readTranslation } = await import("./tabs");
+  assert.deepEqual(readTranslation({ en: " Key  accounts ", id: "Klien utama", ko: "주요 고객" }, "en", "Key accounts"),
+    { en: "Key accounts", id: "Klien utama", ko: "주요 고객" });
+  assert.equal(readTranslation({ en: "Key accounts", id: "Klien utama", ko: "주요 고객" }, "id", "Klien besar")?.id, "Klien besar");
+  assert.equal(readTranslation({ en: "x", id: "", ko: "y" }, "en", "x"), null);
+  assert.equal(readTranslation({ en: "x", id: "y" }, "en", "x"), null);
+  assert.equal(readTranslation("Sure!", "en", "x"), null);
+  assert.equal(readTranslation(null, "en", "x"), null);
+  assert.equal(readTranslation({ en: "x", id: "y".repeat(90), ko: "z" }, "en", "x")?.id.length, 40);
+});
