@@ -14,7 +14,8 @@ import { STAGES, alertTotals, combine, kpis, learningGain, rankIssues } from "@/
 import { fmtInt, fmtPct, utcToKst } from "@/lib/format";
 import { sessionSeries } from "@/lib/kpi/charts";
 import { trendMatches, weekToDate, weeksSince, type DailyRow, type TrendKind } from "@/lib/kpi/trend";
-import { CAMPAIGN_START, actionScopes, lastDays, sinceDay } from "@/lib/kpi/actions";
+import { CAMPAIGN_START, actionScopes, lastDays, launchpadOnly, sinceDay } from "@/lib/kpi/actions";
+import { trackedLinkScopes, type LinkScope } from "@/lib/kpi/links-store";
 import { adviceText, type AdviceLang } from "@/lib/kpi/advice";
 import { aiConfig } from "@/lib/ai/chat";
 import { adviceFor, type StoredAdvice } from "@/lib/kpi/advice-store";
@@ -73,7 +74,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run.t, user)), aiOutcome } : null}
+            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run, user)), aiOutcome } : null}
                 links={view === "overview" ? await campaignLinks() : null} tracked={view === "overview" ? (await trackedCampaignCodes()).codes : []} />}
         </div>
       </main>
@@ -82,15 +83,16 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
 }
 
 /** The AI suggestions and team tasks, read only for the Next actions view. Either failing leaves the rest of the page. */
-type Team = { aiOutcome?: AiOutcome | null; isAdmin: boolean; aiOn: boolean; advice: StoredAdvice | null; tasks: TaskView[] | null; tasksFailed: boolean; canEdit: boolean; pics: string[] };
-async function teamData(t: string, user: Viewer): Promise<Team> {
+type Team = { aiOutcome?: AiOutcome | null; links: LinkScope[]; isAdmin: boolean; aiOn: boolean; advice: StoredAdvice | null; tasks: TaskView[] | null; tasksFailed: boolean; canEdit: boolean; pics: string[] };
+async function teamData(run: Run, user: Viewer): Promise<Team> {
   const quiet = (what: string) => (e: unknown) => { console.error(`kpi: ${what} failed`, e); return null; };
-  const [advice, tasks, members] = await Promise.all([
-    adviceFor(t).catch(quiet("AI advice")),
+  const [advice, tasks, members, links] = await Promise.all([
+    adviceFor(run.t).catch(quiet("AI advice")),
     hasDashboardDb() ? listTasks().catch(quiet("tasks")) : null,
     listMembers(),
+    trackedLinkScopes(run).catch(quiet("campaign link actions")),
   ]);
-  return { isAdmin: can(user.role, "admin"), aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
+  return { links: links ?? [], isAdmin: can(user.role, "admin"), aiOn: !!aiConfig() && hasDashboardDb(), advice, tasks, tasksFailed: hasDashboardDb() && !tasks, canEdit: !!tasks && can(user.role, "edit"), pics: members.map((m) => normalizeEmail(m.email)) };
 }
 
 function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T; lang: Lang; view: View; team: Team | null; links: CampaignLinks | null; tracked: string[] }) {
@@ -167,9 +169,7 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
     ? trackedCampaigns(links.list, tracked).map(({ code, link }) => {
         if (!link) return { code, link, funnel: null, people: 0 };
         const tot = campaignFunnelTotals(run.cohort!, link.id);
-        const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
-        const cc: Combined = { signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
-          finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) };
+        const cc = launchpadOnly(tot);
         return { code, link, funnel: tot.signups > 0 ? funnelOf(cc, stageDefs.slice(0, 5), rankIssues(cc).ranked[0]?.id) : null, people: tot.signups };
       })
     : null;
@@ -441,7 +441,7 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       </>}
 
       {view === "actions" && <>
-      {/* 6. Next actions: the AI read, all time and the internship campaign, then the team's tasks */}
+      {/* 6. Next actions: the AI read, all time and the internship campaign, the campaign links chosen in /admin, then the team's tasks */}
       {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} admin={team.isAdmin} outcome={team.aiOutcome ?? null} t={t} lang={lang} />}
       <section className="db-section db-grid">
         <ActionList scope="all" title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} lang={lang} team={team} />
@@ -449,6 +449,14 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
           ? <ActionList scope="camp" title={`${t("actions.title")} · ${t("funnel.camp", { date: campDate })}`} sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} lang={lang} team={team} />
           : <article className="db-card col-6"><h2 className="card-title">{t("funnel.camp", { date: campDate })}</h2><p className="card-sub">{t("funnel.campNone", { date: campDate })}</p></article>}
       </section>
+      {team && team.links.length > 0 && (
+        <section className="db-section db-grid">
+          {team.links.map((l) => (
+            <ActionList key={l.code} scope={`link:${l.code}`} title={`${t("actions.title")} · ${l.label ?? l.code}`} sub={t("actions.linkSub", { code: l.code })}
+              actions={l.scope.actions} cert={l.scope.issues.cert} t={t} lang={lang} team={team} />
+          ))}
+        </section>
+      )}
       {team && <TaskList team={team} t={t} lang={lang} />}
 
       </>}
