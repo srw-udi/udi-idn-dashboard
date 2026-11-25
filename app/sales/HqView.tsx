@@ -30,9 +30,11 @@ const krw = (n: number, lang: Lang) =>
   new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "KRW", maximumFractionDigits: 1, notation: "compact" }).format(n);
 const idr = (n: number, lang: Lang, compact = false) =>
   new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "IDR", maximumFractionDigits: compact ? 1 : 0, ...(compact ? { notation: "compact" } : {}) }).format(n);
-/** Standard v0.4: local currency first, ≈ ₩ beside it. */
-const money = (local: number, won: number, lang: Lang) =>
-  local ? `${idr(local, lang, true)} · ≈ ${krw(won, lang)}` : won ? `≈ ${krw(won, lang)}` : "–";
+/** Standard v0.4: local currency first, ≈ ₩ with it (on its own line, so big numbers fit the card). */
+const money = (local: number, won: number, lang: Lang) => ({
+  main: local ? idr(local, lang, true) : won ? `≈ ${krw(won, lang)}` : "–",
+  won: local && won ? `≈ ${krw(won, lang)}` : null,
+});
 
 export type HqData = {
   rows: GlobalRow[]; fetchedAt: string; sheetUrl: string; rowUrl: (row: number) => string;
@@ -88,10 +90,10 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
 
       {on("global.targets") && <section className="db-section kpis" aria-label={t("sales.view.global")}>
         <div className="stat-grid">
-          <Stat label={t("sales.hq.contacted")} value={fmtInt(year ? hq.contactedTotal : m.contacted)} foot={vs(year ? hq.contactedTotal : m.contacted, targets.contacted, fmtInt)} />
-          <Stat label={t("sales.hq.leads")} value={fmtInt(m.leads)} foot={vs(m.leads, targets.leads, fmtInt)} />
-          <Stat label={t("sales.hq.converted")} value={fmtInt(m.converted)} foot={vs(m.converted, targets.converted, fmtInt)} />
-          <Stat label={t("sales.g.convertedValue")} value={money(m.convertedLocal, m.convertedKrw, lang)} foot={vs(m.convertedKrw, targets.convertedKrw, (x) => krw(x, lang))} />
+          <Stat label={t("sales.hq.contacted")} main={fmtInt(year ? hq.contactedTotal : m.contacted)} foot={vs(year ? hq.contactedTotal : m.contacted, targets.contacted, fmtInt)} />
+          <Stat label={t("sales.hq.leads")} main={fmtInt(m.leads)} foot={vs(m.leads, targets.leads, fmtInt)} />
+          <Stat label={t("sales.hq.converted")} main={fmtInt(m.converted)} foot={vs(m.converted, targets.converted, fmtInt)} />
+          <Stat label={t("sales.g.convertedValue")} {...money(m.convertedLocal, m.convertedKrw, lang)} foot={vs(m.convertedKrw, targets.convertedKrw, (x) => krw(x, lang))} />
         </div>
       </section>}
 
@@ -101,7 +103,10 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
             <h2 className="card-title">{t("sales.hq.pipeline")}</h2>
             <p className="card-sub">{t("sales.hq.pipelineFoot")}</p>
           </div></div>
-          <p className="stat-num">{money(m.pipelineLocal, m.pipelineKrw, lang)}</p>
+          {(() => { const v = money(m.pipelineLocal, m.pipelineKrw, lang); return <>
+            <p className="stat-num">{v.main}</p>
+            {v.won && <p className="stat-won">{v.won}</p>}
+          </>; })()}
           <ul className="g-facts">
             <li>{t("sales.hq.leadRate", { p: m.leadRate === null ? "–" : fmtPct(m.leadRate, 1) })}</li>
             <li>{t("sales.hq.conversionRate", { p: m.conversionRate === null ? "–" : fmtPct(m.conversionRate, 1) })}</li>
@@ -243,11 +248,12 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
   );
 }
 
-function Stat({ label, value, foot }: { label: string; value: string; foot: string }) {
+function Stat({ label, main, won, foot }: { label: string; main: string; won?: string | null; foot: string }) {
   return (
     <div className="stat-card">
       <div className="stat-top"><span className="stat-label">{label}</span></div>
-      <p className="stat-num">{value}</p>
+      <p className="stat-num">{main}</p>
+      {won && <p className="stat-won">{won}</p>}
       <p className="stat-foot">{foot}</p>
     </div>
   );
