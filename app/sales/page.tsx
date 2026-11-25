@@ -17,7 +17,10 @@ import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
-import { globalReport, lastApplied, pipelineStats, planList, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
+import { globalReport, lastApplied, outreachContacted, pipelineStats, planList, repliedOutreach, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
+import { loadHq, type HqLoad } from "@/lib/sales/hq";
+import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
+import { HqView, type HqData } from "./HqView";
 import { krwRate, salesCards, salesTabs, salesTargets } from "@/lib/settings";
 import type { SalesCard } from "@/lib/sales/prefs";
 import { homeOf, tabLabel, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
@@ -67,6 +70,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let failed = false;
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
   let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
+  let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
+  let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
   let week: Awaited<ReturnType<typeof weekList>> | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -80,9 +85,25 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         plan = { list: list0, members };
       } else if (q.view === "global") {
         const rate = await krwRate();
-        const [s0, report] = await Promise.all([pipelineStats(q.pipeline), globalReport(q, editor, rate.rate, today)]);
-        stats = s0;
-        global = { report, rate };
+        const load = await loadHq();
+        if (load.state === "ok") {
+          // Standard v0.4: HQ's country tab is the source; the outreach list gives Contacted
+          const period = periodOf(q.period, today, targets.year);
+          const [s0, contacted, replied] = await Promise.all([pipelineStats(q.pipeline), outreachContacted(period), repliedOutreach()]);
+          stats = s0;
+          hq = { rate, data: {
+            ...load,
+            metrics: hqMetrics(load.rows, contacted.inPeriod, period, rate.rate),
+            checks: hqChecks(load.rows, today),
+            missing: missingFromHq(replied, load.rows),
+            contactedTotal: contacted.total,
+          } };
+        } else {
+          hqState = load;
+          const [s0, report] = await Promise.all([pipelineStats(q.pipeline), globalReport(q, editor, rate.rate, today)]);
+          stats = s0;
+          global = { report, rate };
+        }
       } else {
         [stats, list, source] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor), lastApplied()]);
       }
@@ -120,8 +141,10 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 )}
                 {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
-                : global ? <GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
-                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
+                : hq ? <HqView q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
+                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />
+                : global ? <>{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}<GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
+                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /></> : <>
                 <div className="sales-bar">
                   <p className="card-sub">
                     {nothingYet
@@ -337,5 +360,15 @@ function ContactCell({ d }: { d: SalesDealView }) {
       {email && <a href={`mailto:${email}`}>{email}</a>}
       {wa && (wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{wa}</a> : <span>{wa}</span>)}
     </span>
+  );
+}
+
+/** Why the Global report still reads the dashboard's copy: HQ's sheet is not connected, or could not be read. */
+function HqNote({ s, admin, t }: { s: Exclude<HqLoad, { state: "ok" }>; admin: boolean; t: T }) {
+  if (s.state === "unset") return admin ? <p className="card-note">{t("sales.hq.unset")}</p> : null;
+  return (
+    <p className="alert" role="alert">
+      {t(`sales.hq.err.${s.reason}` as Key, { email: s.serviceEmail })}
+    </p>
   );
 }

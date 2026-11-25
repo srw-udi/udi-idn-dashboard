@@ -75,25 +75,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
             <li className={m.missingBudget ? "is-warn" : undefined}>{t("sales.g.missingBudget", { n: fmtInt(m.missingBudget), total: fmtInt(inReport) })}</li>
           </ul>
         </article>}
-        <article className={`db-card ${on("global.pipeline") ? "col-6" : "col-12"}`}>
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("sales.g.rate")}</h2>
-            <p className="card-sub">
-              {rate.rate
-                ? t("sales.g.rateBy", { rate: String(rate.rate), by: rate.by ?? "", time: rate.at ? rate.at.toLocaleDateString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium" }) : "" })
-                : t("sales.g.rateNone")}
-            </p>
-          </div></div>
-          {editor && (
-            <form action={setKrwRate} className="rate-form">
-              <label className="field">
-                <span className="filter-label">{t("sales.g.rateLabel")}</span>
-                <input name="rate" inputMode="decimal" defaultValue={rate.rate ?? ""} placeholder="0.079" required />
-              </label>
-              <button className="btn btn-inline">{t("sales.g.rateSave")}</button>
-            </form>
-          )}
-        </article>
+        <RateCard rate={rate} editor={editor} wide={!on("global.pipeline")} t={t} lang={lang} />
 
         {on("global.status") && <article className="db-card col-12">
           <div className="card-head"><div>
@@ -211,5 +193,32 @@ function Stat({ label, value, foot }: { label: string; value: string; foot: stri
       <p className="stat-num">{value}</p>
       <p className="stat-foot">{foot}</p>
     </div>
+  );
+}
+
+/** The rupiah → KRW rate: any member sets it (Standard v0.4: "IDR at the HQ rate"). */
+export function RateCard({ rate, editor, wide, t, lang }: {
+  rate: { rate: number | null; by: string | null; at: Date | null }; editor: boolean; wide: boolean; t: T; lang: Lang;
+}) {
+  return (
+    <article className={`db-card ${wide ? "col-12" : "col-6"}`}>
+      <div className="card-head"><div>
+        <h2 className="card-title">{t("sales.g.rate")}</h2>
+        <p className="card-sub">
+          {rate.rate
+            ? t("sales.g.rateBy", { rate: String(rate.rate), by: rate.by ?? "", time: rate.at ? rate.at.toLocaleDateString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium" }) : "" })
+            : t("sales.g.rateNone")}
+        </p>
+      </div></div>
+      {editor && (
+        <form action={setKrwRate} className="rate-form">
+          <label className="field">
+            <span className="filter-label">{t("sales.g.rateLabel")}</span>
+            <input name="rate" inputMode="decimal" defaultValue={rate.rate ?? ""} placeholder="0.079" required />
+          </label>
+          <button className="btn btn-inline">{t("sales.g.rateSave")}</button>
+        </form>
+      )}
+    </article>
   );
 }
