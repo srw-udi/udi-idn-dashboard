@@ -50,3 +50,15 @@ test("the system prompt asks for detailed, structured answers from the given dat
   assert.match(p, /markdown/i);
   assert.match(p, /only the data/i);
 });
+
+test("the prompt names who is asking, so 'my tasks' means theirs", () => {
+  const p = chatSystemPrompt("en", "{}", { name: "Sandy", role: "admin" });
+  assert.match(p, /Sandy/);
+  assert.match(p, /mine/);
+});
+
+test("Sales for the AI marks the asker's own deals without sending any e-mail", () => {
+  const s = salesForAi([deal({ org: "A", picEmail: "sandy@udimpact.ai" }), deal({ org: "B" })], "sandy@udimpact.ai");
+  assert.deepEqual(s.deals.map((d) => [d.org, d.mine ?? false]).sort(), [["A", true], ["B", false]]);
+  assert.equal(JSON.stringify(s).includes("@"), false);
+});

@@ -96,5 +96,7 @@ function chatStrings(t: ReturnType<typeof translator>): ChatStrings {
     suggestions: [t("chat.q1"), t("chat.q2"), t("chat.q3"), t("chat.q4")], error: t("chat.error"), off: t("chat.off"), you: t("chat.you"),
     costAnswer: t("chat.costAnswer"), costNoPrice: t("chat.costNoPrice"), spend: t("chat.spend"), spendNoRate: t("chat.spendNoRate"),
     spendUnpriced: t("chat.spendUnpriced"), stopped: t("chat.stopped"),
+    history: t("chat.history"), historyNote: t("chat.historyNote"), historyEmpty: t("chat.historyEmpty"), del: t("chat.del"), back: t("chat.back"),
+    capLine: t("chat.capLine"), capAdmin: t("chat.capAdmin"), capReached: t("chat.capReached"), capNoRate: t("chat.capNoRate"),
   };
 }
