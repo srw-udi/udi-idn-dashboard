@@ -129,7 +129,12 @@ const COLUMN: Record<string, Key> = {
 // Template placeholders and "nothing" markers.
 const EMPTY = new Set(["nama", "name", "email", "e-mail", "0", "-", "–", "n/a", "na", "tbd", "project name", "link"]);
 
-export type GlobalRow = GlobalFields & { row: number };
+/** The sheet's own text for the columns the standard checks (format, lead sales), before any reading. */
+export type GlobalRaw = {
+  status: string; budgetKrw: string; budgetLocal: string; winRate: string; followUpOn: string; endOn: string; leadCreatedOn: string;
+  leadSales: string; phoneError: boolean;
+};
+export type GlobalRow = GlobalFields & { row: number; raw: GlobalRaw };
 
 /** Every row of the sheet that names a company. Status maps to the standard list (unknown → contacted: it is in HQ's sheet). */
 export function parseGlobalSheet(sheets: Sheet[]): GlobalRow[] {
@@ -138,13 +143,18 @@ export function parseGlobalSheet(sheets: Sheet[]): GlobalRow[] {
     const hi = sheet.rows.findIndex((r) => r.some((c) => normalizeHeader(c.text) === "client company name"));
     if (hi < 0) continue;
     const cols = new Map<Key, number>();
+    let leadSalesCol = -1;
     sheet.rows[hi].forEach((c, i) => {
-      const k = COLUMN[normalizeHeader(c.text.replace(/\n/g, " "))];
+      const h = normalizeHeader(c.text.replace(/\n/g, " "));
+      const k = COLUMN[h];
       if (k && !cols.has(k)) cols.set(k, i);
+      if (h === "lead sales" && leadSalesCol < 0) leadSalesCol = i;
     });
     sheet.rows.slice(hi + 1).forEach((cells, i) => {
       const cell = (k: Key): Cell | undefined => (cols.has(k) ? cells[cols.get(k)!] : undefined);
-      const text = (k: Key) => { const v = (cell(k)?.text ?? "").replace(/\s+/g, " ").trim(); return EMPTY.has(v.toLowerCase()) ? "" : v; };
+      const rawText = (k: Key) => (cell(k)?.text ?? "").replace(/\s+/g, " ").trim();
+      const text = (k: Key) => { const v = rawText(k); return EMPTY.has(v.toLowerCase()) ? "" : v; };
+      const krw = (v: string) => v.replace(/^(₩|krw)\s*/i, "");
       const org = text("org");
       if (!org) return;
       const st = suggestStatus(parseStatus(text("statusId")));
@@ -158,10 +168,16 @@ export function parseGlobalSheet(sheets: Sheet[]): GlobalRow[] {
         contactName: text("contactName"), contactDept: text("contactDept"), contactRole: text("contactRole"),
         contactEmail: text("contactEmail").includes("@") ? text("contactEmail") : "", contactWa: text("contactWa"),
         referralSource: text("referralSource"), leadChannel: text("leadChannel"), projectName: text("projectName"),
-        budgetKrw: num(parseIdr(text("budgetKrw"))), budgetLocal: num(parseIdr(text("budgetLocal"))),
+        budgetKrw: num(parseIdr(krw(text("budgetKrw")))) || null, budgetLocal: num(parseIdr(text("budgetLocal"))) || null,
         winRate: num(parseWinRate(text("winRate"))),
         followUpOn: parseDay(text("followUpOn")), endOn: parseDay(text("endOn")), leadCreatedOn: parseDay(text("leadCreatedOn")),
         slackLink: slackUrl,
+        raw: {
+          status: rawText("statusId"), budgetKrw: rawText("budgetKrw"), budgetLocal: rawText("budgetLocal"), winRate: rawText("winRate"),
+          followUpOn: rawText("followUpOn"), endOn: rawText("endOn"), leadCreatedOn: rawText("leadCreatedOn"),
+          leadSales: leadSalesCol >= 0 ? (cells[leadSalesCol]?.text ?? "").trim() : "",
+          phoneError: /#error/i.test(rawText("contactWa")),
+        },
       });
     });
   }
