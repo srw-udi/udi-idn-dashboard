@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { hasDashboardDb } from "@/lib/session";
 import { aiConfig, chatJson } from "@/lib/ai/chat";
+import { usageRecorder } from "@/lib/ai/usage-store";
 import { utcToKst } from "@/lib/format";
 import { actionScopes, lastDays } from "./actions";
 import { adviceInput, advicePrompt, parseAdviceReply, shouldGenerate, type Advice } from "./advice";
@@ -55,7 +56,8 @@ export async function ensureAdvice(run: Run, opts: { force?: boolean; now?: Date
   const { system, user } = advicePrompt(input);
   const json = (v: unknown) => v as Prisma.InputJsonValue;
   try {
-    const reply = await chatJson(cfg, system, user);
+    const usage = usageRecorder("advice");
+    const reply = await chatJson(cfg, system, user, { onAttempt: usage.onAttempt }).finally(usage.flush);
     const advice = parseAdviceReply(reply.json, input);
     if (!advice) throw new Error(`AI reply was missing a language or an action (${reply.model})`);
     await prisma.aiAdvice.update({ where: { t: run.t }, data: { status: "ready", model: reply.model, input: json(input), advice: json(advice) } });

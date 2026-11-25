@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { hiddenTabs, saveHiddenTabs, saveTrackedCampaignCodes } from "@/lib/settings";
+import { hiddenTabs, saveAiPrice, saveHiddenTabs, saveIdrPerUsd, saveTrackedCampaignCodes } from "@/lib/settings";
+import { parsePriceForm, parseRate } from "@/lib/ai/usage";
 import { pickTracked } from "@/lib/kpi/campaigns";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { canToggleTabs, checkTabChange, isToggleableTab, toggleTab } from "@/lib/tabs";
@@ -68,4 +69,26 @@ export async function saveTrackedCampaigns(formData: FormData) {
   await saveTrackedCampaignCodes(pickTracked(ticked, links.list), actor.email);
   revalidatePath("/");
   done("ok=campaigns#campaigns");
+}
+
+/** One model's AI price (USD per million tokens), or blank to remove it. Admins. */
+export async function saveAiPriceRow(formData: FormData) {
+  const actor = await requireRole("admin");
+  if (!hasDashboardDb()) return done("err=no_db");
+  const v = (k: string) => String(formData.get(k) ?? "");
+  const r = parsePriceForm({ model: v("model"), input: v("input"), cached: v("cached"), output: v("output") });
+  if (!r.ok) return done("err=bad_price#ai-usage");
+  await saveAiPrice(r.model, r.price, actor.email);
+  done("ok=ai#ai-usage");
+}
+
+/** Rupiah per USD for the AI cost, or blank to show USD only. Admins. */
+export async function saveAiRate(formData: FormData) {
+  const actor = await requireRole("admin");
+  if (!hasDashboardDb()) return done("err=no_db");
+  const raw = String(formData.get("rate") ?? "").trim();
+  const rate = parseRate(raw);
+  if (raw && rate === null) return done("err=bad_price#ai-usage");
+  await saveIdrPerUsd(rate, actor.email);
+  done("ok=ai#ai-usage");
 }

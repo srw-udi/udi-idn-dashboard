@@ -6,7 +6,9 @@
 //   when set, is tried after a 429, a 5xx or a timeout of the first model.
 //   Any of the three missing: no AI, and the page shows the standard suggestions.
 //
-// Server-only: the key never reaches the browser.
+// Server-only: the key never reaches the browser. Every model try is reported
+// through onAttempt, for the usage log on /admin (lib/ai/usage.ts).
+import { parseUsage, type Tokens } from "./usage";
 
 type Env = Record<string, string | undefined>;
 export type AiConfig = { baseUrl: string; models: string[]; key: string };
@@ -45,7 +47,13 @@ export function parseChatJson(body: unknown): unknown {
  * timeout moves on to the fallback model. Throws with the last reason, so the
  * caller can record why.
  */
-export async function chatJson(cfg: AiConfig, system: string, user: string, opts: { maxTokens?: number; timeoutMs?: number } = {}): Promise<{ model: string; json: unknown }> {
+/** One model try, for the usage log (lib/ai/usage-store.ts). Tokens null when the reply had none. */
+export type ChatAttempt = { model: string; ok: boolean; status: number | null; error: string | null; tokens: Tokens | null; ms: number; requestId: string | null };
+
+export async function chatJson(
+  cfg: AiConfig, system: string, user: string,
+  opts: { maxTokens?: number; timeoutMs?: number; onAttempt?: (a: ChatAttempt) => void } = {},
+): Promise<{ model: string; json: unknown }> {
   const send = (model: string, strict: boolean) => fetch(`${cfg.baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` },
@@ -58,21 +66,38 @@ export async function chatJson(cfg: AiConfig, system: string, user: string, opts
     }),
     signal: AbortSignal.timeout(opts.timeoutMs ?? 90_000),
   });
+  const note = (a: ChatAttempt) => { try { opts.onAttempt?.(a); } catch { /* the log never breaks a call */ } };
   let reason = "no model";
   for (const model of cfg.models) {
+    const started = Date.now();
+    let res: Response | null = null;
     try {
-      let res = await send(model, true);
+      res = await send(model, true);
       if (res.status === 400 || res.status === 422) res = await send(model, false);
+      const requestId = res.headers.get("x-request-id");
       if (!res.ok) {
         reason = `AI provider answered ${res.status} (${model})`;
+        note({ model, ok: false, status: res.status, error: reason, tokens: null, ms: Date.now() - started, requestId });
         if (res.status === 429 || res.status >= 500) continue;
         break;
       }
-      const json = parseChatJson(await res.json().catch(() => null));
-      if (json === null) throw new Error(`AI reply was not finished JSON (${model})`);
+      const body = await res.json().catch(() => null);
+      const json = parseChatJson(body);
+      const tokens = parseUsage(body);
+      if (json === null) {
+        const error = `AI reply was not finished JSON (${model})`;
+        note({ model, ok: false, status: res.status, error, tokens, ms: Date.now() - started, requestId });
+        throw new Error(error);
+      }
+      note({ model, ok: true, status: res.status, error: null, tokens, ms: Date.now() - started, requestId });
       return { model, json };
     } catch (e) {
-      if (e instanceof Error && e.name === "TimeoutError") { reason = `AI provider timed out (${model})`; continue; }
+      if (e instanceof Error && e.name === "TimeoutError") {
+        reason = `AI provider timed out (${model})`;
+        note({ model, ok: false, status: null, error: reason, tokens: null, ms: Date.now() - started, requestId: null });
+        continue;
+      }
+      if (!res) note({ model, ok: false, status: null, error: String(e).slice(0, 200), tokens: null, ms: Date.now() - started, requestId: null });
       throw e;
     }
   }

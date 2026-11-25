@@ -588,3 +588,10 @@ span.task-check { cursor: default; }
 .task-body .act-v { margin-top: var(--s-1); }
 .task-body .card-note { margin-top: var(--s-1); }
 .set-title { font-size: var(--type-card); margin: 0; }
+
+/* Admin: AI usage */
+.usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-4); margin: var(--s-4) 0; }
+.usage-stats p { margin: 0; display: grid; gap: var(--s-1); }
+.usage-stats b { font-size: var(--type-card); color: var(--ink); }
+.usage-table { margin-top: var(--s-5); }
+.price-in { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 6px 8px; width: 90px; }

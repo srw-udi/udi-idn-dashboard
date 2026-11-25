@@ -2,16 +2,19 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { aiPrices, hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { aiConfig } from "@/lib/ai/chat";
+import { summarizeUsage, type UsageSum } from "@/lib/ai/usage";
+import { USAGE_DAYS, keyUsage, recentUsage } from "@/lib/ai/usage-store";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { MAX_TRACKED } from "@/lib/kpi/campaigns";
 import { fmtInt } from "@/lib/format";
 import { TOGGLEABLE_TABS, canToggleTabs } from "@/lib/tabs";
-import { removeMember, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
+import { removeMember, saveAiPriceRow, saveAiRate, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
@@ -21,7 +24,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const { ok, err } = await searchParams;
   const tabOwner = canToggleTabs(user.email);
   const hidden = tabOwner ? await hiddenTabs() : [];
-  const [links, tracked] = await Promise.all([campaignLinks(), trackedCampaignCodes()]);
+  const [links, tracked, usage, prices, netra] = await Promise.all([campaignLinks(), trackedCampaignCodes(), recentUsage(), aiPrices(), keyUsage()]);
+  const ai = aiConfig();
+  const sum = usage ? summarizeUsage(prices.prices, usage) : null;
+  // Models to price: the configured ones, those used in the last 30 days, and those already priced.
+  const models = [...new Set([...(ai?.models ?? []), ...(sum?.byModel.map((m) => m.key) ?? []), ...Object.keys(prices.prices)])];
+  const usd = (n: number) => `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`;
+  const money = (s: UsageSum) => s.calls === 0 ? "–" : (s.unpriced > 0 && s.usd === 0) ? "–"
+    : `${usd(s.usd)}${prices.rate ? ` · Rp${fmtInt(Math.round(s.usd * prices.rate))}` : ""}${s.unpriced > 0 ? " *" : ""}`;
+  const tok = (n: number) => fmtInt(n);
 
   return (
     <>
@@ -83,6 +94,74 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <h2 className="card-title">{t("imp.title")}</h2>
             <p className="card-sub">{t("imp.adminCard")}</p>
             <p><Link href="/admin/sales">{t("imp.open")}</Link></p>
+          </article>
+
+          <article className="db-card" id="ai-usage">
+            <h2 className="card-title">{t("usage.title")}</h2>
+            <p className="card-sub">{t("usage.sub", { days: USAGE_DAYS })}</p>
+            {ok === "ai" && <p className="empty-ok" role="status">{t("usage.saved")}</p>}
+            {!ai && <p className="card-note">{t("usage.off")}</p>}
+            {!sum ? <p className="card-note">{t(hasDashboardDb() ? "usage.noTable" : "tabs.noDb")}</p> : sum.total.calls === 0 ? <p className="card-sub">{t("usage.none", { days: USAGE_DAYS })}</p> : (
+              <>
+                <div className="usage-stats">
+                  <p><span className="act-k">{t("usage.calls")}</span><b>{fmtInt(sum.total.calls)}</b>{sum.total.failed > 0 && <span className="card-note"> · {t("usage.failed", { n: fmtInt(sum.total.failed) })}</span>}</p>
+                  <p><span className="act-k">{t("usage.tokensIn")}</span><b>{tok(sum.total.prompt)}</b><span className="card-note"> · {t("usage.cachedOf", { n: tok(sum.total.cached) })}</span></p>
+                  <p><span className="act-k">{t("usage.tokensOut")}</span><b>{tok(sum.total.completion)}</b></p>
+                  <p><span className="act-k">{t("usage.cost")}</span><b>{money(sum.total)}</b></p>
+                </div>
+                {sum.total.unpriced > 0 && <p className="card-note">{t("usage.unpriced", { n: fmtInt(sum.total.unpriced) })}</p>}
+                {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k], ["usage.byDay", sum.byDay, (k: string) => k]] as const).map(([title, rows, label]) => (
+                  <div key={title} className="usage-table">
+                    <h3 className="panel-title">{t(title)}</h3>
+                    <table className="db-table">
+                      <thead><tr><th></th><th className="num">{t("usage.calls")}</th><th className="num">{t("usage.tokensIn")}</th><th className="num">{t("usage.tokensOut")}</th><th className="num">{t("usage.cost")}</th></tr></thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.key}>
+                            <td>{label(r.key)}</td>
+                            <td className="num" data-label={t("usage.calls")}>{fmtInt(r.calls)}{r.failed > 0 && <span className="card-note"> ({t("usage.failedShort", { n: r.failed })})</span>}</td>
+                            <td className="num" data-label={t("usage.tokensIn")}>{tok(r.prompt)}</td>
+                            <td className="num" data-label={t("usage.tokensOut")}>{tok(r.completion)}</td>
+                            <td className="num" data-label={t("usage.cost")}>{money(r)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+                <p className="card-note">{t("usage.estimate")}</p>
+              </>
+            )}
+            {netra && <p className="card-note">{t("usage.netra", { total: tok(netra.total), input: tok(netra.input), output: tok(netra.output), date: netra.asOf?.slice(0, 10) ?? "–" })}</p>}
+
+            <h3 className="panel-title">{t("usage.prices")}</h3>
+            <p className="card-sub">{t("usage.pricesSub")}</p>
+            {models.length === 0 ? <p className="card-note">{t("usage.noModels")}</p> : (
+              <table className="db-table">
+                <thead><tr><th>{t("usage.model")}</th><th>{t("usage.pIn")}</th><th>{t("usage.pCached")}</th><th>{t("usage.pOut")}</th><th></th></tr></thead>
+                <tbody>
+                  {models.map((m) => {
+                    const p = prices.prices[m];
+                    const f = `price-${m}`;
+                    return (
+                      <tr key={m}>
+                        <td>{m}<form id={f} action={saveAiPriceRow}><input type="hidden" name="model" value={m} /></form></td>
+                        <td data-label={t("usage.pIn")}><input form={f} name="input" className="price-in" inputMode="decimal" defaultValue={p?.input ?? ""} aria-label={`${m} ${t("usage.pIn")}`} /></td>
+                        <td data-label={t("usage.pCached")}><input form={f} name="cached" className="price-in" inputMode="decimal" defaultValue={p?.cached ?? ""} aria-label={`${m} ${t("usage.pCached")}`} /></td>
+                        <td data-label={t("usage.pOut")}><input form={f} name="output" className="price-in" inputMode="decimal" defaultValue={p?.output ?? ""} aria-label={`${m} ${t("usage.pOut")}`} /></td>
+                        <td className="num"><button form={f} type="submit" className="link-btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            <form action={saveAiRate} className="member-form">
+              <label className="field"><span className="filter-label">{t("usage.rate")}</span>
+                <input name="rate" inputMode="decimal" defaultValue={prices.rate ?? ""} placeholder="16000" /></label>
+              <button type="submit" className="btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button>
+            </form>
+            {prices.by && prices.at && <p className="card-note">{t("camp.pick.last", { by: prices.by, date: prices.at.toISOString().slice(0, 10) })}</p>}
           </article>
 
           <article className="db-card" id="campaigns">
