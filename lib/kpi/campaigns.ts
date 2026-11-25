@@ -70,3 +70,15 @@ export function campaignFunnelTotals(days: CohortDay[], campaignId: number): Rec
   for (const d of days) if (d.campaignId === campaignId) for (const s of COHORT_STAGES) t[s] += d[s];
   return t;
 }
+
+/** The /admin list: chosen links first, then most accounts first, then by code. */
+export function pickerOrder(list: CampaignLink[], chosen: string[]): CampaignLink[] {
+  const on = new Set(chosen);
+  return [...list].sort((a, b) => Number(on.has(b.code)) - Number(on.has(a.code)) || b.totals.accounts - a.totals.accounts || (a.code < b.code ? -1 : 1));
+}
+
+/** The program every link belongs to, or null when they differ (then each row names its own). */
+export function sharedProgram(list: CampaignLink[]): string | null {
+  const names = new Set(list.map((c) => c.program.name));
+  return names.size === 1 ? [...names][0] : null;
+}

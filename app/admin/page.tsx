@@ -7,7 +7,7 @@ import { aiConfig } from "@/lib/ai/chat";
 import { summarizeUsage, type UsageSum } from "@/lib/ai/usage";
 import { USAGE_DAYS, keyUsage, recentUsage } from "@/lib/ai/usage-store";
 import { campaignLinks } from "@/lib/launchpad/api";
-import { MAX_TRACKED } from "@/lib/kpi/campaigns";
+import { MAX_TRACKED, pickerOrder, sharedProgram } from "@/lib/kpi/campaigns";
 import { fmtInt } from "@/lib/format";
 import { TOGGLEABLE_TABS, canToggleTabs } from "@/lib/tabs";
 import { removeMember, saveAiPriceRow, saveAiRate, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
@@ -113,7 +113,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k], ["usage.byDay", sum.byDay, (k: string) => k]] as const).map(([title, rows, label]) => (
                   <div key={title} className="usage-table">
                     <h3 className="panel-title">{t(title)}</h3>
-                    <table className="db-table">
+                    <div className="table-wrap"><table className="db-table">
                       <thead><tr><th></th><th className="num">{t("usage.calls")}</th><th className="num">{t("usage.tokensIn")}</th><th className="num">{t("usage.tokensOut")}</th><th className="num">{t("usage.cost")}</th></tr></thead>
                       <tbody>
                         {rows.map((r) => (
@@ -126,7 +126,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   </div>
                 ))}
                 <p className="card-note">{t("usage.estimate")}</p>
@@ -137,7 +137,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <h3 className="panel-title">{t("usage.prices")}</h3>
             <p className="card-sub">{t("usage.pricesSub")}</p>
             {models.length === 0 ? <p className="card-note">{t("usage.noModels")}</p> : (
-              <table className="db-table">
+              <div className="table-wrap"><table className="db-table">
                 <thead><tr><th>{t("usage.model")}</th><th>{t("usage.pIn")}</th><th>{t("usage.pCached")}</th><th>{t("usage.pOut")}</th><th></th></tr></thead>
                 <tbody>
                   {models.map((m) => {
@@ -154,7 +154,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             )}
             <form action={saveAiRate} className="member-form">
               <label className="field"><span className="filter-label">{t("usage.rate")}</span>
@@ -170,20 +170,34 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             {ok === "campaigns" && <p className="empty-ok" role="status">{t("camp.pick.saved")}</p>}
             {links.state !== "ok" ? <p className="card-note">{t(links.state === "off" ? "link.off" : "link.failed")}</p> : (
               <form action={saveTrackedCampaigns}>
-                <table className="db-table">
-                  <thead><tr><th></th><th>{t("camp.pick.code")}</th><th>{t("camp.pick.label")}</th><th>{t("camp.pick.program")}</th><th className="num">{t("camp.pick.accounts")}</th></tr></thead>
-                  <tbody>
-                    {links.list.map((c) => (
-                      <tr key={c.id}>
-                        <td><input type="checkbox" name="code" value={c.code} defaultChecked={tracked.codes.includes(c.code)} aria-label={c.code} disabled={!hasDashboardDb()} /></td>
-                        <td data-label={t("camp.pick.code")}><b>{c.code}</b>{!c.active && <> <span className="chip plain">{t("camp.pick.off")}</span></>}</td>
-                        <td data-label={t("camp.pick.label")}>{c.label ?? "–"}</td>
-                        <td data-label={t("camp.pick.program")}>{c.program.name}</td>
-                        <td className="num" data-label={t("camp.pick.accounts")}>{fmtInt(c.totals.accounts)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {(() => {
+                  const program = sharedProgram(links.list);
+                  const chosen = links.list.filter((c) => tracked.codes.includes(c.code)).length;
+                  return <p className="card-note">{program ? t("camp.pick.program1", { program }) : null} {t("camp.pick.count", { n: chosen, max: MAX_TRACKED })}</p>;
+                })()}
+                <div className="table-wrap">
+                  <table className="db-table pick-table">
+                    <thead><tr><th aria-label={t("camp.pick.show")}></th><th>{t("camp.pick.link")}</th><th className="num">{t("camp.pick.accounts")}</th></tr></thead>
+                    <tbody>
+                      {pickerOrder(links.list, tracked.codes).map((c) => {
+                        const id = `pick-${c.id}`;
+                        const program = sharedProgram(links.list);
+                        return (
+                          <tr key={c.id}>
+                            <td className="pick-box"><input id={id} type="checkbox" name="code" value={c.code} defaultChecked={tracked.codes.includes(c.code)} disabled={!hasDashboardDb()} /></td>
+                            <td className="pick-link" data-label={t("camp.pick.link")}>
+                              <label htmlFor={id}>
+                                <b>{c.code}</b>{!c.active && <> <span className="chip plain">{t("camp.pick.off")}</span></>}
+                                {(c.label || !program) && <span className="pick-sub">{[c.label, program ? null : c.program.name].filter(Boolean).join(" · ")}</span>}
+                              </label>
+                            </td>
+                            <td className="num" data-label={t("camp.pick.accounts")}>{fmtInt(c.totals.accounts)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
                 {!hasDashboardDb() ? <p className="card-note">{t("tabs.noDb")}</p>
                   : <button type="submit" className="btn">{t("camp.pick.save")}</button>}
                 {tracked.by && tracked.at && <p className="card-note">{t("camp.pick.last", { by: tracked.by, date: tracked.at.toISOString().slice(0, 10) })}</p>}
