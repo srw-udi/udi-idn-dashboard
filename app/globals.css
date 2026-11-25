@@ -589,6 +589,28 @@ span.task-check { cursor: default; }
 .task-body .card-note { margin-top: var(--s-1); }
 .set-title { font-size: var(--type-card); margin: 0; }
 
+/* Admin: AI usage */
+.usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s-4); margin: var(--s-4) 0; }
+.usage-stats p { margin: 0; display: grid; gap: var(--s-1); }
+.usage-stats b { font-size: var(--type-card); color: var(--ink); }
+.usage-table { margin-top: var(--s-5); }
+.price-in { border: 0; border-radius: var(--r-sm); background: var(--control); color: var(--ink); font: inherit; padding: 6px 8px; width: 90px; }
+
+/* Admin: campaign link picker — one cell for code and label, wraps inside the card */
+.pick-table td.pick-box { width: 36px; padding-right: 0; }
+.pick-table td.pick-box input { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.pick-table td.pick-link { white-space: normal; width: 100%; }
+.pick-table td.pick-link label { display: grid; gap: 2px; cursor: pointer; }
+.pick-table td.pick-link b { color: var(--ink); }
+.pick-sub { font-size: var(--type-caption); color: var(--muted); }
+@media (max-width: 720px) {
+  .pick-table tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); }
+  .pick-table tbody td.pick-box, .pick-table tbody td.pick-link, .pick-table tbody td.num { display: block; width: auto; padding: 0; text-align: left; }
+  .pick-table tbody td.pick-link::before, .pick-table tbody td.pick-box::before, .pick-table tbody td.num::before { content: none; }
+  .pick-table tbody td.num { font-weight: 700; color: var(--ink); }
+  .pick-table tbody td.num { text-align: right; }
+}
+
 /* Sales: HQ's sheet as the source (app/sales/HqView.tsx) */
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0; }
 .hq-owner { margin-top: var(--s-3); border-top: 1px solid var(--line); padding-top: var(--s-2); }

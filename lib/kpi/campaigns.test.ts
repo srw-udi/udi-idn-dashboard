@@ -2,7 +2,7 @@
 // Launchpad API, the learner funnel from the sign-up-day rows of the read-only count.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_TRACKED, TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, parseTrackedSetting, pickTracked, trackedCampaigns } from "./campaigns";
+import { MAX_TRACKED, TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, parseTrackedSetting, pickTracked, pickerOrder, sharedProgram, trackedCampaigns, groupByCode } from "./campaigns";
 import { totalsSince, type CohortDay } from "./cohort";
 
 const api = {
@@ -68,4 +68,43 @@ test("an admin's ticks: only codes the API knows, once each, in the API's order,
   const many = Array.from({ length: 9 }, (_, i) => ({ ...list[0], id: 100 + i, code: `C${i}` }));
   assert.equal(pickTracked(many.map((c) => c.code), many).length, MAX_TRACKED);
   assert.equal(MAX_TRACKED, 6);
+});
+
+test("the admin list: chosen links first, then by accounts, most first; ties by code", () => {
+  const list = parseCampaignList({ data: [
+    ...api.data,
+    { id: 30, code: "DSC-SPECIAL", label: "DSC Kusuma", active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 60, accounts: 45, joined: 40 } },
+    { id: 31, code: "AAA", label: null, active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 1, accounts: 1, joined: 1 } },
+  ] })!;
+  assert.deepEqual(pickerOrder(list, ["SQD-CHLG"]).map((c) => c.code), ["SQD-CHLG", "FRT-OCT-2026", "DSC-SPECIAL", "AAA", "IG-OCT"]);
+});
+
+test("one program for every link is named once instead of a column", () => {
+  const list = parseCampaignList(api)!;
+  assert.equal(sharedProgram(list.slice(1)), "AI Literacy Track");
+  assert.equal(sharedProgram(list), null);   // IG-OCT is in another program
+  assert.equal(sharedProgram([]), null);
+});
+
+test("one code = one campaign: links sharing a code (several programs) are added up", () => {
+  const raw = parseCampaignList({ data: [
+    ...api.data,
+    { id: 20, code: "FRT-EMAIL", label: "Pre campaign - Future Ready Talent - Email Univ", active: false, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 10, accounts: 2, joined: 2 } },
+    { id: 21, code: "FRT-EMAIL", label: "Ciputra FRT Email", active: true, program: { id: 12, name: "Action AI Startup University - Universitas Ciputra" }, totals: { opens: 5, accounts: 1, joined: 0 } },
+  ] })!;
+  const groups = groupByCode(raw);
+  assert.equal(groups.length, 4);
+  const frt = groups.find((g) => g.code === "FRT-EMAIL")!;
+  assert.deepEqual(frt.ids, [20, 21]);
+  assert.deepEqual(frt.totals, { opens: 15, accounts: 3, joined: 2 });
+  assert.equal(frt.label, "Pre campaign - Future Ready Talent - Email Univ");
+  assert.equal(frt.active, true);                                    // any link still on
+  assert.deepEqual(frt.programs.map((p) => p.id), [8, 12]);
+  assert.deepEqual(groups.find((g) => g.code === "SQD-CHLG")!.ids, [19]);
+  assert.equal(sharedProgram(groups.filter((g) => g.code !== "IG-OCT")), null);   // FRT-EMAIL spans two programs
+});
+
+test("a campaign's funnel adds up the rows of all its links", () => {
+  const rows = [day("2026-11-01", 20, 4, 2), day("2026-11-02", 21, 3, 1), day("2026-11-02", 14, 9, 9)];
+  assert.deepEqual(campaignFunnelTotals(rows, [20, 21]), { signups: 7, starters: 3, reachedS2: 3, finishers: 0, completers: 0 });
 });

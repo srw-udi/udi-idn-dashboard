@@ -3,7 +3,7 @@
 // server-side only. Kept for an hour: link opens move slowly and the funnel
 // beside them is counted twice a day anyway.
 import { unstable_cache } from "next/cache";
-import { launchpadApi, parseCampaignList, type CampaignLink } from "@/lib/kpi/campaigns";
+import { groupByCode, launchpadApi, parseCampaignList, type Campaign, type CampaignLink } from "@/lib/kpi/campaigns";
 
 async function fetchCampaigns(): Promise<CampaignLink[]> {
   const cfg = launchpadApi();
@@ -22,13 +22,14 @@ async function fetchCampaigns(): Promise<CampaignLink[]> {
 
 const cached = unstable_cache(fetchCampaigns, ["launchpad-campaigns-v1"], { revalidate: 3600, tags: ["launchpad-campaigns"] });
 
-export type CampaignLinks = { state: "off" } | { state: "failed" } | { state: "ok"; list: CampaignLink[] };
+/** Campaigns grouped by code (lib/kpi/campaigns.ts groupByCode): links sharing a code across programs are one. */
+export type CampaignLinks = { state: "off" } | { state: "failed" } | { state: "ok"; list: Campaign[] };
 
 /** The campaign links, or why there are none. Never throws: the page shows the rest. */
 export async function campaignLinks(): Promise<CampaignLinks> {
   if (!launchpadApi()) return { state: "off" };
   try {
-    return { state: "ok", list: await cached() };
+    return { state: "ok", list: groupByCode(await cached()) };
   } catch (e) {
     console.error("kpi: Launchpad campaigns failed", e);
     return { state: "failed" };

@@ -11,6 +11,8 @@
 //   Only aggregates go to the model: funnel totals, people lost per step,
 //   7-day counts. No person, no e-mail.
 //
+//   Campaign links chosen in /admin get their own actions, keys "link:CODE:issue".
+//
 // Pure: no Prisma, no fetch.
 import type { Action, Owner } from "./actions";
 import type { Combined } from "./combine";
@@ -40,15 +42,20 @@ const funnelOf = (c: Combined) => ({
   finished: c.finishers.total, completedWithCertificate: c.completers.total, workingProjectLink: c.validCompleters.total,
 });
 
-export function adviceInput(a: { t: string; all: ScopeIn; camp: ScopeIn | null; last7: Counts | null; previousSummary: string | null }) {
+type LinkIn = ScopeIn & { code: string; label: string | null };
+
+export function adviceInput(a: { t: string; all: ScopeIn; camp: ScopeIn | null; links: LinkIn[]; last7: Counts | null; previousSummary: string | null }) {
   const rows = (scope: Scope, s: ScopeIn | null) => (s?.actions ?? []).map((x) => ({
     key: `${scope}:${x.id}`, scope, step: MEANING[x.id], lost: x.n, of: x.base, lostRate: Math.round(x.rate * 1000) / 10,
     priority: x.priority, team: TEAM[x.owner],
   }));
   return {
     cutoffUtc: a.t,
-    funnel: { all: funnelOf(a.all.combined), camp: a.camp ? funnelOf(a.camp.combined) : null },
-    actions: [...rows("all", a.all), ...rows("camp", a.camp)],
+    funnel: {
+      all: funnelOf(a.all.combined), camp: a.camp ? funnelOf(a.camp.combined) : null,
+      links: a.links.map((l) => ({ code: l.code, label: l.label, ...funnelOf(l.combined) })),
+    },
+    actions: [...rows("all", a.all), ...rows("camp", a.camp), ...a.links.flatMap((l) => rows(`link:${l.code}`, l))],
     last7Days: a.last7,
     previousSummary: a.previousSummary,
   };
@@ -60,7 +67,7 @@ export function advicePrompt(input: AdviceInput): { system: string; user: string
   const system = [
     "You advise the Indonesia team of Action AI Track 1, a free online AI course for Indonesian university students (mostly on phones), on the Launchpad LMS plus the older Legacy LMS.",
     "The funnel: sign up → start a lesson → reach Session 2 → finish the course → complete with a certificate → submit a project link that works.",
-    "funnel.all is everyone; funnel.camp (when present) is only people who signed up since the internship campaign began. last7Days counts new sign-ups, starters and completers in the last 7 days.",
+    "funnel.all is everyone; funnel.camp (when present) is only people who signed up since the internship campaign began; funnel.links are the people who signed up through one campaign link each (code and label, e.g. a referral challenge), with keys link:CODE:step. Small link funnels (a few dozen people) call for direct, personal follow-up rather than broad campaigns. last7Days counts new sign-ups, starters and completers in the last 7 days.",
     "The actions are already computed and ranked by people lost; keep their order and do not add, merge or drop any.",
     "Write: summary (2–3 sentences: where the most people are lost right now, and the one thing that matters most this week; mention a change versus previousSummary when it is given) and, for every action key, one suggestion (1–2 sentences) the named team can do this week, concrete and specific to the numbers.",
     "Use only the numbers given. Say 'may' when something is a guess. No greetings, no emoji, no markdown.",

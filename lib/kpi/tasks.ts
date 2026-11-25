@@ -3,8 +3,9 @@
 // it off when done. Pure; the database side is lib/kpi/tasks-store.ts.
 import type { Owner } from "./actions";
 
-export type Scope = "all" | "camp";
-export const SCOPES: Scope[] = ["all", "camp"];
+/** all time, the internship campaign, or one campaign link ("link:SQD-CHLG"). */
+export type Scope = "all" | "camp" | `link:${string}`;
+export const isScope = (v: string): v is Scope => v === "all" || v === "camp" || /^link:[A-Za-z0-9_-]{1,40}$/.test(v);
 const ISSUES = ["start", "s1", "mid", "out"] as const;
 export type TaskIssue = (typeof ISSUES)[number];
 
@@ -33,7 +34,7 @@ export function parseTaskForm(v: Record<string, string | undefined>, pics: strin
   if (!title) errors.push("title");
   if (!pics.includes(pic)) errors.push("pic");
   if (errors.length) return { ok: false, errors };
-  const scope = (SCOPES as string[]).includes(str(v.scope)) ? (str(v.scope) as Scope) : null;
+  const scope = isScope(str(v.scope)) ? (str(v.scope) as Scope) : null;
   const issueId = (ISSUES as readonly string[]).includes(str(v.issueId)) ? (str(v.issueId) as TaskIssue) : null;
   return {
     ok: true,

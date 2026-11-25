@@ -4,7 +4,8 @@
 // Marketing = dinda, Education & Content = kusuma, the rest (Operations,
 // Partnerships) = sandy. Pure.
 import { combine, rankIssues, type Combined, type Issue, type IssueId } from "./combine";
-import { cohortMatches, toWeeks, totalsSince, type CohortDay } from "./cohort";
+import { cohortMatches, toWeeks, totalsSince, type CohortDay, type CohortStage } from "./cohort";
+import { campaignFunnelTotals } from "./campaigns";
 import { LEGACY } from "./legacy";
 import type { DailyRow, TrendKind } from "./trend";
 import type { QualityRow } from "@/lib/lms/figures";
@@ -38,19 +39,30 @@ export type ActionScope = { combined: Combined; issues: ReturnType<typeof rankIs
  * funnel. The campaign has no working-link check, so it ends at Completed.
  */
 export function actionScopes(q: Pick<QualityRow, "launchpad">, cohort: CohortDay[] | null): { all: ActionScope; camp: ActionScope | null } {
-  const scope = (combined: Combined): ActionScope => {
-    const issues = rankIssues(combined);
-    return { combined, issues, actions: nextActions(issues) };
-  };
-  const all = scope(combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality));
+  const all = scopeOf(combine({ ...q.launchpad, validCompleters: LEGACY.launchpadValidCompleters.value }, LEGACY.quality));
   if (!cohort || !cohortMatches(toWeeks(cohort), q.launchpad)) return { all, camp: null };
-  const tot = totalsSince(cohort, CAMPAIGN_START);
+  return { all, camp: scopeOf(launchpadOnly(totalsSince(cohort, CAMPAIGN_START))) };
+}
+
+const scopeOf = (combined: Combined): ActionScope => {
+  const issues = rankIssues(combined);
+  return { combined, issues, actions: nextActions(issues) };
+};
+
+/**
+ * A Launchpad-only funnel from sign-up-day totals (the internship campaign, a
+ * campaign link): no Legacy part, and no working-link check, so it ends at Completed.
+ */
+export function launchpadOnly(tot: Record<CohortStage, number>): Combined {
   const part = (n: number) => ({ launchpad: n, legacy: 0, adjustment: 0, total: n });
-  return {
-    all,
-    camp: scope({ signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
-      finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) }),
-  };
+  return { signups: part(tot.signups), starters: part(tot.starters), reachedS2: part(tot.reachedS2),
+    finishers: part(tot.finishers), completers: part(tot.completers), validCompleters: part(tot.completers), paired: part(0) };
+}
+
+/** Each tracked campaign link's funnel and next actions, from its sign-up-day rows; [] without rows. */
+export function linkScopes(cohort: CohortDay[] | null, links: { ids: number[]; code: string; label: string | null }[]): { code: string; label: string | null; scope: ActionScope }[] {
+  if (!cohort) return [];
+  return links.map((l) => ({ code: l.code, label: l.label, scope: scopeOf(launchpadOnly(campaignFunnelTotals(cohort, l.ids))) }));
 }
 
 /** People in the last `days` days up to and including `lastDay` (Jakarta dates), or null without daily data. */
