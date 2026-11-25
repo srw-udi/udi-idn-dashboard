@@ -2,7 +2,7 @@
 // Netra's published prices, and the 30-day summary on /admin.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { estimateUsd, parseKeyUsage, parsePriceForm, parsePrices, parseRate, parseUsage, priceFor, summarizeUsage, type Prices, type UsageRow } from "./usage";
+import { estimateUsd, parseKeyUsage, parsePriceForm, parsePrices, parseRate, parseUsage, priceFor, summarizeUsage, userSpend, type Prices, type UsageRow } from "./usage";
 
 test("tokens from a chat reply, cached and reasoning when the provider reports them", () => {
   assert.deepEqual(parseUsage({ usage: { prompt_tokens: 30, completion_tokens: 12, total_tokens: 42,
@@ -69,4 +69,21 @@ test("the rupiah rate an admin entered, or none", () => {
   assert.equal(parseRate("0"), null);
   assert.equal(parseRate(""), null);
   assert.equal(parseRate(null), null);
+});
+
+test("per person: calls and cost by user, and one user's spend today and this month in rupiah", () => {
+  const rows = [
+    row({ user: "dinda@udimpact.ai", feature: "chat", at: new Date("2026-11-25T02:00:00Z") }),
+    row({ user: "dinda@udimpact.ai", feature: "chat", at: new Date("2026-11-03T02:00:00Z") }),
+    row({ user: "dinda@udimpact.ai", feature: "chat", at: new Date("2026-10-30T02:00:00Z") }),
+    row({ user: "sandy@udimpact.ai", feature: "chat", at: new Date("2026-11-25T02:00:00Z") }),
+    row({ user: null }),
+  ];
+  const s = summarizeUsage(prices, rows);
+  assert.deepEqual(s.byUser.map((u) => [u.key, u.calls]), [["dinda@udimpact.ai", 3], ["sandy@udimpact.ai", 1]]);
+  const one = 0.0003 + 0.0006;   // 1000 in × 0.30 + 500 out × 1.20, per million
+  const sp = userSpend(prices, rows, "dinda@udimpact.ai", new Date("2026-11-25T09:00:00Z"));
+  assert.ok(Math.abs(sp.todayUsd - one) < 1e-12);
+  assert.ok(Math.abs(sp.monthUsd - 2 * one) < 1e-12);
+  assert.equal(sp.unpriced, false);
 });
