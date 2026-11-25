@@ -150,3 +150,25 @@ model ActionTask {
   @@index([status])
   @@map("action_tasks")
 }
+
+// One AI call (one model try) on the dashboard's provider key (lib/ai/usage.ts).
+// feature: advice | translate. Tokens as the reply reported them; no money:
+// the cost is estimated on /admin from the prices an admin enters.
+model AiUsage {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  feature    String
+  model      String
+  ok         Boolean
+  status     Int?
+  error      String?
+  prompt     Int      @default(0)
+  cached     Int      @default(0)
+  completion Int      @default(0)
+  reasoning  Int      @default(0)
+  ms         Int      @default(0)
+  requestId  String?  @map("request_id")
+
+  @@index([at])
+  @@map("ai_usage")
+}

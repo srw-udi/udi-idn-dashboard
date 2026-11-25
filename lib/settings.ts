@@ -6,6 +6,7 @@ import { parseHiddenCards, parseTargets, type SalesCard, type Targets } from "@/
 import { hasDashboardDb } from "@/lib/session";
 import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
 import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
+import { parsePrices, parseRate, type Price, type Prices } from "@/lib/ai/usage";
 
 const HIDDEN_TABS = "hidden_tabs";
 
@@ -91,4 +92,31 @@ export async function trackedCampaignCodes(): Promise<{ codes: string[]; by: str
 export async function saveTrackedCampaignCodes(codes: string[], by: string) {
   const value = JSON.stringify(codes);
   await prisma.setting.upsert({ where: { key: TRACKED_CAMPAIGNS_KEY }, create: { key: TRACKED_CAMPAIGNS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// AI prices (USD per million tokens, per model) and the rupiah rate, for the
+// estimated cost of AI usage on /admin (lib/ai/usage.ts). Admins enter them.
+const AI_PRICES_KEY = "ai_prices";
+const IDR_PER_USD_KEY = "idr_per_usd";
+
+export async function aiPrices(): Promise<{ prices: Prices; rate: number | null; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { prices: {}, rate: null, by: null, at: null };
+  const [p, r] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: AI_PRICES_KEY } }),
+    prisma.setting.findUnique({ where: { key: IDR_PER_USD_KEY } }),
+  ]);
+  const last = [p, r].filter((x) => !!x).sort((a, b) => +b!.updatedAt - +a!.updatedAt)[0];
+  return { prices: parsePrices(p?.value ?? null), rate: parseRate(r?.value ?? null), by: last?.updatedBy ?? null, at: last?.updatedAt ?? null };
+}
+
+export async function saveAiPrice(model: string, price: Price | null, by: string) {
+  const { prices } = await aiPrices();
+  if (price) prices[model] = price; else delete prices[model];
+  const value = JSON.stringify(prices);
+  await prisma.setting.upsert({ where: { key: AI_PRICES_KEY }, create: { key: AI_PRICES_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+export async function saveIdrPerUsd(rate: number | null, by: string) {
+  const value = rate === null ? "" : String(rate);
+  await prisma.setting.upsert({ where: { key: IDR_PER_USD_KEY }, create: { key: IDR_PER_USD_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }

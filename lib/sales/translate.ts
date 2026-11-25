@@ -4,6 +4,7 @@
 // AI_API_KEY, optional AI_FALLBACK_MODEL); without it the button says so.
 // Server-only: the key never reaches the browser.
 import { aiConfig, chatJson } from "@/lib/ai/chat";
+import { usageRecorder } from "@/lib/ai/usage-store";
 import { readTranslation, type TabLang } from "./tabs";
 
 export const canTranslate = () => aiConfig() !== null;
@@ -28,7 +29,8 @@ export async function translateTabName(name: string, from: TabLang, context: Rec
     `The label was written in ${LANG_NAME[from]}: "${name}".\n` +
     `For reference, the tab's original label in each language is: English "${context.en}", Indonesian "${context.id}", Korean "${context.ko}".\n` +
     `Return the new label in all three languages; keep the ${LANG_NAME[from]} one exactly as written.`;
-  const { model, json } = await chatJson(cfg, SYSTEM, user, { maxTokens: 512, timeoutMs: 30_000 });
+  const usage = usageRecorder("translate");
+  const { model, json } = await chatJson(cfg, SYSTEM, user, { maxTokens: 512, timeoutMs: 30_000, onAttempt: usage.onAttempt }).finally(usage.flush);
   const names = readTranslation(json, from, name);
   if (!names) throw new Error(`AI reply had no usable {en, id, ko} (${model})`);
   return names;
