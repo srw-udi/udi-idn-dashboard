@@ -1,8 +1,9 @@
 // lib/sales/store.ts — sales deals in the dashboard database (Prisma). The rules
 // live in lib/sales/deals.ts; this file only reads and writes, and writes every
 // change to sales_events in the same transaction.
+import { countSigned } from "./partners";
 import { prisma } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, stageRank, toDeal, type DealRow, type GlobalPart, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
 import { summaryFromGroups, type ListQuery } from "./list";
@@ -51,19 +52,29 @@ export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<
   return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: !!r.archivedAt })), total };
 }
 
-/** The cards and counts of one pipeline (not archived), plus deals per pipeline for the tabs. */
+/**
+ * The cards and counts of one pipeline (not archived), plus deals per pipeline
+ * for the tabs. Partners at 05_Drop are not counted anywhere (members asked),
+ * and partners count signed MoUs (lib/sales/partners.ts).
+ */
 export async function pipelineStats(pipeline: string) {
-  const live = { pipeline, archivedAt: null };
-  const [byStatus, bySegment, byPic, money, perPipeline, leadsOn] = await Promise.all([
+  const live = { pipeline, archivedAt: null, ...(pipeline === "partners" ? { statusId: { not: "drop" } } : {}) };
+  const dropSql = pipeline === "partners" ? Prisma.sql`AND status_id <> 'drop'` : Prisma.empty;
+  const [byStatus, bySegment, byPic, money, perPipeline, leadsOn, mou] = await Promise.all([
     prisma.salesDeal.groupBy({ by: ["statusId"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["segment"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["picName"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["statusId", "grantCurrency"], where: { ...live, grantAmount: { not: null } }, _sum: { grantAmount: true } }),
-    prisma.salesDeal.groupBy({ by: ["pipeline"], where: { archivedAt: null }, _count: { _all: true } }),
+    prisma.salesDeal.groupBy({ by: ["pipeline"], where: { archivedAt: null, NOT: { pipeline: "partners", statusId: "drop" } }, _count: { _all: true } }),
     // "Leads on" lives in details (JSON), which groupBy cannot reach.
     prisma.$queryRaw<{ label: string; status_id: string; n: number }[]>`
       SELECT coalesce(details->>'leadsOn', '') AS label, status_id, count(*)::int AS n
-      FROM sales_deals WHERE pipeline = ${pipeline} AND archived_at IS NULL GROUP BY 1, 2`,
+      FROM sales_deals WHERE pipeline = ${pipeline} AND archived_at IS NULL ${dropSql} GROUP BY 1, 2`,
+    pipeline === "partners"
+      ? prisma.$queryRaw<{ mou: string; n: number }[]>`
+          SELECT coalesce(details->>'mou', '') AS mou, count(*)::int AS n
+          FROM sales_deals WHERE pipeline = 'partners' AND archived_at IS NULL AND status_id <> 'drop' GROUP BY 1`
+      : Promise.resolve([]),
   ]);
   const counted = <T,>(rows: T[], label: (r: T) => string, n: (r: T) => number) =>
     rows.map((r) => ({ label: label(r), count: n(r) }))
@@ -77,6 +88,7 @@ export async function pipelineStats(pipeline: string) {
     pics: counted(byPic, (g) => g.picName, (g) => g._count._all),
     weeks: weeklyRows(leadsOn.map((g) => ({ label: g.label, statusId: g.status_id, n: g.n }))),
     perPipeline: Object.fromEntries(perPipeline.map((g) => [g.pipeline, g._count._all])) as Record<string, number>,
+    mouSigned: pipeline === "partners" ? countSigned(mou) : null,
   };
 }
 

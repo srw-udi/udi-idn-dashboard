@@ -195,8 +195,12 @@ function PipelineCards({ q, stats, hidden, t, lang }: { q: ListQuery; stats: Sta
         <div className="stat-grid">
           <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFootDb")} />
           <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFootDb")} />
-          <Stat label={t("sales.k.won")} value={fmtInt(s.totals.won)} />
-          {q.pipeline === "rfps" && s.money.length > 0
+          {stats.mouSigned !== null
+            // Partners count signed MoUs (the MoU column), not won deals
+            ? <Stat label={t("sales.k.mouSigned")} value={fmtInt(stats.mouSigned)} foot={t("sales.k.mouSignedFoot")} />
+            : <Stat label={t("sales.k.won")} value={fmtInt(s.totals.won)} />}
+          {q.pipeline === "partners" ? null   // partners at 05_Drop are not counted
+          : q.pipeline === "rfps" && s.money.length > 0
             ? <Stat label={t("sales.k.money")} small value={s.money.filter((m) => m.open).map((m) => money(m, m.open, lang))}
                     foot={t("sales.k.moneyFoot", { won: s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" · ") || "–" })} />
             : <Stat label={t("sales.k.dropped")} value={fmtInt(s.totals.dropped)} />}
