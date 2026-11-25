@@ -25,6 +25,7 @@ import { campaignFunnelTotals, trackedCampaigns } from "@/lib/kpi/campaigns";
 import { campaignLinks, type CampaignLinks } from "@/lib/launchpad/api";
 import { addTask, markTask } from "@/app/task-actions";
 import { regenerateAdvice } from "@/app/advice-actions";
+import { PendingButton } from "@/components/PendingButton";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
 import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
@@ -708,7 +709,7 @@ function AiSummary({ advice, state, admin, outcome, t, lang }: { advice: StoredA
           <div><h2 className="card-title">{t("ai.title")} <span className="chip plain ai-chip">{t("ai.badge")}</span></h2></div>
           {admin && state === "waiting" && (
             <form action={regenerateAdvice}>
-              <button type="submit" className="btn btn-inline btn-quiet" title={t("ai.regenerateHint")}>{t(advice ? "ai.regenerate" : "ai.generate")}</button>
+              <PendingButton label={t(advice ? "ai.regenerate" : "ai.generate")} pendingLabel={t("ai.generating")} title={t("ai.regenerateHint")} />
             </form>
           )}
         </div>
