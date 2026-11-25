@@ -1,8 +1,10 @@
 // lib/tabs.ts — the tab bar: Action AI (live, at "/"), Sales (live) and the
 // v0.3 draft's dummy tabs, and which of them are hidden. Every tab can be
 // hidden, as long as one stays shown; Priorities and Sprint start hidden.
-// Only sandy@udimpact.ai may show or hide them. Pure.
+// Their order and names are set too (lib/tab-names.ts, app_settings top_tabs).
+// Only sandy@udimpact.ai may change any of it. Pure.
 import { normalizeEmail } from "./access";
+import { parseNamedTabs, type NamedTabs } from "./tab-names";
 
 /**
  * The draft's tabs in its order. "sales" is live: app/sales/page.tsx takes
@@ -42,12 +44,22 @@ export function checkTabChange(hidden: readonly ToggleableTab[], tab: Toggleable
   return hide && visibleTabs(toggleTab(hidden, tab, true)).length === 0 ? "last_tab" : null;
 }
 
-export const visibleTabs = (hidden: readonly string[]): ToggleableTab[] => ALL_TABS.filter((t) => !hidden.includes(t));
+/** The bar's order and custom names (stored JSON; null = built-in). */
+export type TopTabs = NamedTabs<ToggleableTab>;
+export function parseTopTabs(raw: string | null): TopTabs {
+  let j: { order?: unknown; names?: unknown; stale?: unknown } = {};
+  try { j = raw ? JSON.parse(raw) : {}; } catch { j = {}; }
+  return parseNamedTabs(j, ALL_TABS);
+}
+
+/** The shown tabs, in the stored order (the built-in one by default). */
+export const visibleTabs = (hidden: readonly string[], order: readonly ToggleableTab[] = ALL_TABS): ToggleableTab[] =>
+  order.filter((t) => !hidden.includes(t));
 
 export const tabHref = (tab: ToggleableTab) => (tab === "kpi" ? "/" : `/${tab}`);
 
-/** Where "/" and the logo lead: Action AI while shown, else the first shown tab. */
-export const homeHref = (hidden: readonly string[]) => tabHref(visibleTabs(hidden)[0] ?? "kpi");
+/** Where the logo and /tabs lead: the first shown tab in the stored order. */
+export const homeHref = (hidden: readonly string[], order: readonly ToggleableTab[] = ALL_TABS) => tabHref(visibleTabs(hidden, order)[0] ?? "kpi");
 
 export const visibleDummyViews = (hidden: readonly string[]): DummyView[] => DUMMY_VIEWS.filter((v) => !hidden.includes(v));
 

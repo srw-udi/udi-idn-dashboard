@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { parseSalesTabs, type SalesTabs } from "@/lib/sales/tabs";
 import { parseHiddenCards, parseTargets, type SalesCard, type Targets } from "@/lib/sales/prefs";
 import { hasDashboardDb } from "@/lib/session";
-import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
+import { hiddenFromEnv, parseHidden, parseTopTabs, type ToggleableTab, type TopTabs } from "@/lib/tabs";
 import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
 import { parsePrices, parseRate, type Price, type Prices } from "@/lib/ai/usage";
 import { parseCaps, type Caps } from "@/lib/ai/chat-rules";
@@ -24,6 +24,19 @@ export async function saveHiddenTabs(hidden: ToggleableTab[], by: string) {
     create: { key: HIDDEN_TABS, value, updatedBy: by },
     update: { value, updatedBy: by },
   });
+}
+
+// The tab bar's order and custom names (lib/tabs.ts). Only sandy@ changes them.
+const TOP_TABS = "top_tabs";
+
+export async function topTabs(): Promise<TopTabs> {
+  if (!hasDashboardDb()) return parseTopTabs(null);
+  return parseTopTabs((await prisma.setting.findUnique({ where: { key: TOP_TABS } }))?.value ?? null);
+}
+
+export async function saveTopTabs(tabs: TopTabs, by: string) {
+  const value = JSON.stringify(tabs);
+  await prisma.setting.upsert({ where: { key: TOP_TABS }, create: { key: TOP_TABS, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
 
 // The rupiah → KRW rate for the Global report (lib/sales/global.ts). Members

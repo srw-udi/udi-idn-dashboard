@@ -1,4 +1,4 @@
-// lib/sales/translate.ts — translates a Sales tab name a member typed into the
+// lib/sales/translate.ts — translates a tab name (Sales tabs, the tab bar) typed into the
 // other dashboard languages (English, Indonesian, Korean), for an admin to apply.
 // Uses the dashboard's AI provider (lib/ai/chat.ts: AI_BASE_URL, AI_MODEL,
 // AI_API_KEY, optional AI_FALLBACK_MODEL); without it the button says so.
@@ -12,7 +12,7 @@ export const canTranslate = () => aiConfig() !== null;
 const LANG_NAME: Record<TabLang, string> = { en: "English", id: "Indonesian", ko: "Korean" };
 
 const SYSTEM =
-  "You translate short navigation tab labels for an internal sales dashboard used by a team in Indonesia and their head office in Korea. " +
+  "You translate short navigation tab labels for an internal dashboard (sales, programs, projects) used by a team in Indonesia and their head office in Korea. " +
   "Keep each label as short as the original (at most 40 characters), in the register a dashboard tab uses. " +
   "Keep product names, codes and abbreviations (such as MQL, SQL, HQ, RFP) as they are. " +
   'Answer with one JSON object only: {"en": "...", "id": "...", "ko": "..."}.';
