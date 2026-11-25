@@ -9,6 +9,7 @@
 // Server-only: the key never reaches the browser. Every model try is reported
 // through onAttempt, for the usage log on /admin (lib/ai/usage.ts).
 import { parseUsage, type Tokens } from "./usage";
+import { readSse } from "./stream";
 
 type Env = Record<string, string | undefined>;
 export type AiConfig = { baseUrl: string; models: string[]; key: string };
@@ -100,6 +101,71 @@ export async function chatJson(
       if (!res) note({ model, ok: false, status: null, error: String(e).slice(0, 200), tokens: null, ms: Date.now() - started, requestId: null });
       throw e;
     }
+  }
+  throw new Error(reason);
+}
+
+/**
+ * A streamed answer (the dashboard chat): yields text as it arrives, then
+ * returns the model, the finish reason and the usage (asked for with
+ * stream_options.include_usage; null when the provider does not send it).
+ * Falls back to the next model on 429, 5xx or a timeout before the first
+ * byte; once text has started, an error ends the stream. Every try is
+ * reported through onAttempt, like chatJson.
+ */
+export async function* chatStream(
+  cfg: AiConfig, messages: { role: "system" | "user" | "assistant"; content: string }[],
+  opts: { maxTokens?: number; signal?: AbortSignal; onAttempt?: (a: ChatAttempt) => void } = {},
+): AsyncGenerator<string, { model: string; finish: string | null; tokens: Tokens | null }> {
+  const note = (a: ChatAttempt) => { try { opts.onAttempt?.(a); } catch { /* the log never breaks a call */ } };
+  let reason = "no model";
+  for (const model of cfg.models) {
+    const started = Date.now();
+    let res: Response;
+    try {
+      res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}`, Accept: "text/event-stream" },
+        body: JSON.stringify({ model, temperature: 0.3, max_tokens: opts.maxTokens ?? 4096, stream: true, stream_options: { include_usage: true }, messages }),
+        signal: opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000),
+      });
+    } catch (e) {
+      reason = e instanceof Error && e.name === "TimeoutError" ? `AI provider timed out (${model})` : String(e).slice(0, 200);
+      note({ model, ok: false, status: null, error: reason, tokens: null, ms: Date.now() - started, requestId: null });
+      if (opts.signal?.aborted) throw e;
+      continue;
+    }
+    const requestId = res.headers.get("x-request-id");
+    if (!res.ok || !res.body) {
+      reason = `AI provider answered ${res.status} (${model})`;
+      note({ model, ok: false, status: res.status, error: reason, tokens: null, ms: Date.now() - started, requestId });
+      if (res.status === 429 || res.status >= 500) continue;
+      break;
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", finish: string | null = null, tokens: Tokens | null = null, error: string | null = null;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const r = readSse(buf + dec.decode(value, { stream: true }));
+        buf = r.rest;
+        finish = r.finish ?? finish;
+        tokens = r.usage ?? tokens;
+        for (const d of r.deltas) yield d;
+      }
+      const last = readSse(buf + "\n\n");
+      finish = last.finish ?? finish;
+      tokens = last.usage ?? tokens;
+      for (const d of last.deltas) yield d;
+    } catch (e) {
+      error = String(e).slice(0, 200);
+      throw e;
+    } finally {
+      note({ model, ok: !error && (finish === null || finish === "stop"), status: res.status, error: error ?? (finish && finish !== "stop" ? `stopped: ${finish}` : null), tokens, ms: Date.now() - started, requestId });
+    }
+    return { model, finish, tokens };
   }
   throw new Error(reason);
 }

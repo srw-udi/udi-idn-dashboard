@@ -121,7 +121,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   {netraToday && <p><span className="act-k">{t("usage.netraToday")}</span><b>{tok(netraToday.total)}</b>{netraToday.partial && <span className="stat-sub">{t("usage.since", { hm: wib(netraToday.since) })}</span>}</p>}
                 </div>
                 {sum.total.unpriced > 0 && <p className="card-note">{t("usage.unpriced", { n: fmtInt(sum.total.unpriced) })}</p>}
-                {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k]] as const).map(([title, rows, label]) => (
+                {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k], ...(sum.byUser.length ? [["usage.byUser", sum.byUser, (k: string) => k.split("@")[0]] as const] : [])] as const).map(([title, rows, label]) => (
                   <div key={title} className="usage-table">
                     <h3 className="panel-title">{t(title)}</h3>
                     <div className="table-wrap"><table className="db-table usage-grid">

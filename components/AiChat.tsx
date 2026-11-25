@@ -1,0 +1,180 @@
+"use client";
+// The dashboard chat: a round button at the bottom right for members (editors
+// and admins), a panel that asks /api/chat about the dashboard's data, answers
+// streamed and shown as Markdown (lib/ai/markdown.ts, React elements only), and
+// what each answer and the person's use cost in rupiah. The conversation lives
+// in this browser tab (sessionStorage).
+import { useEffect, useRef, useState } from "react";
+import { parseInline, parseMarkdown } from "@/lib/ai/markdown";
+
+export type ChatStrings = {
+  open: string; close: string; title: string; sub: string; newChat: string; placeholder: string; send: string; stop: string;
+  thinking: string; suggestions: string[]; error: string; off: string; you: string;
+  costAnswer: string; costNoPrice: string; spend: string; spendNoRate: string; spendUnpriced: string; stopped: string;
+};
+
+type Msg = { role: "user" | "assistant"; content: string; costIdr?: number | null; tokens?: number | null; error?: boolean; stopped?: boolean };
+type Spend = { todayIdr: number | null; monthIdr: number | null; unpriced: boolean; rateSet: boolean };
+
+const KEY = "idn-ai-chat-v1";
+const rp = (n: number) => "Rp" + n.toLocaleString("id-ID");
+const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+
+function Inline({ text }: { text: string }) {
+  return <>{parseInline(text).map((p, i) => p.t === "b" ? <strong key={i}>{p.v}</strong> : p.t === "i" ? <em key={i}>{p.v}</em> : p.t === "code" ? <code key={i}>{p.v}</code> : <span key={i}>{p.v}</span>)}</>;
+}
+
+function Markdown({ text }: { text: string }) {
+  return (
+    <div className="md">
+      {parseMarkdown(text).map((b, i) => {
+        if (b.type === "h") return b.level <= 2 ? <h4 key={i}><Inline text={b.text} /></h4> : <h5 key={i}><Inline text={b.text} /></h5>;
+        if (b.type === "p") return <p key={i}>{b.text.split("\n").map((l, j) => <span key={j}>{j > 0 && <br />}<Inline text={l} /></span>)}</p>;
+        if (b.type === "ul") return <ul key={i}>{b.items.map((x, j) => <li key={j}><Inline text={x} /></li>)}</ul>;
+        if (b.type === "ol") return <ol key={i}>{b.items.map((x, j) => <li key={j}><Inline text={x} /></li>)}</ol>;
+        if (b.type === "code") return <pre key={i}><code>{b.text}</code></pre>;
+        const [head, ...rows] = b.rows;
+        return (
+          <div className="md-table" key={i}>
+            <table>
+              {head && <thead><tr>{head.map((c, j) => <th key={j}><Inline text={c} /></th>)}</tr></thead>}
+              <tbody>{rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}><Inline text={c} /></td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
+  const [open, setOpen] = useState(false);
+  // The panel starts closed, so the saved conversation is not in the first render (no hydration mismatch).
+  const [msgs, setMsgs] = useState<Msg[]>(() => {
+    try { return typeof window === "undefined" ? [] : (JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as Msg[]); } catch { return []; }
+  });
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [spend, setSpend] = useState<Spend | null>(null);
+  const [on, setOn] = useState(true);
+  const abort = useRef<AbortController | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(KEY, JSON.stringify(msgs.slice(-30))); } catch { /* private mode */ }
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [msgs]);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.focus();
+    fetch("/api/chat").then((r) => r.json()).then((j) => { setOn(j.on !== false); if (j.spend) setSpend(j.spend); }).catch(() => {});
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [open]);
+
+  async function ask(question: string) {
+    const q = question.trim();
+    if (!q || busy) return;
+    const history: Msg[] = [...msgs.filter((m) => !m.error), { role: "user", content: q }];
+    setMsgs([...history, { role: "assistant", content: "" }]);
+    setInput("");
+    setBusy(true);
+    const ctl = new AbortController();
+    abort.current = ctl;
+    const patch = (f: (m: Msg) => Msg) => setMsgs((all) => [...all.slice(0, -1), f(all[all.length - 1])]);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+        body: JSON.stringify({ lang, messages: history.map(({ role, content }) => ({ role, content })) }),
+      });
+      if (!res.ok || !res.body) throw new Error(res.status === 503 ? "off" : "failed");
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const l of lines) {
+          if (!l.trim()) continue;
+          const ev = JSON.parse(l);
+          if (ev.d) patch((m) => ({ ...m, content: m.content + ev.d }));
+          if (ev.error) throw new Error(ev.error);
+          if (ev.done) {
+            const tok = ev.tokens ? ev.tokens.prompt + ev.tokens.completion : null;
+            patch((m) => ({ ...m, costIdr: ev.costIdr, tokens: tok, stopped: ev.finish === "length" }));
+            if (ev.spend) setSpend(ev.spend);
+          }
+        }
+      }
+    } catch (e) {
+      if (ctl.signal.aborted) patch((m) => ({ ...m, stopped: true }));
+      else { if ((e as Error).message === "off") setOn(false); patch((m) => ({ ...m, error: true })); }
+    } finally {
+      setBusy(false);
+      abort.current = null;
+    }
+  }
+
+  const spendLine = spend
+    ? !spend.rateSet ? s.spendNoRate
+    : fill(s.spend, { today: rp(spend.todayIdr ?? 0), month: rp(spend.monthIdr ?? 0) }) + (spend.unpriced ? " " + s.spendUnpriced : "")
+    : null;
+
+  return (
+    <>
+      {!open && (
+        <button type="button" className="chat-fab" onClick={() => setOpen(true)} aria-label={s.open} title={s.open}>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z" /><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+          </svg>
+          <span>AI</span>
+        </button>
+      )}
+      {open && (
+        <section className="chat-panel" role="dialog" aria-label={s.title}>
+          <header className="chat-head">
+            <div><h2>{s.title}</h2><p>{s.sub}</p></div>
+            <div className="chat-head-btns">
+              {msgs.length > 0 && <button type="button" className="chat-link" onClick={() => { abort.current?.abort(); setMsgs([]); }}>{s.newChat}</button>}
+              <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={s.close}>×</button>
+            </div>
+          </header>
+          <div className="chat-list" ref={list} aria-live="polite">
+            {msgs.length === 0 && (
+              <div className="chat-empty">
+                {!on && <p className="chat-error">{s.off}</p>}
+                {s.suggestions.map((q) => <button key={q} type="button" className="chat-suggest" onClick={() => ask(q)} disabled={!on}>{q}</button>)}
+              </div>
+            )}
+            {msgs.map((m, i) => m.role === "user" ? (
+              <div key={i} className="chat-msg chat-user"><span className="sr-only">{s.you}: </span>{m.content}</div>
+            ) : (
+              <div key={i} className="chat-msg chat-ai">
+                {m.content ? <Markdown text={m.content} /> : !m.error && <p className="chat-thinking"><span className="spinner" aria-hidden="true" /> {s.thinking}</p>}
+                {m.error && <p className="chat-error">{on ? s.error : s.off}</p>}
+                {m.stopped && <p className="chat-note">{s.stopped}</p>}
+                {m.content && !busy || i < msgs.length - 1 ? (
+                  m.costIdr != null ? <p className="chat-note">{fill(s.costAnswer, { idr: rp(m.costIdr), tokens: (m.tokens ?? 0).toLocaleString("id-ID") })}</p>
+                  : m.tokens != null ? <p className="chat-note">{fill(s.costNoPrice, { tokens: m.tokens.toLocaleString("id-ID") })}</p> : null
+                ) : null}
+              </div>
+            ))}
+          </div>
+          <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(input); }}>
+            <textarea ref={box} value={input} onChange={(e) => setInput(e.target.value)} placeholder={s.placeholder} rows={2} disabled={!on}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); } }} aria-label={s.placeholder} />
+            {busy
+              ? <button type="button" className="btn btn-inline btn-quiet" onClick={() => abort.current?.abort()}>{s.stop}</button>
+              : <button type="submit" className="btn btn-inline" disabled={!input.trim() || !on}>{s.send}</button>}
+          </form>
+          {spendLine && <p className="chat-spend">{spendLine}</p>}
+        </section>
+      )}
+    </>
+  );
+}

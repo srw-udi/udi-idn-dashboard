@@ -10,6 +10,7 @@ import { homeHref, tabHref, visibleTabs } from "@/lib/tabs";
 import { THEMES, type Theme } from "@/lib/theme";
 import { getTheme } from "@/lib/theme-cookie";
 import { TabNav } from "./TabNav";
+import { AiChat, type ChatStrings } from "./AiChat";
 
 type Props = { lang: Lang; user?: Viewer | null };
 
@@ -82,6 +83,18 @@ export async function Header({ lang, user }: Props) {
         </div>
       </header>
       {tabs.length > 0 && <TabNav tabs={tabs} label={t("nav.tabsLabel")} />}
+      {/* The AI chat: members only (editors and admins), like /api/chat. */}
+      {user && !user.anonymous && can(user.role, "edit") && <AiChat lang={lang} s={chatStrings(t)} />}
     </>
   );
+}
+
+function chatStrings(t: ReturnType<typeof translator>): ChatStrings {
+  return {
+    open: t("chat.open"), close: t("chat.close"), title: t("chat.title"), sub: t("chat.sub"), newChat: t("chat.new"),
+    placeholder: t("chat.placeholder"), send: t("chat.send"), stop: t("chat.stop"), thinking: t("chat.thinking"),
+    suggestions: [t("chat.q1"), t("chat.q2"), t("chat.q3"), t("chat.q4")], error: t("chat.error"), off: t("chat.off"), you: t("chat.you"),
+    costAnswer: t("chat.costAnswer"), costNoPrice: t("chat.costNoPrice"), spend: t("chat.spend"), spendNoRate: t("chat.spendNoRate"),
+    spendUnpriced: t("chat.spendUnpriced"), stopped: t("chat.stopped"),
+  };
 }

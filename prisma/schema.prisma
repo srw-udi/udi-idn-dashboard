@@ -152,7 +152,7 @@ model ActionTask {
 }
 
 // One AI call (one model try) on the dashboard's provider key (lib/ai/usage.ts).
-// feature: advice | translate. Tokens as the reply reported them; no money:
+// feature: advice | translate | chat. Tokens as the reply reported them; no money:
 // the cost is estimated on /admin from the prices an admin enters.
 model AiUsage {
   id         String   @id @default(cuid())
@@ -168,7 +168,9 @@ model AiUsage {
   reasoning  Int      @default(0)
   ms         Int      @default(0)
   requestId  String?  @map("request_id")
+  user       String?  @map("user_email")              // who asked (the chat); null for cron / system calls
 
   @@index([at])
+  @@index([user, at])
   @@map("ai_usage")
 }

@@ -9,7 +9,7 @@ import { parseKeyUsage, type Feature, type UsageRow } from "./usage";
 import { netraDaily, parseReadings, recordReading, type NetraDay } from "./netra-daily";
 
 /** onAttempt for chatJson, and flush() to await the writes before the request ends. */
-export function usageRecorder(feature: Feature) {
+export function usageRecorder(feature: Feature, user: string | null = null) {
   const writes: Promise<unknown>[] = [];
   return {
     onAttempt(a: ChatAttempt) {
@@ -18,7 +18,7 @@ export function usageRecorder(feature: Feature) {
         data: {
           feature, model: a.model, ok: a.ok, status: a.status, error: a.error?.slice(0, 300) ?? null,
           prompt: a.tokens?.prompt ?? 0, cached: a.tokens?.cached ?? 0, completion: a.tokens?.completion ?? 0, reasoning: a.tokens?.reasoning ?? 0,
-          ms: a.ms, requestId: a.requestId,
+          ms: a.ms, requestId: a.requestId, user,
         },
       }).catch((e) => console.error("ai: usage not recorded", e)));
     },
@@ -34,7 +34,7 @@ export async function recentUsage(now = new Date()): Promise<UsageRow[] | null> 
   try {
     return await prisma.aiUsage.findMany({
       where: { at: { gte: new Date(now.getTime() - USAGE_DAYS * 864e5) } },
-      select: { at: true, feature: true, model: true, ok: true, prompt: true, cached: true, completion: true, reasoning: true, ms: true },
+      select: { at: true, feature: true, model: true, ok: true, prompt: true, cached: true, completion: true, reasoning: true, ms: true, user: true },
       orderBy: { at: "desc" }, take: 5000,
     });
   } catch (e) {
@@ -83,4 +83,15 @@ export async function keyUsage(): Promise<{ lifetime: Awaited<ReturnType<typeof 
     console.error("ai: key usage failed", e);
     return null;
   }
+}
+
+/** One person's chat rows this month (Jakarta), for their spend in the chat panel. */
+export async function userUsageThisMonth(user: string, now = new Date()): Promise<UsageRow[]> {
+  if (!hasDashboardDb()) return [];
+  const jakarta = new Date(now.getTime() + 7 * 3600e3);
+  const monthStart = new Date(Date.UTC(jakarta.getUTCFullYear(), jakarta.getUTCMonth(), 1) - 7 * 3600e3);
+  return prisma.aiUsage.findMany({
+    where: { user, at: { gte: monthStart } },
+    select: { at: true, feature: true, model: true, ok: true, prompt: true, cached: true, completion: true, reasoning: true, ms: true, user: true },
+  });
 }

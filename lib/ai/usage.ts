@@ -11,7 +11,7 @@ export type Tokens = { prompt: number; cached: number; completion: number; reaso
 /** USD per million tokens. `cached` is the price of cached input (part of prompt). */
 export type Price = { input: number; cached: number; output: number };
 export type Prices = Record<string, Price>;
-export type Feature = "advice" | "translate";
+export type Feature = "advice" | "translate" | "chat";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
@@ -87,7 +87,7 @@ export function parseKeyUsage(body: unknown): { input: number; output: number; c
   return { ...out, asOf: typeof b.as_of === "string" ? b.as_of : null };
 }
 
-export type UsageRow = Tokens & { at: Date; feature: string; model: string; ok: boolean; ms: number };
+export type UsageRow = Tokens & { at: Date; feature: string; model: string; ok: boolean; ms: number; user?: string | null };
 
 export type UsageSum = { key: string; calls: number; failed: number; prompt: number; cached: number; completion: number; usd: number; unpriced: number };
 
@@ -103,13 +103,13 @@ const dayOf = (d: Date) => new Date(d.getTime() + 7 * 3600e3).toISOString().slic
  */
 export function summarizeUsage(prices: Prices, rows: UsageRow[]) {
   const total = empty("total");
-  const groups = { byFeature: new Map<string, UsageSum>(), byModel: new Map<string, UsageSum>(), byDay: new Map<string, UsageSum>() };
+  const groups = { byFeature: new Map<string, UsageSum>(), byModel: new Map<string, UsageSum>(), byDay: new Map<string, UsageSum>(), byUser: new Map<string, UsageSum>() };
   for (const r of rows) {
     const p = priceFor(prices, r.model);
     const usd = p ? estimateUsd(r, p) : 0;
     const unpriced = !p && r.prompt + r.completion > 0 ? 1 : 0;
     const keys: [UsageSum, ...UsageSum[]] = [total,
-      ...([["byFeature", r.feature], ["byModel", r.model], ["byDay", dayOf(r.at)]] as const).map(([g, k]) => {
+      ...([["byFeature", r.feature], ["byModel", r.model], ["byDay", dayOf(r.at)], ...(r.user ? [["byUser", r.user] as const] : [])] as const).map(([g, k]) => {
         const m = groups[g];
         if (!m.has(k)) m.set(k, empty(k));
         return m.get(k)!;
@@ -121,5 +121,22 @@ export function summarizeUsage(prices: Prices, rows: UsageRow[]) {
     }
   }
   const byKey = (m: Map<string, UsageSum>) => [...m.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
-  return { total, byFeature: byKey(groups.byFeature), byModel: byKey(groups.byModel), byDay: byKey(groups.byDay).reverse() };
+  return { total, byFeature: byKey(groups.byFeature), byModel: byKey(groups.byModel), byDay: byKey(groups.byDay).reverse(), byUser: byKey(groups.byUser) };
+}
+
+/** One person's estimated spend today and this month (Jakarta), for the chat panel. */
+export function userSpend(prices: Prices, rows: UsageRow[], user: string, now: Date) {
+  const today = dayOf(now), month = today.slice(0, 7);
+  let todayUsd = 0, monthUsd = 0, unpriced = false;
+  for (const r of rows) {
+    if (r.user !== user) continue;
+    const d = dayOf(r.at);
+    if (d.slice(0, 7) !== month) continue;
+    const p = priceFor(prices, r.model);
+    if (!p) { unpriced ||= r.prompt + r.completion > 0; continue; }
+    const usd = estimateUsd(r, p);
+    monthUsd += usd;
+    if (d === today) todayUsd += usd;
+  }
+  return { todayUsd, monthUsd, unpriced };
 }
