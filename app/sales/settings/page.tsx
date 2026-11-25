@@ -12,7 +12,7 @@ import { SALES_CARDS } from "@/lib/sales/prefs";
 import { fmtInt } from "@/lib/format";
 import { TAB_LANGS, type SalesTab } from "@/lib/sales/tabs";
 import { canTranslate } from "@/lib/sales/translate";
-import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTargets, translateSalesTabs } from "./actions";
+import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTabAudience, setSalesTargets, translateSalesTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
             {ok === "translated" ? <p className="ok" role="status">{t("sales.tabs.translated")}</p> : ok && ok !== "targets" && <p className="ok" role="status">{t("admin.saved")}</p>}
 
             <table className="db-table tabs-table">
-              <thead><tr><th>{t("sales.tabs.order")}</th><th>{t("sales.tabs.name", { lang: LANG_LABEL[lang] })}</th><th>{t("sales.tabs.others")}</th></tr></thead>
+              <thead><tr><th>{t("sales.tabs.order")}</th><th>{t("sales.tabs.name", { lang: LANG_LABEL[lang] })}</th><th>{t("sales.tabs.others")}</th><th>{t("sales.aud.col")}</th></tr></thead>
               <tbody>
                 {tabs.order.map((tab, i) => (
                   <tr key={tab}>
@@ -85,6 +85,15 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
                           </span>
                         ))}
                       </span>
+                    </td>
+                    <td data-label={t("sales.aud.col")}>
+                      {(() => { const only = tabs.membersOnly.includes(tab); return (
+                        <form action={setSalesTabAudience} className="plan-form">
+                          <input type="hidden" name="tab" value={tab} /><input type="hidden" name="only" value={only ? "0" : "1"} />
+                          {only ? <span className="chip plain plan-tag is-warn">{t("sales.aud.members")}</span> : <span>{t("sales.aud.everyone")}</span>}
+                          <button className="btn btn-inline btn-quiet">{t(only ? "sales.aud.open" : "sales.aud.close")}</button>
+                        </form>
+                      ); })()}
                     </td>
                   </tr>
                 ))}

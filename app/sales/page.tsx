@@ -23,7 +23,7 @@ import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standa
 import { HqView, type HqData } from "./HqView";
 import { krwRate, salesCards, salesTabs, salesTargets } from "@/lib/settings";
 import type { SalesCard } from "@/lib/sales/prefs";
-import { homeOf, tabLabel, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
+import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
 import { WeekView } from "./WeekView";
@@ -58,10 +58,13 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const t = translator(lang);
   const editor = can(user.role, "edit");
   const [{ tabs }, cards, { targets }] = await Promise.all([salesTabs(), salesCards(), salesTargets()]);
-  // /sales with no view opens the first tab (members order them in /sales/settings)
-  const parsed = { ...parseListQuery(sp), ...(typeof sp.view === "string" ? {} : tabQuery(homeOf(tabs, editor))) };
-  // the plan page is for members; anyone else lands on this week's list
-  const q: ListQuery = { ...parsed, ...(editor ? {} : { archived: false, view: parsed.view === "plan" ? "week" : parsed.view }) };
+  // /sales with no view opens the first tab this person may see (members order
+  // them in /sales/settings and choose which ones HQ's viewers see)
+  const home = homeOf(tabs, editor);
+  const asked = parseListQuery(sp);
+  const parsed = typeof sp.view === "string" && canSeeTab(tabs, tabOf(asked), editor) ? asked : { ...asked, ...(home ? tabQuery(home) : {}) };
+  const q: ListQuery = editor ? parsed : { ...parsed, archived: false };
+  if (!home) return <NoTabs lang={lang} user={user} t={t} />;   // every tab is members-only
   const canMine = editor;   // PICs are members, so only they have "my leads"
   const mine = canMine && q.mine ? user.email : null;
 
@@ -370,5 +373,15 @@ function HqNote({ s, admin, t }: { s: Exclude<HqLoad, { state: "ok" }>; admin: b
     <p className="alert" role="alert">
       {t(`sales.hq.err.${s.reason}` as Key, { email: s.serviceEmail })}
     </p>
+  );
+}
+
+/** HQ's viewers when members have made every Sales tab members-only. */
+function NoTabs({ lang, user, t }: { lang: Lang; user: Parameters<typeof Header>[0]["user"]; t: T }) {
+  return (
+    <>
+      <Header lang={lang} user={user} />
+      <main className="db-main"><div className="db-inner"><p className="card-sub">{t("sales.aud.none")}</p></div></main>
+    </>
   );
 }
