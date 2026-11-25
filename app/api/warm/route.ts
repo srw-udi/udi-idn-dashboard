@@ -3,9 +3,11 @@
 // KST, just after each post (vercel.json; Hobby allows each job once a day) and,
 // for hourly freshness, by any external scheduler with `Authorization: Bearer $CRON_SECRET`.
 // Then the AI suggestions for that post, once per post (lib/kpi/advice-store.ts);
-// a failed try is retried by the next call after 10 minutes.
+// a failed try is retried by the next call after 10 minutes. Then a reading of
+// Netra's lifetime count, so every day has one even when nobody opens /admin.
 import { latestRun } from "@/lib/kpi/run";
 import { ensureAdvice } from "@/lib/kpi/advice-store";
+import { keyUsage } from "@/lib/ai/usage-store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -20,5 +22,6 @@ export async function GET(req: Request) {
   const advice = run?.source === "live"
     ? await ensureAdvice(run).catch((e) => { console.error("kpi: AI advice failed", e); return "failed" as const; })
     : "off";
-  return Response.json({ ok: true, t: run?.snapshot.t ?? null, source: run?.source ?? null, advice, ms: Date.now() - started });
+  const netra = await keyUsage();
+  return Response.json({ ok: true, t: run?.snapshot.t ?? null, source: run?.source ?? null, advice, netra: netra ? "read" : "off", ms: Date.now() - started });
 }

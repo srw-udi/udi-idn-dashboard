@@ -621,6 +621,17 @@ span.task-check { cursor: default; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-right-color: currentColor; opacity: 0.5; } }
 
+/* Admin: AI usage — tidy stats and tables */
+.usage-stats p { align-content: start; }
+.stat-sub { font-size: var(--type-caption); color: var(--muted); }
+.usage-grid td.cell-wrap { white-space: normal; min-width: 140px; }
+@media (min-width: 769px) { .usage-grid td.num, .usage-grid th.num { width: 1%; } }
+.money { display: inline-grid; justify-items: end; line-height: 1.35; }
+.money-idr { font-size: var(--type-caption); color: var(--muted); white-space: nowrap; }
+.usage-prices { margin-top: var(--s-6); }
+.usage-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.usage-stats .money { justify-items: start; }
+.nowrap { white-space: nowrap; }
 /* Sales: HQ's sheet as the source (app/sales/HqView.tsx) */
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0; }
 .hq-owner { margin-top: var(--s-3); border-top: 1px solid var(--line); padding-top: var(--s-2); }

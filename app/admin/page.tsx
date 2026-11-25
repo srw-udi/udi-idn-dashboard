@@ -30,9 +30,19 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   // Models to price: the configured ones, those used in the last 30 days, and those already priced.
   const models = [...new Set([...(ai?.models ?? []), ...(sum?.byModel.map((m) => m.key) ?? []), ...Object.keys(prices.prices)])];
   const usd = (n: number) => `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`;
-  const money = (s: UsageSum) => s.calls === 0 ? "–" : (s.unpriced > 0 && s.usd === 0) ? "–"
-    : `${usd(s.usd)}${prices.rate ? ` · Rp${fmtInt(Math.round(s.usd * prices.rate))}` : ""}${s.unpriced > 0 ? " *" : ""}`;
+  // USD on one line, rupiah under it (when a rate is set); * = some calls have no price yet.
+  const money = (s: UsageSum) => s.calls === 0 || (s.unpriced > 0 && s.usd === 0) ? "–" : (
+    <span className="money">{usd(s.usd)}{s.unpriced > 0 && " *"}{prices.rate ? <span className="money-idr">Rp{fmtInt(Math.round(s.usd * prices.rate))}</span> : null}</span>
+  );
   const tok = (n: number) => fmtInt(n);
+  const wib = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(11, 16);
+  // By Jakarta day: our log and Netra's own count side by side, every day either has, newest first.
+  const logDays = new Map((sum?.byDay ?? []).map((d) => [d.key, d]));
+  const netraDays = new Map((netra?.daily ?? []).map((d) => [d.day, d]));
+  const days = [...new Set([...logDays.keys(), ...netraDays.keys()])].sort().reverse().slice(0, USAGE_DAYS)
+    .map((day) => ({ day, log: logDays.get(day) ?? null, nd: netraDays.get(day) ?? null }));
+  // "Today" = the Jakarta day of the latest Netra reading.
+  const netraToday = netra ? netraDays.get(new Date(new Date(netra.lifetime.fetchedAt).getTime() + 7 * 3600e3).toISOString().slice(0, 10)) ?? null : null;
 
   return (
     <>
@@ -104,22 +114,23 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             {!sum ? <p className="card-note">{t(hasDashboardDb() ? "usage.noTable" : "tabs.noDb")}</p> : sum.total.calls === 0 ? <p className="card-sub">{t("usage.none", { days: USAGE_DAYS })}</p> : (
               <>
                 <div className="usage-stats">
-                  <p><span className="act-k">{t("usage.calls")}</span><b>{fmtInt(sum.total.calls)}</b>{sum.total.failed > 0 && <span className="card-note"> · {t("usage.failed", { n: fmtInt(sum.total.failed) })}</span>}</p>
-                  <p><span className="act-k">{t("usage.tokensIn")}</span><b>{tok(sum.total.prompt)}</b><span className="card-note"> · {t("usage.cachedOf", { n: tok(sum.total.cached) })}</span></p>
+                  <p><span className="act-k">{t("usage.calls")}</span><b>{fmtInt(sum.total.calls)}</b>{sum.total.failed > 0 && <span className="stat-sub">{t("usage.failed", { n: fmtInt(sum.total.failed) })}</span>}</p>
+                  <p><span className="act-k">{t("usage.tokensIn")}</span><b>{tok(sum.total.prompt)}</b>{sum.total.cached > 0 && <span className="stat-sub">{t("usage.cachedOf", { n: tok(sum.total.cached) })}</span>}</p>
                   <p><span className="act-k">{t("usage.tokensOut")}</span><b>{tok(sum.total.completion)}</b></p>
                   <p><span className="act-k">{t("usage.cost")}</span><b>{money(sum.total)}</b></p>
+                  {netraToday && <p><span className="act-k">{t("usage.netraToday")}</span><b>{tok(netraToday.total)}</b>{netraToday.partial && <span className="stat-sub">{t("usage.since", { hm: wib(netraToday.since) })}</span>}</p>}
                 </div>
                 {sum.total.unpriced > 0 && <p className="card-note">{t("usage.unpriced", { n: fmtInt(sum.total.unpriced) })}</p>}
-                {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k], ["usage.byDay", sum.byDay, (k: string) => k]] as const).map(([title, rows, label]) => (
+                {([["usage.byFeature", sum.byFeature, (k: string) => t(`usage.feature.${k}` as Key)], ["usage.byModel", sum.byModel, (k: string) => k]] as const).map(([title, rows, label]) => (
                   <div key={title} className="usage-table">
                     <h3 className="panel-title">{t(title)}</h3>
-                    <div className="table-wrap"><table className="db-table">
+                    <div className="table-wrap"><table className="db-table usage-grid">
                       <thead><tr><th></th><th className="num">{t("usage.calls")}</th><th className="num">{t("usage.tokensIn")}</th><th className="num">{t("usage.tokensOut")}</th><th className="num">{t("usage.cost")}</th></tr></thead>
                       <tbody>
                         {rows.map((r) => (
                           <tr key={r.key}>
-                            <td>{label(r.key)}</td>
-                            <td className="num" data-label={t("usage.calls")}>{fmtInt(r.calls)}{r.failed > 0 && <span className="card-note"> ({t("usage.failedShort", { n: r.failed })})</span>}</td>
+                            <td className="cell-wrap">{label(r.key)}</td>
+                            <td className="num" data-label={t("usage.calls")}><span>{fmtInt(r.calls)}{r.failed > 0 && <span className="card-note nowrap"> ({t("usage.failedShort", { n: r.failed })})</span>}</span></td>
                             <td className="num" data-label={t("usage.tokensIn")}>{tok(r.prompt)}</td>
                             <td className="num" data-label={t("usage.tokensOut")}>{tok(r.completion)}</td>
                             <td className="num" data-label={t("usage.cost")}>{money(r)}</td>
@@ -132,9 +143,29 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <p className="card-note">{t("usage.estimate")}</p>
               </>
             )}
-            {netra && <p className="card-note">{t("usage.netra", { total: tok(netra.total), input: tok(netra.input), output: tok(netra.output), date: netra.asOf?.slice(0, 10) ?? "–" })}</p>}
+            {days.length > 0 && (
+              <div className="usage-table">
+                <h3 className="panel-title">{t("usage.byDay")}</h3>
+                <div className="table-wrap"><table className="db-table usage-grid">
+                  <thead><tr><th></th><th className="num">{t("usage.calls")}</th><th className="num">{t("usage.tokensLog")}</th><th className="num">{t("usage.tokensNetra")}</th><th className="num">{t("usage.cost")}</th></tr></thead>
+                  <tbody>
+                    {days.map(({ day, log, nd }) => (
+                      <tr key={day}>
+                        <td>{day}</td>
+                        <td className="num" data-label={t("usage.calls")}><span>{log ? fmtInt(log.calls) : "–"}{log && log.failed > 0 && <span className="card-note nowrap"> ({t("usage.failedShort", { n: log.failed })})</span>}</span></td>
+                        <td className="num" data-label={t("usage.tokensLog")}>{log ? tok(log.prompt + log.completion) : "–"}</td>
+                        <td className="num" data-label={t("usage.tokensNetra")}>{nd ? <span className="money">{tok(nd.total)}{nd.partial && <span className="money-idr">{t("usage.since", { hm: wib(nd.since) })}</span>}</span> : "–"}</td>
+                        <td className="num" data-label={t("usage.cost")}>{log ? money(log) : "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table></div>
+                <p className="card-note">{t("usage.dayNote")}</p>
+              </div>
+            )}
+            {netra && <p className="card-note">{t("usage.netra", { total: tok(netra.lifetime.total), input: tok(netra.lifetime.input), output: tok(netra.lifetime.output), date: netra.lifetime.asOf?.slice(0, 10) ?? "–" })}</p>}
 
-            <h3 className="panel-title">{t("usage.prices")}</h3>
+            <h3 className="panel-title usage-prices">{t("usage.prices")}</h3>
             <p className="card-sub">{t("usage.pricesSub")}</p>
             {models.length === 0 ? <p className="card-note">{t("usage.noModels")}</p> : (
               <div className="table-wrap"><table className="db-table">
