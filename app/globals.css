@@ -679,3 +679,14 @@ span.task-check { cursor: default; }
   .chat-fab { right: 16px; bottom: 16px; }
   .chat-panel { right: 0; bottom: 0; width: 100vw; height: 92vh; border-radius: var(--r-lg) var(--r-lg) 0 0; }
 }
+
+/* Chat history (components/AiChat.tsx) */
+.chat-history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.chat-history li { display: flex; align-items: center; gap: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 6px 4px 0; }
+.chat-history li.is-open { border-color: var(--accent); }
+.chat-thread { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 8px 12px; cursor: pointer; }
+.chat-thread-title { font-size: var(--type-small); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-thread .chat-note { margin: 0; }
+.chat-del { flex: none; }
+.usage-grid .price-in { width: 150px; }
+.caps-table { margin-top: var(--s-5); }

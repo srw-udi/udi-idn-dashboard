@@ -174,3 +174,17 @@ model AiUsage {
   @@index([user, at])
   @@map("ai_usage")
 }
+
+// The dashboard chat's history: a person's newest 5 chats (lib/ai/chat-rules.ts).
+// messages = [{ role: "user" | "assistant", content, costIdr? }].
+model ChatThread {
+  id        String   @id @default(cuid())
+  user      String   @map("user_email")
+  title     String
+  messages  Json     @default("[]")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([user, updatedAt])
+  @@map("chat_threads")
+}

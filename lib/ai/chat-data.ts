@@ -24,7 +24,8 @@ const funnel = (s: ActionScope) => ({
 });
 const actions = (s: ActionScope) => s.actions.map((a) => ({ loss: a.id, lost: a.n, of: a.base, ratePct: Math.round(a.rate * 1000) / 10, priority: a.priority, owner: a.owner }));
 
-export async function chatData(): Promise<Record<string, unknown>> {
+/** `asker` (lower-cased e-mail) marks their own tasks and deals as mine; no e-mail is put in the data. */
+export async function chatData(asker: string | null = null): Promise<Record<string, unknown>> {
   const missing: string[] = [];
   const quiet = <T,>(what: string) => (e: unknown): T | null => { console.error(`chat: ${what} failed`, e); missing.push(what); return null; };
 
@@ -35,7 +36,7 @@ export async function chatData(): Promise<Record<string, unknown>> {
     hasDashboardDb() ? prisma.salesDeal.findMany({
       where: { archivedAt: null },
       select: { pipeline: true, org: true, segment: true, statusId: true, picName: true, details: true, projectName: true, budgetLocal: true, winRate: true,
-        followUpOn: true, endOn: true, leadCreatedOn: true, clientType: true, country: true, leadChannel: true, grantAmount: true, grantCurrency: true, peakRank: true, updatedAt: true },
+        followUpOn: true, endOn: true, leadCreatedOn: true, clientType: true, country: true, leadChannel: true, grantAmount: true, grantCurrency: true, peakRank: true, updatedAt: true, picEmail: true },
     }).catch(quiet<never[]>("Sales deals")) : null,
   ]);
 
@@ -64,8 +65,8 @@ export async function chatData(): Promise<Record<string, unknown>> {
     };
   }
   if (links.state === "ok") out.allCampaignLinks = links.list.map((c) => ({ code: c.code, label: c.label, active: c.active, programs: c.programs.map((p) => p.name), ...c.totals }));
-  if (tasks) out.teamTasks = tasks.filter((x) => x.status === "open").map((x) => ({ title: x.title, pic: x.pic.split("@")[0], from: x.scope ? `${x.scope}:${x.issueId ?? ""}` : null, since: x.createdAt.toISOString().slice(0, 10) }));
-  if (deals) out.sales = salesForAi(deals);
+  if (tasks) out.teamTasks = tasks.filter((x) => x.status === "open").map((x) => ({ title: x.title, detail: x.detail.slice(0, 300) || undefined, pic: x.pic.split("@")[0], mine: asker !== null && x.pic === asker ? true : undefined, from: x.scope ? `${x.scope}:${x.issueId ?? ""}` : null, since: x.createdAt.toISOString().slice(0, 10) }));
+  if (deals) out.sales = salesForAi(deals, asker);
   if (missing.length) out.notAvailableNow = missing;
   out.owners = { dinda: "Marketing", kusuma: "Education & Content", sandy: "Operations & Partnerships" };
   return out;

@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { hiddenTabs, saveAiPrice, saveHiddenTabs, saveIdrPerUsd, saveTrackedCampaignCodes } from "@/lib/settings";
+import { chatCaps, hiddenTabs, saveAiPrice, saveChatCaps, saveHiddenTabs, saveIdrPerUsd, saveTrackedCampaignCodes } from "@/lib/settings";
 import { parsePriceForm, parseRate } from "@/lib/ai/usage";
+import { parseCapForm } from "@/lib/ai/chat-rules";
 import { pickTracked } from "@/lib/kpi/campaigns";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { canToggleTabs, checkTabChange, isToggleableTab, toggleTab } from "@/lib/tabs";
@@ -91,4 +92,20 @@ export async function saveAiRate(formData: FormData) {
   if (raw && rate === null) return done("err=bad_price#ai-usage");
   await saveIdrPerUsd(rate, actor.email);
   done("ok=ai#ai-usage");
+}
+
+/** The daily AI chat limit in rupiah: the default for members (email blank) or one person's (blank = back to the default). Admins. */
+export async function saveChatCap(formData: FormData) {
+  const actor = await requireRole("admin");
+  if (!hasDashboardDb()) return done("err=no_db");
+  const r = parseCapForm(String(formData.get("idr") ?? ""));
+  if (!r.ok) return done("err=bad_cap#chat-caps");
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+  const caps = await chatCaps();
+  if (!email) caps.defaultIdr = r.idr;
+  else if (!(await listMembers()).some((m) => normalizeEmail(m.email) === email)) return done("err=bad_cap#chat-caps");
+  else if (r.idr === null) delete caps.people[email];
+  else caps.people[email] = r.idr;
+  await saveChatCaps(caps, actor.email);
+  done("ok=caps#chat-caps");
 }

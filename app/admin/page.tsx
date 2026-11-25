@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { aiPrices, hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { aiPrices, chatCaps, hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
 import { aiConfig } from "@/lib/ai/chat";
 import { summarizeUsage, type UsageSum } from "@/lib/ai/usage";
 import { USAGE_DAYS, keyUsage, recentUsage } from "@/lib/ai/usage-store";
@@ -10,17 +10,17 @@ import { campaignLinks } from "@/lib/launchpad/api";
 import { MAX_TRACKED, pickerOrder, sharedProgram } from "@/lib/kpi/campaigns";
 import { fmtInt } from "@/lib/format";
 import { TOGGLEABLE_TABS, canToggleTabs } from "@/lib/tabs";
-import { removeMember, saveAiPriceRow, saveAiRate, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
+import { removeMember, saveAiPriceRow, saveAiRate, saveChatCap, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price", "bad_cap"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
   const lang = await getLang();
   const t = translator(lang);
-  const members = await listMembers();
+  const [members, caps] = await Promise.all([listMembers(), chatCaps()]);
   const { ok, err } = await searchParams;
   const tabOwner = canToggleTabs(user.email);
   const hidden = tabOwner ? await hiddenTabs() : [];
@@ -104,6 +104,37 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <h2 className="card-title">{t("imp.title")}</h2>
             <p className="card-sub">{t("imp.adminCard")}</p>
             <p><Link href="/admin/sales">{t("imp.open")}</Link></p>
+          </article>
+
+          <article className="db-card" id="chat-caps">
+            <h2 className="card-title">{t("caps.title")}</h2>
+            <p className="card-sub">{t("caps.sub")}</p>
+            {ok === "caps" && <p className="empty-ok" role="status">{t("usage.saved")}</p>}
+            {!prices.rate && <p className="card-note">{t("caps.noRate")}</p>}
+            <form action={saveChatCap} className="member-form">
+              <input type="hidden" name="email" value="" />
+              <label className="field"><span className="filter-label">{t("caps.default")}</span>
+                <input name="idr" inputMode="numeric" defaultValue={caps.defaultIdr ?? ""} placeholder={t("caps.none")} /></label>
+              <button type="submit" className="btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button>
+            </form>
+            <div className="table-wrap caps-table"><table className="db-table usage-grid">
+              <thead><tr><th>{t("caps.person")}</th><th>{t("caps.daily")}</th><th></th></tr></thead>
+              <tbody>
+                {members.map((m) => {
+                  const f = `cap-${m.email}`;
+                  const own = caps.people[m.email.toLowerCase()];
+                  return (
+                    <tr key={m.email}>
+                      <td className="cell-wrap">{m.email.split("@")[0]}<span className="pick-sub"> · {t(`role.${m.role}` as Key)}</span>
+                        <form id={f} action={saveChatCap}><input type="hidden" name="email" value={m.email} /></form></td>
+                      <td data-label={t("caps.daily")}>{m.role === "admin" ? <span className="card-note">{t("caps.adminNone")}</span>
+                        : <input form={f} name="idr" className="price-in" inputMode="numeric" defaultValue={own ?? ""} placeholder={caps.defaultIdr !== null ? `${t("caps.useDefault")} (Rp${fmtInt(caps.defaultIdr)})` : t("caps.none")} aria-label={`${m.email} ${t("caps.daily")}`} />}</td>
+                      <td className="num">{m.role !== "admin" && <button form={f} type="submit" className="link-btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table></div>
           </article>
 
           <article className="db-card" id="ai-usage">

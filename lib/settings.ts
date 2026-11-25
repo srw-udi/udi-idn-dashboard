@@ -7,6 +7,7 @@ import { hasDashboardDb } from "@/lib/session";
 import { hiddenFromEnv, parseHidden, type ToggleableTab } from "@/lib/tabs";
 import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
 import { parsePrices, parseRate, type Price, type Prices } from "@/lib/ai/usage";
+import { parseCaps, type Caps } from "@/lib/ai/chat-rules";
 
 const HIDDEN_TABS = "hidden_tabs";
 
@@ -119,4 +120,18 @@ export async function saveAiPrice(model: string, price: Price | null, by: string
 export async function saveIdrPerUsd(rate: number | null, by: string) {
   const value = rate === null ? "" : String(rate);
   await prisma.setting.upsert({ where: { key: IDR_PER_USD_KEY }, create: { key: IDR_PER_USD_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// Daily AI chat limits in rupiah (lib/ai/chat-rules.ts): a default for members and
+// a figure per person. Admins set them in /admin and have no limit themselves.
+const CHAT_CAPS_KEY = "chat_caps";
+
+export async function chatCaps(): Promise<Caps> {
+  if (!hasDashboardDb()) return parseCaps(null);
+  return parseCaps((await prisma.setting.findUnique({ where: { key: CHAT_CAPS_KEY } }))?.value ?? null);
+}
+
+export async function saveChatCaps(caps: Caps, by: string) {
+  const value = JSON.stringify(caps);
+  await prisma.setting.upsert({ where: { key: CHAT_CAPS_KEY }, create: { key: CHAT_CAPS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }

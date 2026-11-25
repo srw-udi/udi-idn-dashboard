@@ -2,8 +2,9 @@
 // The dashboard chat: a round button at the bottom right for members (editors
 // and admins), a panel that asks /api/chat about the dashboard's data, answers
 // streamed and shown as Markdown (lib/ai/markdown.ts, React elements only), and
-// what each answer and the person's use cost in rupiah. The conversation lives
-// in this browser tab (sessionStorage).
+// what each answer and the person's use cost in rupiah, against their daily
+// limit (admins have none). The person's newest 5 chats are kept on the server
+// (History); the open one is also kept in this tab (sessionStorage).
 import { useEffect, useRef, useState } from "react";
 import { parseInline, parseMarkdown } from "@/lib/ai/markdown";
 
@@ -11,12 +12,17 @@ export type ChatStrings = {
   open: string; close: string; title: string; sub: string; newChat: string; placeholder: string; send: string; stop: string;
   thinking: string; suggestions: string[]; error: string; off: string; you: string;
   costAnswer: string; costNoPrice: string; spend: string; spendNoRate: string; spendUnpriced: string; stopped: string;
+  history: string; historyNote: string; historyEmpty: string; del: string; back: string;
+  capLine: string; capAdmin: string; capReached: string; capNoRate: string;
 };
 
 type Msg = { role: "user" | "assistant"; content: string; costIdr?: number | null; tokens?: number | null; error?: boolean; stopped?: boolean };
 type Spend = { todayIdr: number | null; monthIdr: number | null; unpriced: boolean; rateSet: boolean };
+type Cap = { idr: number | null; admin: boolean; allowed: boolean; remainingIdr: number | null; noRate?: boolean };
+type Thread = { id: string; title: string; updatedAt: string };
+type Saved = { threadId: string | null; msgs: Msg[] };
 
-const KEY = "idn-ai-chat-v1";
+const KEY = "idn-ai-chat-v2";
 const rp = (n: number) => "Rp" + n.toLocaleString("id-ID");
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
 
@@ -50,9 +56,14 @@ function Markdown({ text }: { text: string }) {
 export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
   const [open, setOpen] = useState(false);
   // The panel starts closed, so the saved conversation is not in the first render (no hydration mismatch).
-  const [msgs, setMsgs] = useState<Msg[]>(() => {
-    try { return typeof window === "undefined" ? [] : (JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as Msg[]); } catch { return []; }
+  const [saved] = useState<Saved>(() => {
+    try { return typeof window === "undefined" ? { threadId: null, msgs: [] } : (JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Saved) ?? { threadId: null, msgs: [] }; } catch { return { threadId: null, msgs: [] }; }
   });
+  const [msgs, setMsgs] = useState<Msg[]>(saved.msgs);
+  const [threadId, setThreadId] = useState<string | null>(saved.threadId);
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [cap, setCap] = useState<Cap | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [spend, setSpend] = useState<Spend | null>(null);
@@ -62,13 +73,13 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
   const box = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
-    try { sessionStorage.setItem(KEY, JSON.stringify(msgs.slice(-30))); } catch { /* private mode */ }
+    try { sessionStorage.setItem(KEY, JSON.stringify({ threadId, msgs: msgs.slice(-30) })); } catch { /* private mode */ }
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [msgs]);
+  }, [msgs, threadId]);
   useEffect(() => {
     if (!open) return;
     box.current?.focus();
-    fetch("/api/chat").then((r) => r.json()).then((j) => { setOn(j.on !== false); if (j.spend) setSpend(j.spend); }).catch(() => {});
+    fetch("/api/chat").then((r) => r.json()).then((j) => { setOn(j.on !== false); if (j.spend) setSpend(j.spend); if (j.cap) setCap(j.cap); if (j.threads) setThreads(j.threads); }).catch(() => {});
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
@@ -87,8 +98,14 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
     try {
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-        body: JSON.stringify({ lang, messages: history.map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ lang, threadId, messages: history.map(({ role, content }) => ({ role, content })) }),
       });
+      if (res.status === 429) {
+        const j = await res.json().catch(() => null);
+        if (j?.cap) setCap(j.cap);
+        if (j?.spend) setSpend(j.spend);
+        throw new Error("cap");
+      }
       if (!res.ok || !res.body) throw new Error(res.status === 503 ? "off" : "failed");
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -108,17 +125,36 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
             const tok = ev.tokens ? ev.tokens.prompt + ev.tokens.completion : null;
             patch((m) => ({ ...m, costIdr: ev.costIdr, tokens: tok, stopped: ev.finish === "length" }));
             if (ev.spend) setSpend(ev.spend);
+            if (ev.cap) setCap(ev.cap);
+            if (ev.threads) setThreads(ev.threads);
+            if (ev.threadId) setThreadId(ev.threadId);
           }
         }
       }
     } catch (e) {
       if (ctl.signal.aborted) patch((m) => ({ ...m, stopped: true }));
+      else if ((e as Error).message === "cap") setMsgs((all) => all.slice(0, -2));   // not asked: the limit is reached
       else { if ((e as Error).message === "off") setOn(false); patch((m) => ({ ...m, error: true })); }
     } finally {
       setBusy(false);
       abort.current = null;
     }
   }
+
+  function newChat() { abort.current?.abort(); setMsgs([]); setThreadId(null); setShowHistory(false); }
+  async function openThread(id: string) {
+    const j = await fetch(`/api/chat?thread=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => null);
+    if (j?.messages) { setMsgs(j.messages); setThreadId(id); setShowHistory(false); }
+  }
+  async function removeThread(id: string) {
+    const j = await fetch(`/api/chat?thread=${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) => r.json()).catch(() => null);
+    if (j?.threads) setThreads(j.threads);
+    if (id === threadId) { setMsgs([]); setThreadId(null); }
+  }
+  const blocked = cap !== null && !cap.allowed;
+  const capLine = !cap ? null : cap.admin ? s.capAdmin : cap.idr === null ? null : cap.noRate ? s.capNoRate
+    : fill(s.capLine, { cap: rp(cap.idr), left: rp(cap.remainingIdr ?? 0) });
+  const when = (iso: string) => new Date(iso).toLocaleString(lang === "ko" ? "ko-KR" : lang === "id" ? "id-ID" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 
   const spendLine = spend
     ? !spend.rateSet ? s.spendNoRate
@@ -140,15 +176,34 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
           <header className="chat-head">
             <div><h2>{s.title}</h2><p>{s.sub}</p></div>
             <div className="chat-head-btns">
-              {msgs.length > 0 && <button type="button" className="chat-link" onClick={() => { abort.current?.abort(); setMsgs([]); }}>{s.newChat}</button>}
+              <button type="button" className="chat-link" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>{showHistory ? s.back : `${s.history} (${threads.length}/5)`}</button>
+              {msgs.length > 0 && !showHistory && <button type="button" className="chat-link" onClick={newChat}>{s.newChat}</button>}
               <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={s.close}>×</button>
             </div>
           </header>
+          {showHistory ? (
+            <div className="chat-list chat-history">
+              <p className="chat-note">{s.historyNote}</p>
+              {threads.length === 0 ? <p className="chat-note">{s.historyEmpty}</p> : (
+                <ul>
+                  {threads.map((th) => (
+                    <li key={th.id} className={th.id === threadId ? "is-open" : undefined}>
+                      <button type="button" className="chat-thread" onClick={() => openThread(th.id)}>
+                        <span className="chat-thread-title">{th.title}</span>
+                        <span className="chat-note">{when(th.updatedAt)}</span>
+                      </button>
+                      <button type="button" className="chat-x chat-del" onClick={() => removeThread(th.id)} aria-label={`${s.del}: ${th.title}`} title={s.del}>×</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
           <div className="chat-list" ref={list} aria-live="polite">
             {msgs.length === 0 && (
               <div className="chat-empty">
                 {!on && <p className="chat-error">{s.off}</p>}
-                {s.suggestions.map((q) => <button key={q} type="button" className="chat-suggest" onClick={() => ask(q)} disabled={!on}>{q}</button>)}
+                {s.suggestions.map((q) => <button key={q} type="button" className="chat-suggest" onClick={() => ask(q)} disabled={!on || blocked}>{q}</button>)}
               </div>
             )}
             {msgs.map((m, i) => m.role === "user" ? (
@@ -164,15 +219,17 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
                 ) : null}
               </div>
             ))}
+            {blocked && cap?.idr != null && <p className="chat-error">{fill(s.capReached, { cap: rp(cap.idr) })}</p>}
           </div>
+          )}
           <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(input); }}>
-            <textarea ref={box} value={input} onChange={(e) => setInput(e.target.value)} placeholder={s.placeholder} rows={2} disabled={!on}
+            <textarea ref={box} value={input} onChange={(e) => setInput(e.target.value)} placeholder={s.placeholder} rows={2} disabled={!on || blocked}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); } }} aria-label={s.placeholder} />
             {busy
               ? <button type="button" className="btn btn-inline btn-quiet" onClick={() => abort.current?.abort()}>{s.stop}</button>
-              : <button type="submit" className="btn btn-inline" disabled={!input.trim() || !on}>{s.send}</button>}
+              : <button type="submit" className="btn btn-inline" disabled={!input.trim() || !on || blocked}>{s.send}</button>}
           </form>
-          {spendLine && <p className="chat-spend">{spendLine}</p>}
+          {(spendLine || capLine) && <p className="chat-spend">{[spendLine, capLine].filter(Boolean).join(" · ")}</p>}
         </section>
       )}
     </>
