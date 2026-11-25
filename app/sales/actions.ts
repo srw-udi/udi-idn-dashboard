@@ -2,7 +2,8 @@
 // Editing deals on /sales: editors and admins (lib/access.ts). Deleting is
 // admin-only; editors archive instead. Every change lands in sales_events.
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
 import { createDeal, deleteDeal, markContacted, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
@@ -98,4 +99,12 @@ export async function contactedLead(fd: FormData) {
   const id = String(fd.get("id") ?? "");
   if (hasDashboardDb() && id) await markContacted(id, user.email);
   revalidatePath("/sales");
+}
+
+/** "Reload from HQ's sheet": drops the cached tab so the next view reads it again. Members only. */
+export async function reloadHq() {
+  await requireRole("edit");
+  revalidateTag(HQ_TAG, { expire: 0 });
+  revalidatePath("/sales");
+  redirect("/sales?view=global&ok=reloaded");
 }

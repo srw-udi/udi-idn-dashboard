@@ -349,3 +349,31 @@ export async function markContacted(id: string, by: string): Promise<UpdateResul
     return "ok";
   });
 }
+
+// ---- Standard v0.4: the outreach list beside HQ's tab ----------------------------
+
+/**
+ * Contacted (Standard v0.4, Section 4) from the outreach list: every entry that
+ * reached 00 at some point, and those whose first contact the dashboard recorded
+ * inside the period (status changed away from prospect). Imported entries carry
+ * no contact date, so the period count covers contacts logged here only.
+ */
+export async function outreachContacted(p: { from: string; to: string }) {
+  const [total, inPeriod] = await Promise.all([
+    prisma.salesDeal.count({ where: { peakRank: { gte: 1 } } }),
+    prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT count(DISTINCT e.deal_id) AS n FROM sales_events e
+      WHERE e.kind = 'status' AND e.from_status = 'prospect'
+        AND (e.at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date BETWEEN ${p.from}::date AND ${p.to}::date`,
+  ]);
+  return { total, inPeriod: Number(inPeriod[0]?.n ?? 0) };
+}
+
+/** Outreach entries that ever replied: compared with HQ's tab (missingFromHq). */
+export async function repliedOutreach() {
+  return prisma.salesDeal.findMany({
+    where: { peakRank: { gte: 1 } },
+    select: { id: true, org: true, pipeline: true, statusId: true, peakRank: true, picName: true },
+    orderBy: [{ org: "asc" }],
+  });
+}

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { PAGE_SIZE, PER_PAGE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false, per: 10, gsort: "budget" });   // most complete first by default
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false, per: 10, gsort: "budget", period: "year" });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
-    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false, per: 10, gsort: "budget" });
+    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false, per: 10, gsort: "budget", period: "year" });
   assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);
@@ -68,4 +68,11 @@ test("the Global report's order: leads with an amount first by default, or soone
   assert.equal(parseListQuery({ gsort: "followup" }).gsort, "followup");
   assert.equal(parseListQuery({ gsort: "x" }).gsort, "budget");
   assert.equal(listHref(parseListQuery({ view: "global", gsort: "followup" }), {}), "?view=global&gsort=followup");
+});
+
+test("the HQ report's period: the targets' year by default, or this week or month", () => {
+  assert.equal(parseListQuery({}).period, "year");
+  assert.equal(parseListQuery({ period: "week" }).period, "week");
+  assert.equal(parseListQuery({ period: "x" }).period, "year");
+  assert.equal(listHref(parseListQuery({ view: "global", period: "month" }), {}), "?view=global&period=month");
 });
