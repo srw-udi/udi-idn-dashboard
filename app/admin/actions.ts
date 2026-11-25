@@ -4,12 +4,15 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { chatCaps, hiddenTabs, saveAiPrice, saveChatCaps, saveHiddenTabs, saveIdrPerUsd, saveTrackedCampaignCodes } from "@/lib/settings";
+import { chatCaps, hiddenTabs, saveAiPrice, saveChatCaps, saveHiddenTabs, saveIdrPerUsd, saveTopTabs, saveTrackedCampaignCodes, topTabs } from "@/lib/settings";
 import { parsePriceForm, parseRate } from "@/lib/ai/usage";
 import { parseCapForm } from "@/lib/ai/chat-rules";
 import { pickTracked } from "@/lib/kpi/campaigns";
 import { campaignLinks } from "@/lib/launchpad/api";
-import { canToggleTabs, checkTabChange, isToggleableTab, toggleTab } from "@/lib/tabs";
+import { ALL_TABS, canToggleTabs, checkTabChange, isToggleableTab, parseTopTabs, toggleTab, type ToggleableTab } from "@/lib/tabs";
+import { TAB_LANGS, applyTranslation, moveTab, renameTab, typedLang, type TabLang } from "@/lib/tab-names";
+import { canTranslate, translateTabName } from "@/lib/sales/translate";
+import { translator, type Key } from "@/lib/i18n";
 
 const done = (q: string) => {
   revalidatePath("/admin");
@@ -58,6 +61,66 @@ export async function setTabHidden(formData: FormData) {
   await saveHiddenTabs(toggleTab(hidden, tab, hide), actor.email);
   revalidatePath("/", "layout");   // tab row and the draft
   done("ok=1");
+}
+
+// ---- the tab bar's order and names (sandy@ only, like showing and hiding) ----
+
+const tabsDone = (q: string) => { revalidatePath("/", "layout"); redirect(`/admin?${q}#tabs`); };
+
+async function tabOwner() {
+  const actor = await requireRole("admin");
+  return canToggleTabs(actor.email) && hasDashboardDb() ? actor : null;
+}
+
+const topTabOf = (fd: FormData): ToggleableTab | null => { const t = String(fd.get("tab") ?? ""); return isToggleableTab(t) ? t : null; };
+
+export async function moveTopTab(formData: FormData) {
+  const actor = await tabOwner();
+  const tab = topTabOf(formData);
+  if (!actor || !tab) return tabsDone("err=tabs_owner");
+  await saveTopTabs(moveTab(await topTabs(), tab, formData.get("dir") === "up" ? -1 : 1), actor.email);
+  tabsDone("ok=1");
+}
+
+export async function renameTopTab(formData: FormData) {
+  const actor = await tabOwner();
+  const tab = topTabOf(formData);
+  const lang = String(formData.get("lang") ?? "");
+  if (!actor || !tab || !(TAB_LANGS as readonly string[]).includes(lang)) return tabsDone("err=tabs_owner");
+  await saveTopTabs(renameTab(await topTabs(), tab, lang as TabLang, String(formData.get("name") ?? "")), actor.email);
+  tabsDone("ok=1");
+}
+
+/** Fill the languages waiting for a translation with AI (lib/sales/translate.ts). */
+export async function translateTopTabs() {
+  const actor = await tabOwner();
+  if (!actor) return tabsDone("err=tabs_owner");
+  if (!canTranslate()) return tabsDone("err=no_ai");
+  let tabs = await topTabs();
+  const builtIn = Object.fromEntries(TAB_LANGS.map((l) => [l, translator(l)])) as Record<TabLang, ReturnType<typeof translator>>;
+  const key = (tab: ToggleableTab): Key => (tab === "kpi" ? "nav.kpi" : (`tab.${tab}` as Key));
+  try {
+    for (const tab of ALL_TABS.filter((t) => tabs.stale[t])) {
+      const from = typedLang(tabs, tab);
+      if (!from) continue;
+      const context = Object.fromEntries(TAB_LANGS.map((l) => [l, builtIn[l](key(tab))])) as Record<TabLang, string>;
+      tabs = applyTranslation(tabs, tab, await translateTabName(tabs.names[tab]![from]!, from, context));
+    }
+  } catch (e) {
+    console.error("tab bar: translation failed", e);
+    await saveTopTabs(tabs, actor.email);   // keep the tabs already translated
+    return tabsDone("err=translate");
+  }
+  await saveTopTabs(tabs, actor.email);
+  tabsDone("ok=translated");
+}
+
+/** Back to the built-in order and names; hidden tabs stay hidden. */
+export async function resetTopTabs() {
+  const actor = await tabOwner();
+  if (!actor) return tabsDone("err=tabs_owner");
+  await saveTopTabs(parseTopTabs(null), actor.email);
+  tabsDone("ok=1");
 }
 
 /** The campaign links with a funnel on the Action AI overview. Admins; only codes the Launchpad API knows. */

@@ -1,20 +1,24 @@
 import Link from "next/link";
 import { Header } from "@/components/Header";
-import { getLang, translator, type Key } from "@/lib/i18n";
+import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { aiPrices, chatCaps, hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { aiPrices, chatCaps, hiddenTabs, topTabs, trackedCampaignCodes } from "@/lib/settings";
 import { aiConfig } from "@/lib/ai/chat";
 import { summarizeUsage, type UsageSum } from "@/lib/ai/usage";
 import { USAGE_DAYS, keyUsage, recentUsage } from "@/lib/ai/usage-store";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { MAX_TRACKED, pickerOrder, sharedProgram } from "@/lib/kpi/campaigns";
 import { fmtInt } from "@/lib/format";
-import { TOGGLEABLE_TABS, canToggleTabs } from "@/lib/tabs";
-import { removeMember, saveAiPriceRow, saveAiRate, saveChatCap, saveMember, saveTrackedCampaigns, setTabHidden } from "./actions";
+import { canToggleTabs, parseTopTabs } from "@/lib/tabs";
+import { TAB_LANGS, tabLabel } from "@/lib/tab-names";
+import { canTranslate } from "@/lib/sales/translate";
+import { moveTopTab, removeMember, renameTopTab, resetTopTabs, saveAiPriceRow, saveAiRate, saveChatCap, saveMember, saveTrackedCampaigns, setTabHidden, translateTopTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price", "bad_cap"];
+const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
+
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price", "bad_cap", "no_ai", "translate"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
@@ -23,7 +27,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const [members, caps] = await Promise.all([listMembers(), chatCaps()]);
   const { ok, err } = await searchParams;
   const tabOwner = canToggleTabs(user.email);
-  const hidden = tabOwner ? await hiddenTabs() : [];
+  const [hidden, top] = tabOwner ? await Promise.all([hiddenTabs(), topTabs()]) : [[], parseTopTabs(null)];
+  const waitingTabs = Object.keys(top.stale).length;
   const [links, tracked, usage, prices, netra] = await Promise.all([campaignLinks(), trackedCampaignCodes(), recentUsage(), aiPrices(), keyUsage()]);
   const ai = aiConfig();
   const sum = usage ? summarizeUsage(prices.prices, usage) : null;
@@ -268,18 +273,37 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </article>
 
           {tabOwner && (
-            <article className="db-card">
+            <article className="db-card" id="tabs">
               <h2 className="card-title">{t("tabs.title")}</h2>
-              <p className="card-sub">{t("tabs.sub")}</p>
+              <p className="card-sub">{t("tabs.sub")} {t("tabs.orderSub", { lang: LANG_LABEL[lang] })}</p>
               {!hasDashboardDb() && <p className="card-note">{t("tabs.noDb")}</p>}
-              <table className="db-table">
-                <thead><tr><th>{t("tabs.tab")}</th><th>{t("tabs.state")}</th><th></th></tr></thead>
+              {ok === "translated" && <p className="empty-ok" role="status">{t("sales.tabs.translated")}</p>}
+              <table className="db-table tabs-table">
+                <thead><tr><th>{t("sales.tabs.order")}</th><th>{t("tabs.tab")}</th><th>{t("sales.tabs.name", { lang: LANG_LABEL[lang] })}</th><th>{t("tabs.state")}</th><th></th></tr></thead>
                 <tbody>
-                  {TOGGLEABLE_TABS.map((tab) => {
+                  {top.order.map((tab, i) => {
                     const isHidden = hidden.includes(tab);
                     return (
                       <tr key={tab}>
+                        <td data-label={t("sales.tabs.order")}>
+                          <span className="tabs-move">
+                            <form action={moveTopTab}><input type="hidden" name="tab" value={tab} /><input type="hidden" name="dir" value="up" />
+                              <button className="btn btn-inline btn-quiet" disabled={i === 0 || !hasDashboardDb()} aria-label={t("sales.tabs.up")}>↑</button></form>
+                            <form action={moveTopTab}><input type="hidden" name="tab" value={tab} /><input type="hidden" name="dir" value="down" />
+                              <button className="btn btn-inline btn-quiet" disabled={i === top.order.length - 1 || !hasDashboardDb()} aria-label={t("sales.tabs.down")}>↓</button></form>
+                            <span className="muted">{i + 1}</span>
+                          </span>
+                        </td>
                         <td data-label={t("tabs.tab")}>{t(`tabs.name.${tab}` as Key)}</td>
+                        <td data-label={t("sales.tabs.name", { lang: LANG_LABEL[lang] })}>
+                          <form action={renameTopTab} className="plan-form">
+                            <input type="hidden" name="tab" value={tab} /><input type="hidden" name="lang" value={lang} />
+                            <input name="name" maxLength={40} defaultValue={tabLabel(top, tab, lang) ?? ""} placeholder={t(`tabs.name.${tab}` as Key)}
+                                   aria-label={t("sales.tabs.name", { lang: LANG_LABEL[lang] })} className="tabs-name" />
+                            <button className="btn btn-inline btn-quiet" disabled={!hasDashboardDb()}>{t("sales.pl.save")}</button>
+                          </form>
+                          {TAB_LANGS.some((l) => top.stale[tab]?.includes(l)) && <span className="chip plain plan-tag is-warn">{t("sales.tabs.waiting")}</span>}
+                        </td>
                         <td data-label={t("tabs.state")}>{t(isHidden ? "tabs.hidden" : "tabs.shown")}</td>
                         <td className="num">
                           <form action={setTabHidden}>
@@ -293,6 +317,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   })}
                 </tbody>
               </table>
+              {waitingTabs > 0 && (
+                <form action={translateTopTabs} className="deal-actions">
+                  <button className="btn btn-inline" disabled={!canTranslate()}>{t("sales.tabs.translate")} ({waitingTabs})</button>
+                  {!canTranslate() && <span className="card-note">{t("sales.tabs.noAi")}</span>}
+                </form>
+              )}
+              <form action={resetTopTabs} className="danger-zone">
+                <button className="link-btn" disabled={!hasDashboardDb()}>{t("sales.tabs.reset")}</button>
+              </form>
             </article>
           )}
         </div>

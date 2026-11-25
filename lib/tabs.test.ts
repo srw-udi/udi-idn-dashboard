@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALL_TABS, DEFAULT_HIDDEN, canToggleTabs, checkTabChange, draftLang, dummyViewOf, hiddenFromEnv, homeHref, injectHiddenTabs, parseHidden, tabHref, toggleTab, visibleDummyViews, visibleTabs } from "./tabs";
+import { ALL_TABS, DEFAULT_HIDDEN, canToggleTabs, checkTabChange, draftLang, dummyViewOf, hiddenFromEnv, homeHref, injectHiddenTabs, parseHidden, parseTopTabs, tabHref, toggleTab, visibleDummyViews, visibleTabs } from "./tabs";
+import { moveTab, renameTab, tabLabel } from "./tab-names";
 
 test("priorities and sprint start hidden", () => {
   assert.deepEqual(DEFAULT_HIDDEN, ["priorities", "sprint"]);
@@ -81,4 +82,26 @@ test("home is Action AI while shown, else the first shown tab", () => {
   assert.equal(homeHref([]), "/");
   assert.equal(homeHref(["kpi", "priorities"]), "/map");
   assert.equal(homeHref(["kpi", "priorities", "map", "projects"]), "/sales");
+});
+
+test("the tab bar's order and names: stored safely, built-in until changed", () => {
+  const c = parseTopTabs(null);
+  assert.deepEqual(c.order, [...ALL_TABS]);
+  assert.deepEqual(parseTopTabs("{oops").order, [...ALL_TABS]);
+  const stored = parseTopTabs(JSON.stringify({ order: ["sales", "nope", "kpi", "sales"], names: { sales: { id: "Penjualan" } } }));
+  assert.deepEqual(stored.order, ["sales", "kpi", "priorities", "map", "projects", "sprint", "definitions"]);
+  assert.equal(tabLabel(stored, "sales", "id"), "Penjualan");
+  const moved = moveTab(c, "sales", -1);
+  assert.deepEqual(moved.order.slice(2, 5), ["map", "sales", "projects"]);
+  const named = renameTab(c, "kpi", "en", "Action AI KPIs");
+  assert.equal(tabLabel(named, "kpi", "en"), "Action AI KPIs");
+  assert.equal(tabLabel(named, "kpi", "ko"), null);   // waits for a translation
+});
+
+test("shown tabs and home follow the stored order", () => {
+  const order = moveTab(moveTab(moveTab(parseTopTabs(null), "sales", -1), "sales", -1), "sales", -1).order;   // three steps up: right after Action AI
+  assert.deepEqual(order.slice(0, 4), ["kpi", "sales", "priorities", "map"]);
+  assert.deepEqual(visibleTabs(["priorities", "sprint"], order), ["kpi", "sales", "map", "projects", "definitions"]);
+  assert.equal(homeHref(["kpi"], order), "/sales");
+  assert.equal(homeHref([], ["map", ...ALL_TABS.filter((t) => t !== "map")]), "/map");
 });

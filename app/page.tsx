@@ -6,7 +6,7 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { redirect } from "next/navigation";
 import { hasDashboardDb, listMembers, requireRole, type Viewer } from "@/lib/session";
 import { can, normalizeEmail } from "@/lib/access";
-import { hiddenTabs, trackedCampaignCodes } from "@/lib/settings";
+import { hiddenTabs, topTabs, trackedCampaignCodes } from "@/lib/settings";
 import { homeHref } from "@/lib/tabs";
 import { latestRun, type Count, type Run } from "@/lib/kpi/run";
 import { LEGACY } from "@/lib/kpi/legacy";
@@ -55,7 +55,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const view: View = VIEWS.includes(v as View) ? (v as View) : "overview";
   const user = await requireRole("view");
   const hidden = await hiddenTabs();
-  if (hidden.includes("kpi")) redirect(homeHref(hidden));   // Action AI hidden in /admin
+  if (hidden.includes("kpi")) redirect(homeHref(hidden, (await topTabs()).order));   // Action AI hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
 
