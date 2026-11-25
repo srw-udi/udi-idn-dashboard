@@ -39,6 +39,27 @@ export function launchpadApi(env: Env = process.env): { url: string; key: string
 
 export type LinkTotals = { opens: number; accounts: number; joined: number };
 export type CampaignLink = { id: number; code: string; label: string | null; active: boolean; program: { id: number; name: string }; totals: LinkTotals };
+/**
+ * One campaign = one code. A code can be used by links in several programs
+ * (FRT-EMAIL): they are added up, and every page works on these groups.
+ * `id` is the first link's id (a stable key); `ids` are all of them.
+ */
+export type Campaign = CampaignLink & { ids: number[]; programs: { id: number; name: string }[] };
+
+/** The API's links grouped by code, in the API's order of first appearance. */
+export function groupByCode(list: CampaignLink[]): Campaign[] {
+  const by = new Map<string, Campaign>();
+  for (const c of list) {
+    const g = by.get(c.code);
+    if (!g) { by.set(c.code, { ...c, totals: { ...c.totals }, ids: [c.id], programs: [c.program] }); continue; }
+    g.ids.push(c.id);
+    if (!g.programs.some((p) => p.id === c.program.id)) g.programs.push(c.program);
+    g.label ??= c.label;
+    g.active ||= c.active;
+    g.totals = { opens: g.totals.opens + c.totals.opens, accounts: g.totals.accounts + c.totals.accounts, joined: g.totals.joined + c.totals.joined };
+  }
+  return [...by.values()];
+}
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -59,26 +80,27 @@ export function parseCampaignList(body: unknown): CampaignLink[] | null {
   return out;
 }
 
-/** The tracked codes in their order, each with its link, or link null when the API does not know the code. */
-export function trackedCampaigns(list: CampaignLink[], codes: readonly string[] = TRACKED_CAMPAIGNS): { code: string; link: CampaignLink | null }[] {
+/** The tracked codes in their order, each with its campaign, or link null when the API does not know the code. */
+export function trackedCampaigns<T extends CampaignLink>(list: T[], codes: readonly string[] = TRACKED_CAMPAIGNS): { code: string; link: T | null }[] {
   return codes.map((code) => ({ code, link: list.find((c) => c.code === code) ?? null }));
 }
 
-/** A link's learner funnel: its sign-up-day rows added up. */
-export function campaignFunnelTotals(days: CohortDay[], campaignId: number): Record<CohortStage, number> {
+/** A campaign's learner funnel: the sign-up-day rows of its link(s) added up. */
+export function campaignFunnelTotals(days: CohortDay[], linkIds: number | number[]): Record<CohortStage, number> {
+  const ids = new Set(Array.isArray(linkIds) ? linkIds : [linkIds]);
   const t = Object.fromEntries(COHORT_STAGES.map((s) => [s, 0])) as Record<CohortStage, number>;
-  for (const d of days) if (d.campaignId === campaignId) for (const s of COHORT_STAGES) t[s] += d[s];
+  for (const d of days) if (d.campaignId != null && ids.has(d.campaignId)) for (const s of COHORT_STAGES) t[s] += d[s];
   return t;
 }
 
 /** The /admin list: chosen links first, then most accounts first, then by code. */
-export function pickerOrder(list: CampaignLink[], chosen: string[]): CampaignLink[] {
+export function pickerOrder<T extends CampaignLink>(list: T[], chosen: string[]): T[] {
   const on = new Set(chosen);
   return [...list].sort((a, b) => Number(on.has(b.code)) - Number(on.has(a.code)) || b.totals.accounts - a.totals.accounts || (a.code < b.code ? -1 : 1));
 }
 
 /** The program every link belongs to, or null when they differ (then each row names its own). */
-export function sharedProgram(list: CampaignLink[]): string | null {
-  const names = new Set(list.map((c) => c.program.name));
+export function sharedProgram(list: (CampaignLink & { programs?: { name: string }[] })[]): string | null {
+  const names = new Set(list.flatMap((c) => (c.programs ?? [c.program]).map((p) => p.name)));
   return names.size === 1 ? [...names][0] : null;
 }

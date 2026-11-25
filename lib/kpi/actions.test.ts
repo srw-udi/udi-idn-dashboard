@@ -72,10 +72,10 @@ test("each tracked campaign link gets its own next actions from its rows", () =>
     { day: "2026-11-20", campaignId: 19, signups: 11, starters: 5, reachedS2: 1, finishers: 0, completers: 0 },
     { day: "2026-11-20", campaignId: null, signups: 900, starters: 500, reachedS2: 300, finishers: 100, completers: 90 },
   ];
-  const links = linkScopes(days, [{ id: 14, code: "FRT-OCT-2026", label: "Future Ready" }, { id: 19, code: "SQD-CHLG", label: null }]);
+  const links = linkScopes(days, [{ ids: [14], code: "FRT-OCT-2026", label: "Future Ready" }, { ids: [19], code: "SQD-CHLG", label: null }]);
   assert.deepEqual(links.map((l) => l.code), ["FRT-OCT-2026", "SQD-CHLG"]);
   assert.deepEqual(links[0].scope.actions.map((a) => [a.id, a.n]), [["start", 55], ["s1", 17], ["mid", 4]]);
   assert.equal(links[0].scope.combined.signups.total, 83);
   assert.deepEqual(links[1].scope.actions.map((a) => [a.id, a.n]), [["start", 6], ["s1", 4], ["mid", 1]]);
-  assert.deepEqual(linkScopes(null, [{ id: 14, code: "FRT-OCT-2026", label: null }]), []);
+  assert.deepEqual(linkScopes(null, [{ ids: [14], code: "FRT-OCT-2026", label: null }]), []);
 });
