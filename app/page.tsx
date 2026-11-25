@@ -168,7 +168,7 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
   const linkFunnels = links?.state === "ok" && cohortOk
     ? trackedCampaigns(links.list, tracked).map(({ code, link }) => {
         if (!link) return { code, link, funnel: null, people: 0 };
-        const tot = campaignFunnelTotals(run.cohort!, link.id);
+        const tot = campaignFunnelTotals(run.cohort!, link.ids);
         const cc = launchpadOnly(tot);
         return { code, link, funnel: tot.signups > 0 ? funnelOf(cc, stageDefs.slice(0, 5), rankIssues(cc).ranked[0]?.id) : null, people: tot.signups };
       })
@@ -247,7 +247,7 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
           {linkFunnels ? linkFunnels.map(({ code, link, funnel }) => (
             <article className="db-card col-6" key={code}>
               <div className="card-head"><div>
-                <h2 className="card-title">{t("chart.funnel.title")} · {link?.label ?? code} <span className="chip plain">{code}</span></h2>
+                <h2 className="card-title">{t("chart.funnel.title")} · {link?.label ?? code} <span className="chip plain">{code}</span>{link && link.programs.length > 1 && <> <span className="chip plain">{t("camp.pick.multi", { n: link.programs.length })}</span></>}</h2>
                 <p className="card-sub">{!link ? t("link.unknown", { code }) : t("link.sub", { code })}</p>
                 {link && <p className="card-note">{t("link.totals", { opens: fmtInt(link.totals.opens), accounts: fmtInt(link.totals.accounts), joined: fmtInt(link.totals.joined) })}</p>}
               </div></div>

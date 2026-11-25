@@ -60,9 +60,9 @@ export function launchpadOnly(tot: Record<CohortStage, number>): Combined {
 }
 
 /** Each tracked campaign link's funnel and next actions, from its sign-up-day rows; [] without rows. */
-export function linkScopes(cohort: CohortDay[] | null, links: { id: number; code: string; label: string | null }[]): { code: string; label: string | null; scope: ActionScope }[] {
+export function linkScopes(cohort: CohortDay[] | null, links: { ids: number[]; code: string; label: string | null }[]): { code: string; label: string | null; scope: ActionScope }[] {
   if (!cohort) return [];
-  return links.map((l) => ({ code: l.code, label: l.label, scope: scopeOf(launchpadOnly(campaignFunnelTotals(cohort, l.id))) }));
+  return links.map((l) => ({ code: l.code, label: l.label, scope: scopeOf(launchpadOnly(campaignFunnelTotals(cohort, l.ids))) }));
 }
 
 /** People in the last `days` days up to and including `lastDay` (Jakarta dates), or null without daily data. */

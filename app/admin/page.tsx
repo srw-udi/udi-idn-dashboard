@@ -187,8 +187,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                             <td className="pick-box"><input id={id} type="checkbox" name="code" value={c.code} defaultChecked={tracked.codes.includes(c.code)} disabled={!hasDashboardDb()} /></td>
                             <td className="pick-link" data-label={t("camp.pick.link")}>
                               <label htmlFor={id}>
-                                <b>{c.code}</b>{!c.active && <> <span className="chip plain">{t("camp.pick.off")}</span></>}
-                                {(c.label || !program) && <span className="pick-sub">{[c.label, program ? null : c.program.name].filter(Boolean).join(" · ")}</span>}
+                                <span><b>{c.code}</b>{c.programs.length > 1 && <> <span className="chip plain">{t("camp.pick.multi", { n: c.programs.length })}</span></>}{!c.active && <> <span className="chip plain">{t("camp.pick.off")}</span></>}</span>
+                                {(c.label || !program) && <span className="pick-sub">{[c.label, program ? null : c.programs.map((p) => p.name).join(" + ")].filter(Boolean).join(" · ")}</span>}
                               </label>
                             </td>
                             <td className="num" data-label={t("camp.pick.accounts")}>{fmtInt(c.totals.accounts)}</td>
