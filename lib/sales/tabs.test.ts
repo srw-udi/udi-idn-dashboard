@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SALES_TABS, applyTranslation, homeOf, moveTab, parseSalesTabs, renameTab, tabLabel, tabQuery, visibleTabs } from "./tabs";
+import { SALES_TABS, applyTranslation, canSeeTab, homeOf, moveTab, parseSalesTabs, renameTab, setMembersOnly, tabLabel, tabOf, tabQuery, visibleTabs } from "./tabs";
 
 test("the stored setting is read safely: unknown tabs dropped, missing ones added in the default order", () => {
   assert.deepEqual(parseSalesTabs(null).order, [...SALES_TABS]);
@@ -57,4 +57,32 @@ test("an AI reply becomes names only when it has all three languages; the typed 
   assert.equal(readTranslation("Sure!", "en", "x"), null);
   assert.equal(readTranslation(null, "en", "x"), null);
   assert.equal(readTranslation({ en: "x", id: "y".repeat(90), ko: "z" }, "en", "x")?.id.length, 40);
+});
+
+test("members choose which tabs HQ (viewers) sees; the plan is members-only until changed", () => {
+  const c = parseSalesTabs(null);
+  assert.deepEqual(c.membersOnly, ["plan"]);
+  // older stored settings have no membersOnly: the plan stays members-only
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ order: ["global"] })).membersOnly, ["plan"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["rfps", "x", "rfps"] })).membersOnly, ["rfps"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: [] })).membersOnly, []);
+
+  const d = setMembersOnly(setMembersOnly(c, "partners", true), "plan", false);
+  assert.deepEqual(d.membersOnly, ["partners"]);
+  assert.deepEqual(visibleTabs(d, false), ["week", "plan", "clients", "rfps", "global"]);
+  assert.deepEqual(visibleTabs(d, true), SALES_TABS);
+  assert.equal(canSeeTab(d, "partners", false), false);
+  assert.equal(canSeeTab(d, "partners", true), true);
+});
+
+test("HQ with every tab members-only has no home; members always have one", () => {
+  const all = SALES_TABS.reduce((c, t) => setMembersOnly(c, t, true), parseSalesTabs(null));
+  assert.equal(homeOf(all, false), null);
+  assert.equal(homeOf(all, true), "week");
+});
+
+test("the tab a list belongs to", () => {
+  assert.equal(tabOf({ view: "pool", pipeline: "rfps" }), "rfps");
+  assert.equal(tabOf({ view: "global", pipeline: "clients" }), "global");
+  assert.equal(tabOf({ view: "week", pipeline: "clients" }), "week");
 });

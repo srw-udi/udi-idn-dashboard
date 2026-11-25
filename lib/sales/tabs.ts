@@ -14,14 +14,17 @@ export type SalesTabs = {
   order: SalesTab[];
   names: Partial<Record<SalesTab, Partial<Record<TabLang, string>>>>;
   stale: Partial<Record<SalesTab, TabLang[]>>;          // languages waiting for a translation
+  membersOnly: SalesTab[];                              // hidden from HQ (viewers); the plan by default
 };
+
+const MEMBERS_ONLY_DEFAULT: SalesTab[] = ["plan"];
 
 const MAX_NAME = 40;
 const isTab = (v: unknown): v is SalesTab => (SALES_TABS as readonly unknown[]).includes(v);
 const isLang = (v: unknown): v is TabLang => (TAB_LANGS as readonly unknown[]).includes(v);
 
 export function parseSalesTabs(raw: string | null): SalesTabs {
-  let j: { order?: unknown; names?: unknown; stale?: unknown } = {};
+  let j: { order?: unknown; names?: unknown; stale?: unknown; membersOnly?: unknown } = {};
   try { j = raw ? JSON.parse(raw) : {}; } catch { j = {}; }
   const order = [...new Set(Array.isArray(j.order) ? j.order.filter(isTab) : [])];
   for (const t of SALES_TABS) if (!order.includes(t)) order.push(t);
@@ -35,7 +38,14 @@ export function parseSalesTabs(raw: string | null): SalesTabs {
   for (const [t, v] of Object.entries(j.stale && typeof j.stale === "object" ? j.stale : {})) {
     if (isTab(t) && Array.isArray(v) && names[t]) stale[t] = v.filter(isLang);
   }
-  return { order, names, stale };
+  const membersOnly = Array.isArray(j.membersOnly) ? [...new Set(j.membersOnly.filter(isTab))] : [...MEMBERS_ONLY_DEFAULT];
+  return { order, names, stale, membersOnly };
+}
+
+/** A tab for members only (hidden from HQ's viewers), or open to everyone signed in. */
+export function setMembersOnly(c: SalesTabs, tab: SalesTab, only: boolean): SalesTabs {
+  const rest = c.membersOnly.filter((t) => t !== tab);
+  return { ...c, membersOnly: only ? SALES_TABS.filter((t) => t === tab || rest.includes(t)) : rest };
 }
 
 export function moveTab(c: SalesTabs, tab: SalesTab, by: number): SalesTabs {
@@ -70,9 +80,14 @@ export function applyTranslation(c: SalesTabs, tab: SalesTab, t: Record<TabLang,
 export const tabLabel = (c: SalesTabs, tab: SalesTab, lang: TabLang): string | null =>
   c.stale[tab]?.includes(lang) ? null : c.names[tab]?.[lang] ?? null;
 
-/** The plan is for members only. */
-export const visibleTabs = (c: SalesTabs, member: boolean) => c.order.filter((t) => member || t !== "plan");
-export const homeOf = (c: SalesTabs, member: boolean): SalesTab => visibleTabs(c, member)[0] ?? "week";
+/** Members see every tab; HQ (viewers) the tabs not marked members-only. */
+export const canSeeTab = (c: SalesTabs, tab: SalesTab, member: boolean) => member || !c.membersOnly.includes(tab);
+export const visibleTabs = (c: SalesTabs, member: boolean) => c.order.filter((t) => canSeeTab(c, t, member));
+/** The first tab this person may see; null when every tab is members-only and they are not a member. */
+export const homeOf = (c: SalesTabs, member: boolean): SalesTab | null => visibleTabs(c, member)[0] ?? null;
+
+/** The tab a list belongs to. */
+export const tabOf = (q: { view: View; pipeline: PipelineKind }): SalesTab => (q.view === "pool" ? q.pipeline : q.view);
 
 /** Which list a tab opens. */
 export function tabQuery(t: SalesTab): { view: View; pipeline?: PipelineKind } {

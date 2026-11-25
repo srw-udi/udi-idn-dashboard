@@ -7,7 +7,7 @@ import { translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { salesCards, salesTabs, saveSalesCards, saveSalesTabs, saveSalesTargets } from "@/lib/settings";
 import { SALES_CARDS, parseTargetsForm, toggleCard, type SalesCard } from "@/lib/sales/prefs";
-import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, renameTab, type SalesTab, type TabLang } from "@/lib/sales/tabs";
+import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, parseSalesTabs, renameTab, setMembersOnly, type SalesTab, type TabLang } from "@/lib/sales/tabs";
 import { canTranslate, translateTabName } from "@/lib/sales/translate";
 
 const back = (q = "") => { revalidatePath("/sales", "layout"); redirect(`/sales/settings${q}`); };
@@ -60,11 +60,22 @@ export async function translateSalesTabs(fd: FormData) {
   back("?ok=translated");
 }
 
-/** Back to the built-in order and names. */
+/** Back to the built-in order and names; who sees each tab stays as members set it. */
 export async function resetSalesTabs() {
   const user = await requireRole("edit");
   if (!hasDashboardDb()) return back("?err=save");
-  await saveSalesTabs({ order: [...SALES_TABS], names: {}, stale: {} }, user.email);
+  const { tabs } = await salesTabs();
+  await saveSalesTabs({ ...parseSalesTabs(null), membersOnly: tabs.membersOnly }, user.email);
+  back("?ok=1");
+}
+
+/** Who sees a tab: members only, or also HQ's viewers. */
+export async function setSalesTabAudience(fd: FormData) {
+  const user = await requireRole("edit");
+  const tab = tabOf(fd);
+  if (!hasDashboardDb() || !tab) return back("?err=save");
+  const { tabs } = await salesTabs();
+  await saveSalesTabs(setMembersOnly(tabs, tab, fd.get("only") === "1"), user.email);
   back("?ok=1");
 }
 
