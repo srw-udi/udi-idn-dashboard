@@ -2,7 +2,7 @@
 // Launchpad API, the learner funnel from the sign-up-day rows of the read-only count.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_TRACKED, TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, parseTrackedSetting, pickTracked, trackedCampaigns } from "./campaigns";
+import { MAX_TRACKED, TRACKED_CAMPAIGNS, campaignFunnelTotals, launchpadApi, parseCampaignList, parseTrackedSetting, pickTracked, pickerOrder, sharedProgram, trackedCampaigns } from "./campaigns";
 import { totalsSince, type CohortDay } from "./cohort";
 
 const api = {
@@ -68,4 +68,20 @@ test("an admin's ticks: only codes the API knows, once each, in the API's order,
   const many = Array.from({ length: 9 }, (_, i) => ({ ...list[0], id: 100 + i, code: `C${i}` }));
   assert.equal(pickTracked(many.map((c) => c.code), many).length, MAX_TRACKED);
   assert.equal(MAX_TRACKED, 6);
+});
+
+test("the admin list: chosen links first, then by accounts, most first; ties by code", () => {
+  const list = parseCampaignList({ data: [
+    ...api.data,
+    { id: 30, code: "DSC-SPECIAL", label: "DSC Kusuma", active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 60, accounts: 45, joined: 40 } },
+    { id: 31, code: "AAA", label: null, active: true, program: { id: 8, name: "AI Literacy Track" }, totals: { opens: 1, accounts: 1, joined: 1 } },
+  ] })!;
+  assert.deepEqual(pickerOrder(list, ["SQD-CHLG"]).map((c) => c.code), ["SQD-CHLG", "FRT-OCT-2026", "DSC-SPECIAL", "AAA", "IG-OCT"]);
+});
+
+test("one program for every link is named once instead of a column", () => {
+  const list = parseCampaignList(api)!;
+  assert.equal(sharedProgram(list.slice(1)), "AI Literacy Track");
+  assert.equal(sharedProgram(list), null);   // IG-OCT is in another program
+  assert.equal(sharedProgram([]), null);
 });
