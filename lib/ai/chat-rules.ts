@@ -1,11 +1,17 @@
-// lib/ai/chat-rules.ts — the dashboard chat's history (the newest 5 chats per
-// person, kept in chat_threads), who is asking (a name from the e-mail), and
-// the daily limits in rupiah that admins set in /admin (app_settings
-// "chat_caps": a default for members, a figure per person; admins have none).
+// lib/ai/chat-rules.ts — the dashboard chat's history (the newest chats per
+// person, kept in chat_threads: 5 for members and 3 for guests unless an admin
+// sets other numbers), who may ask (members always; guests, i.e. viewers, unless
+// an admin turns them off), who is asking (a name from the e-mail), and the
+// daily limits in rupiah that admins set in /admin (app_settings "chat_caps": a
+// default for members, one for guests, a figure per person; admins have none).
 //
 // Pure: no Prisma, no fetch.
+import { canSeeTab, type SalesTabs } from "@/lib/sales/tabs";
+import { PIPELINES, type PipelineKind } from "@/lib/sales/parse";
 
 export const MAX_THREADS = 5;
+export const GUEST_THREADS = 3;
+export const KEEP_MAX = 20;
 
 /** "dinda.ayu@udimpact.ai" → "Dinda Ayu". */
 export function nameFromEmail(email: string): string {
@@ -19,25 +25,68 @@ export function threadsToDrop(threads: { id: string; updatedAt: Date }[], max = 
 
 export const threadTitle = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 60);
 
-export type Caps = { defaultIdr: number | null; people: Record<string, number> };
+export type Caps = {
+  defaultIdr: number | null;              // members' daily limit; null = none
+  people: Record<string, number>;         // one member's own limit
+  guestsOn: boolean;                      // viewers may use the chat (default on)
+  guestIdr: number | null;                // guests' daily limit; null = the members' default
+  keepMember: number;                     // chats kept per member
+  keepGuest: number;                      // chats kept per guest
+};
 
 const okIdr = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const okKeep = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= KEEP_MAX;
 
 export function parseCaps(value: string | null): Caps {
-  const empty: Caps = { defaultIdr: null, people: {} };
+  const empty: Caps = { defaultIdr: null, people: {}, guestsOn: true, guestIdr: null, keepMember: MAX_THREADS, keepGuest: GUEST_THREADS };
   if (!value) return empty;
   let raw: unknown;
   try { raw = JSON.parse(value); } catch { return empty; }
-  const r = raw as { defaultIdr?: unknown; people?: Record<string, unknown> } | null;
+  const r = raw as { defaultIdr?: unknown; people?: Record<string, unknown>; guestsOn?: unknown; guestIdr?: unknown; keepMember?: unknown; keepGuest?: unknown } | null;
   if (!r || typeof r !== "object") return empty;
   const people = Object.fromEntries(Object.entries(r.people && typeof r.people === "object" ? r.people : {}).filter(([, v]) => okIdr(v))) as Record<string, number>;
-  return { defaultIdr: okIdr(r.defaultIdr) ? r.defaultIdr : null, people };
+  return {
+    defaultIdr: okIdr(r.defaultIdr) ? r.defaultIdr : null, people,
+    guestsOn: r.guestsOn !== false,
+    guestIdr: okIdr(r.guestIdr) ? r.guestIdr : null,
+    keepMember: okKeep(r.keepMember) ? r.keepMember : MAX_THREADS,
+    keepGuest: okKeep(r.keepGuest) ? r.keepGuest : GUEST_THREADS,
+  };
 }
 
-/** A person's daily limit in rupiah, or null for none. Admins have none. */
+const isGuest = (role: string) => role !== "editor" && role !== "admin";
+
+/** Members (editors, admins) always; guests (viewers) unless an admin turned them off. */
+export const chatAllowed = (caps: Caps, role: string) => !isGuest(role) || caps.guestsOn;
+
+/** A person's daily limit in rupiah, or null for none. Admins have none; guests have the guests' limit, else the members' default. */
 export function capFor(caps: Caps, email: string, role: string): number | null {
   if (role === "admin") return null;
+  if (isGuest(role)) return caps.guestIdr ?? caps.defaultIdr;
   return caps.people[email] ?? caps.defaultIdr;
+}
+
+/** How many chats this person keeps in History. */
+export const keepFor = (caps: Caps, role: string) => (isGuest(role) ? caps.keepGuest : caps.keepMember);
+
+/** "3" → 3; blank → null (back to the default); 1–20 only. */
+export function parseKeepForm(v: string): { ok: true; n: number | null } | { ok: false } {
+  const s = v.trim();
+  if (!s) return { ok: true, n: null };
+  if (!/^\d+$/.test(s)) return { ok: false };
+  const n = Number(s);
+  return okKeep(n) ? { ok: true, n } : { ok: false };
+}
+
+/**
+ * A guest's chat answers from what a guest can open: the Sales pipelines whose
+ * list (clients, partners, RFPs) is not members-only, none when the Sales tab
+ * is hidden. Members get every pipeline (null = no filter).
+ */
+export function salesScope(hiddenTop: readonly string[], tabs: SalesTabs, guest: boolean): PipelineKind[] | null {
+  if (!guest) return null;
+  if (hiddenTop.includes("sales")) return [];
+  return PIPELINES.filter((t) => canSeeTab(tabs, t, false));
 }
 
 /** Before a question. Without a rupiah rate the spend is unknown in rupiah, so a limit cannot apply (noRate). */

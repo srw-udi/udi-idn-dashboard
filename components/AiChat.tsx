@@ -12,7 +12,7 @@ export type ChatStrings = {
   open: string; close: string; title: string; sub: string; newChat: string; placeholder: string; send: string; stop: string;
   thinking: string; suggestions: string[]; error: string; off: string; you: string;
   costAnswer: string; costNoPrice: string; spend: string; spendNoRate: string; spendUnpriced: string; stopped: string;
-  history: string; historyNote: string; historyEmpty: string; del: string; back: string;
+  history: string; historyNote: string; privacy: string; historyEmpty: string; del: string; back: string;
   capLine: string; capAdmin: string; capReached: string; capNoRate: string;
 };
 
@@ -53,7 +53,7 @@ function Markdown({ text }: { text: string }) {
   );
 }
 
-export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
+export function AiChat({ lang, keep, s }: { lang: string; keep: number; s: ChatStrings }) {
   const [open, setOpen] = useState(false);
   // The panel starts closed, so the saved conversation is not in the first render (no hydration mismatch).
   const [saved] = useState<Saved>(() => {
@@ -176,7 +176,7 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
           <header className="chat-head">
             <div><h2>{s.title}</h2><p>{s.sub}</p></div>
             <div className="chat-head-btns">
-              <button type="button" className="chat-link" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>{showHistory ? s.back : `${s.history} (${threads.length}/5)`}</button>
+              <button type="button" className="chat-link" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>{showHistory ? s.back : `${s.history} (${threads.length}/${keep})`}</button>
               {msgs.length > 0 && !showHistory && <button type="button" className="chat-link" onClick={newChat}>{s.newChat}</button>}
               <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={s.close}>×</button>
             </div>
@@ -184,6 +184,7 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
           {showHistory ? (
             <div className="chat-list chat-history">
               <p className="chat-note">{s.historyNote}</p>
+              <p className="chat-note">{s.privacy}</p>
               {threads.length === 0 ? <p className="chat-note">{s.historyEmpty}</p> : (
                 <ul>
                   {threads.map((th) => (
@@ -204,6 +205,7 @@ export function AiChat({ lang, s }: { lang: string; s: ChatStrings }) {
               <div className="chat-empty">
                 {!on && <p className="chat-error">{s.off}</p>}
                 {s.suggestions.map((q) => <button key={q} type="button" className="chat-suggest" onClick={() => ask(q)} disabled={!on || blocked}>{q}</button>)}
+                <p className="chat-note">{s.privacy}</p>
               </div>
             )}
             {msgs.map((m, i) => m.role === "user" ? (

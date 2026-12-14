@@ -6,7 +6,7 @@ import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { chatCaps, hiddenTabs, saveAiPrice, saveChatCaps, saveHiddenTabs, saveIdrPerUsd, saveTopTabs, saveTrackedCampaignCodes, topTabs } from "@/lib/settings";
 import { parsePriceForm, parseRate } from "@/lib/ai/usage";
-import { parseCapForm } from "@/lib/ai/chat-rules";
+import { GUEST_THREADS, MAX_THREADS, parseCapForm, parseKeepForm } from "@/lib/ai/chat-rules";
 import { pickTracked } from "@/lib/kpi/campaigns";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { ALL_TABS, canToggleTabs, checkTabChange, isToggleableTab, parseTopTabs, toggleTab, type ToggleableTab } from "@/lib/tabs";
@@ -169,6 +169,24 @@ export async function saveChatCap(formData: FormData) {
   else if (!(await listMembers()).some((m) => normalizeEmail(m.email) === email)) return done("err=bad_cap#chat-caps");
   else if (r.idr === null) delete caps.people[email];
   else caps.people[email] = r.idr;
+  await saveChatCaps(caps, actor.email);
+  done("ok=caps#chat-caps");
+}
+
+/** Guests (viewers) and the chat: on or off, their daily limit (blank = the members' default), and how many chats members and guests keep (blank = 5 / 3). Admins. */
+export async function saveChatGuests(formData: FormData) {
+  const actor = await requireRole("admin");
+  if (!hasDashboardDb()) return done("err=no_db");
+  const cap = parseCapForm(String(formData.get("guestIdr") ?? ""));
+  if (!cap.ok) return done("err=bad_cap#chat-caps");
+  const km = parseKeepForm(String(formData.get("keepMember") ?? ""));
+  const kg = parseKeepForm(String(formData.get("keepGuest") ?? ""));
+  if (!km.ok || !kg.ok) return done("err=bad_keep#chat-caps");
+  const caps = await chatCaps();
+  caps.guestsOn = formData.get("guestsOn") === "on";
+  caps.guestIdr = cap.idr;
+  caps.keepMember = km.n ?? MAX_THREADS;
+  caps.keepGuest = kg.n ?? GUEST_THREADS;
   await saveChatCaps(caps, actor.email);
   done("ok=caps#chat-caps");
 }

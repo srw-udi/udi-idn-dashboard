@@ -5,7 +5,8 @@ import { setLang, setTheme, signOutAction } from "@/app/actions";
 import { LANGS, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import type { Viewer } from "@/lib/session";
-import { hiddenTabs, topTabs } from "@/lib/settings";
+import { chatCaps, hiddenTabs, topTabs } from "@/lib/settings";
+import { chatAllowed, keepFor } from "@/lib/ai/chat-rules";
 import { tabLabel } from "@/lib/tab-names";
 import { homeHref, tabHref, visibleTabs } from "@/lib/tabs";
 import { THEMES, type Theme } from "@/lib/theme";
@@ -35,7 +36,9 @@ const THEME_ICONS: Record<Theme, React.ReactNode> = {
 export async function Header({ lang, user }: Props) {
   const t = translator(lang);
   const theme = await getTheme();
-  const [hidden, top] = await Promise.all([hiddenTabs(), topTabs()]);
+  const [hidden, top, caps] = await Promise.all([hiddenTabs(), topTabs(), user && !user.anonymous ? chatCaps() : null]);
+  // The AI chat: members always, guests (viewers) unless turned off in /admin, like /api/chat
+  const chatKeep = user && caps && chatAllowed(caps, user.role) ? keepFor(caps, user.role) : null;
   const tabs = user
     ? [
         // order and names set in /admin; a name not translated yet shows the built-in one
@@ -85,20 +88,19 @@ export async function Header({ lang, user }: Props) {
         </div>
       </header>
       {tabs.length > 0 && <TabNav tabs={tabs} label={t("nav.tabsLabel")} />}
-      {/* The AI chat: members only (editors and admins), like /api/chat. */}
-      {user && !user.anonymous && can(user.role, "edit") && <AiChat lang={lang} s={chatStrings(t)} />}
+      {chatKeep !== null && <AiChat lang={lang} keep={chatKeep} s={chatStrings(t, chatKeep)} />}
     </>
   );
 }
 
-function chatStrings(t: ReturnType<typeof translator>): ChatStrings {
+function chatStrings(t: ReturnType<typeof translator>, keep: number): ChatStrings {
   return {
     open: t("chat.open"), close: t("chat.close"), title: t("chat.title"), sub: t("chat.sub"), newChat: t("chat.new"),
     placeholder: t("chat.placeholder"), send: t("chat.send"), stop: t("chat.stop"), thinking: t("chat.thinking"),
     suggestions: [t("chat.q1"), t("chat.q2"), t("chat.q3"), t("chat.q4")], error: t("chat.error"), off: t("chat.off"), you: t("chat.you"),
     costAnswer: t("chat.costAnswer"), costNoPrice: t("chat.costNoPrice"), spend: t("chat.spend"), spendNoRate: t("chat.spendNoRate"),
     spendUnpriced: t("chat.spendUnpriced"), stopped: t("chat.stopped"),
-    history: t("chat.history"), historyNote: t("chat.historyNote"), historyEmpty: t("chat.historyEmpty"), del: t("chat.del"), back: t("chat.back"),
+    history: t("chat.history"), historyNote: t("chat.historyNote", { n: keep }), privacy: t("chat.privacy"), historyEmpty: t("chat.historyEmpty"), del: t("chat.del"), back: t("chat.back"),
     capLine: t("chat.capLine"), capAdmin: t("chat.capAdmin"), capReached: t("chat.capReached"), capNoRate: t("chat.capNoRate"),
   };
 }
