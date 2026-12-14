@@ -8,6 +8,7 @@ import { hiddenFromEnv, parseHidden, parseTopTabs, type ToggleableTab, type TopT
 import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
 import { parsePrices, parseRate, type Price, type Prices } from "@/lib/ai/usage";
 import { parseCaps, type Caps } from "@/lib/ai/chat-rules";
+import { parseEvery } from "@/lib/sales/freshness";
 
 const HIDDEN_TABS = "hidden_tabs";
 
@@ -92,6 +93,20 @@ export async function salesTargets(): Promise<{ targets: Targets; by: string | n
 export async function saveSalesTargets(targets: Targets, by: string) {
   const value = JSON.stringify(targets);
   await prisma.setting.upsert({ where: { key: SALES_TARGETS_KEY }, create: { key: SALES_TARGETS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// How often the Sales sheet is expected to be uploaded, in days (lib/sales/freshness.ts). Members set it.
+const SALES_UPLOAD_EVERY_KEY = "sales_upload_every";
+
+export async function salesUploadEvery(): Promise<{ days: number; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { days: parseEvery(null), by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: SALES_UPLOAD_EVERY_KEY } });
+  return { days: parseEvery(row?.value ?? null), by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveSalesUploadEvery(days: number, by: string) {
+  const value = String(days);
+  await prisma.setting.upsert({ where: { key: SALES_UPLOAD_EVERY_KEY }, create: { key: SALES_UPLOAD_EVERY_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
 
 // The campaign links with a funnel on the Action AI overview (lib/kpi/campaigns.ts). Admins choose them in /admin.
