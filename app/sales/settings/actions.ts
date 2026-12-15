@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { salesCards, salesTabs, saveSalesCards, saveSalesTabs, saveSalesTargets } from "@/lib/settings";
+import { salesCards, salesTabs, saveSalesCards, saveSalesTabs, saveSalesTargets, saveSalesUploadEvery } from "@/lib/settings";
+import { parseEveryForm } from "@/lib/sales/freshness";
 import { SALES_CARDS, parseTargetsForm, toggleCard, type SalesCard } from "@/lib/sales/prefs";
 import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, parseSalesTabs, renameTab, setMembersOnly, type SalesTab, type TabLang } from "@/lib/sales/tabs";
 import { canTranslate, translateTabName } from "@/lib/sales/translate";
@@ -97,4 +98,14 @@ export async function setSalesTargets(fd: FormData) {
   if (!parsed.ok) return back(`?err=targets&bad=${parsed.errors.join(",")}#targets`);
   await saveSalesTargets(parsed.targets, user.email);
   back("?ok=targets#targets");
+}
+
+/** How often the sheet is expected to be uploaded (days; blank = 7). Shown on every Sales tab next to the latest upload. */
+export async function setSalesUploadEvery(fd: FormData) {
+  const user = await requireRole("edit");
+  if (!hasDashboardDb()) return back("?err=save#upload");
+  const r = parseEveryForm(String(fd.get("days") ?? ""));
+  if (!r.ok) return back("?err=upload#upload");
+  await saveSalesUploadEvery(r.days, user.email);
+  back("?ok=upload#upload");
 }

@@ -1,18 +1,19 @@
 // /sales/settings — what members set for everyone on the Sales tab: the order
 // and names of its tabs (a name typed in one language waits for the others; an
-// admin fills them with AI), which cards are hidden, and HQ's targets.
+// admin fills them with AI), which cards are hidden, HQ's targets, and how
+// often the sheet is expected to be uploaded.
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { hiddenTabs, salesCards, salesTabs, salesTargets } from "@/lib/settings";
+import { hiddenTabs, salesCards, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
 import { SALES_CARDS } from "@/lib/sales/prefs";
 import { fmtInt } from "@/lib/format";
 import { TAB_LANGS, type SalesTab } from "@/lib/sales/tabs";
 import { canTranslate } from "@/lib/sales/translate";
-import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTabAudience, setSalesTargets, translateSalesTabs } from "./actions";
+import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTabAudience, setSalesTargets, setSalesUploadEvery, translateSalesTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ const BUILT_IN: Record<SalesTab, Key> = {
   week: "sales.view.week", plan: "sales.view.plan", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
 };
 const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
-const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets card shows its own error
+const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets and upload cards show their own error
 
 export default async function SalesSettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; bad?: string }> }) {
   const user = await requireRole("edit");
@@ -29,7 +30,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
   const t = translator(lang);
   const { ok, err, bad } = await searchParams;
   const admin = can(user.role, "admin");
-  const [{ tabs, by, at }, hidden, tg] = await Promise.all([salesTabs(), salesCards(), salesTargets()]);
+  const [{ tabs, by, at }, hidden, tg, every] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery()]);
   const when = (d: Date) => d.toLocaleString(lang === "ko" ? "ko-KR" : lang === "id" ? "id-ID" : "en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const badFields = (bad ?? "").split(",");
   const waiting = (Object.keys(tabs.stale) as SalesTab[]).filter((k) => tabs.stale[k]?.length);
@@ -147,6 +148,19 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
                 ))}
               </div>
               <div className="deal-actions"><button className="btn">{t("sales.tg.save")}</button></div>
+            </form>
+          </article>
+
+          <article className="db-card" id="upload">
+            <h2 className="card-title">{t("sales.fresh.title")}</h2>
+            <p className="card-sub">{t("sales.fresh.sub")}</p>
+            {every.by && every.at && <p className="card-note">{t("sales.tabs.lastBy", { by: every.by, time: when(every.at) })}</p>}
+            {ok === "upload" && <p className="ok" role="status">{t("admin.saved")}</p>}
+            {err === "upload" && <p className="alert" role="alert">{t("sales.fresh.err")}</p>}
+            <form action={setSalesUploadEvery} className="member-form">
+              <label className="field"><span className="filter-label">{t("sales.fresh.every")}</span>
+                <input name="days" inputMode="numeric" defaultValue={every.days} /></label>
+              <button className="btn" disabled={!hasDashboardDb()}>{t("admin.save")}</button>
             </form>
           </article>
 

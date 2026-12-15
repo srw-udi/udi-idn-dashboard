@@ -21,7 +21,8 @@ import { globalReport, lastApplied, outreachContacted, pipelineStats, planList, 
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
 import { HqView, type HqData } from "./HqView";
-import { krwRate, salesCards, salesTabs, salesTargets } from "@/lib/settings";
+import { krwRate, salesCards, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
+import { freshness } from "@/lib/sales/freshness";
 import type { SalesCard } from "@/lib/sales/prefs";
 import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
@@ -57,7 +58,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const [{ tabs }, cards, { targets }] = await Promise.all([salesTabs(), salesCards(), salesTargets()]);
+  const [{ tabs }, cards, { targets }, every] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery()]);
   // /sales with no view opens the first tab this person may see (members order
   // them in /sales/settings and choose which ones HQ's viewers see)
   const home = homeOf(tabs, editor);
@@ -80,6 +81,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
+      source = await lastApplied();   // the latest upload, shown on every tab
       if (q.view === "week") {
         [stats, week] = await Promise.all([pipelineStats(q.pipeline), weekList(today, mine)]);
       } else if (q.view === "plan") {
@@ -108,7 +110,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           global = { report, rate };
         }
       } else {
-        [stats, list, source] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor), lastApplied()]);
+        [stats, list] = await Promise.all([pipelineStats(q.pipeline), searchDeals(q, editor)]);
       }
     } catch (e) {
       console.error("sales: load failed", e);
@@ -142,6 +144,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 {can(user.role, "admin") && Object.keys(tabs.stale).length > 0 && (
                   <p className="card-note"><Link href="/sales/settings">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
                 )}
+                {/* The sheet is uploaded by hand: when it was last, and whether that is within the cadence. Not on HQ's live sheet. */}
+                {!hq && !nothingYet && <DataAsOf source={source} every={every.days} t={t} lang={lang} />}
                 {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : hq ? <HqView q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
@@ -150,11 +154,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /></> : <>
                 <div className="sales-bar">
                   <p className="card-sub">
-                    {nothingYet
-                      ? t(can(user.role, "admin") ? "sales.emptyAdmin" : "sales.empty0")
-                      : source?.appliedAt
-                        ? t("sales.sourceDb", { file: source.fileName, time: fmtTime(source.appliedAt, lang) })
-                        : t("sales.sourceDbNoImport")}
+                    {nothingYet && t(can(user.role, "admin") ? "sales.emptyAdmin" : "sales.empty0")}
                     {nothingYet && can(user.role, "admin") && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}
                   </p>
                   {editor && (
@@ -173,6 +173,20 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         </div>
       </main>
     </>
+  );
+}
+
+/** "Latest upload: 14 Dec 2026, 10:00 WIB (file.xlsx) · 1 day ago · within the 7-day update cycle". Information, not a warning. */
+function DataAsOf({ source, every, t, lang }: { source: Awaited<ReturnType<typeof lastApplied>>; every: number; t: T; lang: Lang }) {
+  const f = freshness(source?.appliedAt ?? null, new Date(), every);
+  if (!source?.appliedAt || !f) return <p className="card-sub">{t("sales.sourceDbNoImport")}</p>;
+  const age = f.ageDays === 0 ? t("sales.fresh.today") : f.ageDays === 1 ? t("sales.fresh.yesterday") : t("sales.fresh.daysAgo", { n: f.ageDays });
+  const state = f.behindDays === 0 ? t("sales.fresh.within", { every })
+    : t(f.behindDays === 1 ? "sales.fresh.behind1" : "sales.fresh.behind", { n: f.behindDays, every });
+  return (
+    <p className="card-sub">
+      {t("sales.fresh.line", { time: fmtTime(source.appliedAt, lang), file: source.fileName })} · {age} · {state}
+    </p>
   );
 }
 
