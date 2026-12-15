@@ -1,4 +1,4 @@
-// lib/ai/chat-context.ts — what the dashboard chat (members only) sends to the
+// lib/ai/chat-context.ts — what the dashboard chat (members and guests) sends to the
 // model: a clean conversation, the system prompt, and Sales deals without
 // anyone's contact details (no contact name, role, e-mail, WhatsApp, links or
 // PIC e-mail; no free-text description, which often names people).
@@ -67,7 +67,7 @@ const LANG_NAME = { en: "English", id: "Indonesian", ko: "Korean" } as const;
 
 export function chatSystemPrompt(lang: keyof typeof LANG_NAME, contextJson: string, asker: { name: string; role: string } | null = null): string {
   return [
-    "You are the analyst inside the UD Impact Indonesia team dashboard (IDN Dashboard). The people asking are team members.",
+    "You are the analyst inside the UD Impact Indonesia team dashboard (IDN Dashboard). The people asking are team members (editors, admins) or guests (viewers, e.g. colleagues at HQ).",
     ...(asker ? [`The person asking is ${asker.name} (${asker.role}). When they say I, me or my, they mean ${asker.name}: their tasks have mine=true in teamTasks, their Sales deals have mine=true in sales.deals, and the next-action owner key that matches their name is theirs. Address them by name now and then.`] : []),
     "The dashboard covers Action AI Track 1, a free online AI course for Indonesian university students (Launchpad LMS plus the older Legacy LMS), its campaign links, the next actions and team tasks computed from its funnel, and the Sales pipeline (clients, partners, RFPs).",
     "Answer in detail and well: start with a two- or three-sentence answer, then the evidence with the exact numbers, then what to do next (concrete, who and when). Long answers are fine when the question needs them.",

@@ -12,13 +12,13 @@ import { fmtInt } from "@/lib/format";
 import { canToggleTabs, parseTopTabs } from "@/lib/tabs";
 import { TAB_LANGS, tabLabel } from "@/lib/tab-names";
 import { canTranslate } from "@/lib/sales/translate";
-import { moveTopTab, removeMember, renameTopTab, resetTopTabs, saveAiPriceRow, saveAiRate, saveChatCap, saveMember, saveTrackedCampaigns, setTabHidden, translateTopTabs } from "./actions";
+import { moveTopTab, removeMember, renameTopTab, resetTopTabs, saveAiPriceRow, saveAiRate, saveChatCap, saveChatGuests, saveMember, saveTrackedCampaigns, setTabHidden, translateTopTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
 
-const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price", "bad_cap", "no_ai", "translate"];
+const ERRORS = ["outside_domain", "own_role", "last_admin", "bad_role", "no_db", "tabs_owner", "bad_tab", "last_tab", "no_links", "bad_price", "bad_cap", "bad_keep", "no_ai", "translate"];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("admin");
@@ -122,6 +122,20 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <input name="idr" inputMode="numeric" defaultValue={caps.defaultIdr ?? ""} placeholder={t("caps.none")} /></label>
               <button type="submit" className="btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button>
             </form>
+            <h3 className="panel-title">{t("caps.guests")}</h3>
+            <p className="card-note">{t("caps.guestsSub")}</p>
+            <form action={saveChatGuests} className="member-form">
+              <label className="check"><input type="checkbox" name="guestsOn" defaultChecked={caps.guestsOn} /> {t("caps.guestsOn")}</label>
+              <label className="field"><span className="filter-label">{t("caps.guestDaily")}</span>
+                <input name="guestIdr" inputMode="numeric" defaultValue={caps.guestIdr ?? ""}
+                  placeholder={caps.defaultIdr !== null ? `${t("caps.useDefault")} (Rp${fmtInt(caps.defaultIdr)})` : t("caps.none")} /></label>
+              <label className="field"><span className="filter-label">{t("caps.keepMember")}</span>
+                <input name="keepMember" className="price-in" inputMode="numeric" defaultValue={caps.keepMember} /></label>
+              <label className="field"><span className="filter-label">{t("caps.keepGuest")}</span>
+                <input name="keepGuest" className="price-in" inputMode="numeric" defaultValue={caps.keepGuest} /></label>
+              <button type="submit" className="btn" disabled={!hasDashboardDb()}>{t("camp.pick.save")}</button>
+            </form>
+            <p className="card-note">{t("caps.keepNote")}</p>
             <div className="table-wrap caps-table"><table className="db-table usage-grid">
               <thead><tr><th>{t("caps.person")}</th><th>{t("caps.daily")}</th><th></th></tr></thead>
               <tbody>

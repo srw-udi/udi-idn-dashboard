@@ -24,8 +24,12 @@ const funnel = (s: ActionScope) => ({
 });
 const actions = (s: ActionScope) => s.actions.map((a) => ({ loss: a.id, lost: a.n, of: a.base, ratePct: Math.round(a.rate * 1000) / 10, priority: a.priority, owner: a.owner }));
 
-/** `asker` (lower-cased e-mail) marks their own tasks and deals as mine; no e-mail is put in the data. */
-export async function chatData(asker: string | null = null): Promise<Record<string, unknown>> {
+/**
+ * `asker` (lower-cased e-mail) marks their own tasks and deals as mine; no e-mail
+ * is put in the data. `scope.pipelines` limits Sales to those pipelines (a
+ * guest: the lists open to guests; none leaves Sales out); null = all.
+ */
+export async function chatData(asker: string | null = null, scope: { pipelines: string[] | null } = { pipelines: null }): Promise<Record<string, unknown>> {
   const missing: string[] = [];
   const quiet = <T,>(what: string) => (e: unknown): T | null => { console.error(`chat: ${what} failed`, e); missing.push(what); return null; };
 
@@ -33,8 +37,8 @@ export async function chatData(asker: string | null = null): Promise<Record<stri
     latestRun().catch(quiet<Awaited<ReturnType<typeof latestRun>>>("Action AI figures")),
     campaignLinks(),
     hasDashboardDb() ? listTasks().catch(quiet<Awaited<ReturnType<typeof listTasks>>>("team tasks")) : null,
-    hasDashboardDb() ? prisma.salesDeal.findMany({
-      where: { archivedAt: null },
+    hasDashboardDb() && scope.pipelines?.length !== 0 ? prisma.salesDeal.findMany({
+      where: { archivedAt: null, ...(scope.pipelines ? { pipeline: { in: scope.pipelines } } : {}) },
       select: { pipeline: true, org: true, segment: true, statusId: true, picName: true, details: true, projectName: true, budgetLocal: true, winRate: true,
         followUpOn: true, endOn: true, leadCreatedOn: true, clientType: true, country: true, leadChannel: true, grantAmount: true, grantCurrency: true, peakRank: true, updatedAt: true, picEmail: true },
     }).catch(quiet<never[]>("Sales deals")) : null,
