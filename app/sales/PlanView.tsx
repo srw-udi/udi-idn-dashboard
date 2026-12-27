@@ -9,6 +9,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import { weekOf } from "@/lib/sales/week";
 import type { planList } from "@/lib/sales/store";
 import { scheduleLead } from "./actions";
+import { Hero } from "./Hero";
 import { Pager } from "./Pager";
 import { picValue, statusName, statusOptions } from "./shared";
 
@@ -17,7 +18,8 @@ type Plan = Awaited<ReturnType<typeof planList>>;
 
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
 
-export function PlanView({ q, plan, members, today, err, t }: {
+export function PlanView({ q, plan, members, today, err, title, sub, note, t }: {
+  title: string; sub: React.ReactNode; note: React.ReactNode;
   q: ListQuery; plan: Plan; members: { email: string; name: string }[]; today: string; err?: string; t: T; lang: Lang;
 }) {
   const { end } = weekOf(today);
@@ -26,13 +28,14 @@ export function PlanView({ q, plan, members, today, err, t }: {
   const back = "/sales" + listHref(q, {});
   const active = statusOptions(t).filter((s) => ["prospect", "contacted", "meeting", "proposal", "nurture"].includes(s.id));
 
-  return (
+  return (<>
+    <Hero title={title} note={note} sub={<><p className="hero-lead">{t("sales.pl.sub")}</p>{sub}</>} tools={
+      <span className="seg seg-sm" role="group" aria-label={t("sales.w.whose")}>
+        <Link href={listHref(q, { mine: false, page: 1 })} aria-current={!q.mine ? "page" : undefined}>{t("sales.w.all")}</Link>
+        <Link href={listHref(q, { mine: true, page: 1 })} aria-current={q.mine ? "page" : undefined}>{t("sales.w.mine")}</Link>
+      </span>} />
     <section className="db-section">
       <article className="db-card">
-        <div className="card-head"><div>
-          <h2 className="card-title">{t("sales.pl.title")}</h2>
-          <p className="card-sub">{t("sales.pl.sub")}</p>
-        </div></div>
         {err === "schedule" && <p className="alert" role="alert">{t("sales.pl.err")}</p>}
 
         <form className="sales-search" role="search" method="get">
@@ -52,10 +55,6 @@ export function PlanView({ q, plan, members, today, err, t }: {
             </span>
           </label>
           <button className="btn btn-inline">{t("sales.search.go")}</button>
-          <span className="seg seg-sm" role="group" aria-label={t("sales.w.whose")}>
-            <Link href={listHref(q, { mine: false, page: 1 })} aria-current={!q.mine ? "page" : undefined}>{t("sales.w.all")}</Link>
-            <Link href={listHref(q, { mine: true, page: 1 })} aria-current={q.mine ? "page" : undefined}>{t("sales.w.mine")}</Link>
-          </span>
         </form>
 
         <p className="card-sub sales-count">
@@ -109,5 +108,5 @@ export function PlanView({ q, plan, members, today, err, t }: {
         <Pager q={q} total={plan.total} t={t} />
       </article>
     </section>
-  );
+  </>);
 }

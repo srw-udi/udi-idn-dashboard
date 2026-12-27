@@ -10,12 +10,12 @@ import { notFound } from "next/navigation";
 import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { SalesStatusSelect } from "@/components/SalesStatusSelect";
-import { HBars, WeeklyBars, type Tone } from "@/components/SalesCharts";
+import { HBars, WeeklyBars } from "@/components/SalesCharts";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
-import { waLink, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
+import { type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
 import { globalReport, lastApplied, outreachContacted, pipelineStats, planList, repliedOutreach, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
@@ -32,7 +32,8 @@ import { ContactsView } from "./ContactsView";
 import { contactList } from "@/lib/sales/contact-store";
 import { picMembers } from "./shared";
 import { todayJakarta } from "@/lib/sales/week";
-import { completenessTotal } from "@/lib/sales/deals";
+import { STATUSES, completenessTotal } from "@/lib/sales/deals";
+import { Cols, Hero, Person, Reach } from "./Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
@@ -43,7 +44,7 @@ type Stats = Awaited<ReturnType<typeof pipelineStats>>;
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
-const TONE: Record<Outcome, Tone> = { open: "open", won: "won", dropped: "dropped", none: "open" };
+const PATH: string[] = ["prospect", "contacted", "meeting", "proposal", "won"];   // the way a lead moves; always shown
 const COLUMNS: Record<PipelineKind, string[]> = {
   clients: ["segment", "pic", "leadsOn", "nextSteps", "proposal"],
   partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
@@ -126,16 +127,25 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     }
   }
   const nothingYet = !!stats && Object.keys(stats.perPipeline).length === 0;
+  const admin = can(user.role, "admin");
+  const title = tabLabel(tabs, tabOf(q), lang) ?? t(TAB_KEY[tabOf(q)]);
+  // The sheet is uploaded by hand: when it was last, and whether that is within the cadence. Not on HQ's live sheet.
+  const asOf = nothingYet ? null : <DataAsOf source={source} every={every.days} t={t} lang={lang} />;
+  const stale = admin ? Object.keys(tabs.stale).length : 0;
+  const note = (sp.imported || stale > 0 || nothingYet) && <>
+    {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
+    {stale > 0 && <p className="card-note"><Link href="/sales/settings">{t("sales.tabs.flag", { n: stale })}</Link></p>}
+    {nothingYet && <p className="card-note">{t(admin ? "sales.emptyAdmin" : "sales.empty0")}{admin && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}</p>}
+  </>;
 
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main sales">
         <div className="db-inner">
           {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
             : failed || !stats ? <p className="alert" role="alert">{t("sales.loadError")}</p>
             : <>
-                {sp.imported && <p className="ok" role="status">{t("sales.imported")}</p>}
                 <nav className="subtabs" aria-label={t("sales.views")}>
                   {visibleTabs(tabs, editor).map((tab) => {
                     const to = tabQuery(tab);
@@ -149,37 +159,19 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   })}
                   {editor && <Link className="subtab-tool" href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>}
                 </nav>
-                {can(user.role, "admin") && Object.keys(tabs.stale).length > 0 && (
-                  <p className="card-note"><Link href="/sales/settings">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
-                )}
-                {/* The sheet is uploaded by hand: when it was last, and whether that is within the cadence. Not on HQ's live sheet. */}
-                {!hq && !contacts && !nothingYet && <DataAsOf source={source} every={every.days} t={t} lang={lang} />}
-                {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
-                : contacts ? <ContactsView q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
+                {week ? <WeekView title={title} sub={asOf} note={note} q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
+                : contacts ? <ContactsView title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
                     saved: typeof sp.saved === "string" && /^(none|\d{4}-\d{2}-\d{2})$/.test(sp.saved) ? sp.saved : undefined,
                     err: typeof sp.err === "string" ? sp.err : undefined }} />
-                : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
-                : hq ? <HqView q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
+                : plan ? <PlanView title={title} sub={asOf} note={note} q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
+                : hq ? <HqView title={title} note={note} q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />
-                : global ? <>{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}<GlobalView q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
-                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /></> : <>
-                <div className="sales-bar">
-                  <p className="card-sub">
-                    {nothingYet && t(can(user.role, "admin") ? "sales.emptyAdmin" : "sales.empty0")}
-                    {nothingYet && can(user.role, "admin") && <> <Link href="/admin/sales">{t("sales.importLink")}</Link></>}
-                  </p>
-                  {editor && (
-                    <div className="sales-tools">
-                      <Link className="chip-link" href={listHref(q, { archived: !q.archived, page: 1 })}>
-                        {t(q.archived ? "sales.hideArchived" : "sales.showArchived")}
-                      </Link>
-                      <Link className="btn btn-inline" href={`/sales/new?p=${q.pipeline}`}>{t("sales.add")}</Link>
-                    </div>
-                  )}
-                </div>
-                <PipelineCards q={q} stats={stats} hidden={cards} t={t} lang={lang} />
+                : global ? <GlobalView title={title} sub={asOf} note={<>{note}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
+                    msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
+                <PipelineHero q={q} stats={stats} hidden={cards} editor={editor} title={title} sub={asOf} note={note} t={t} lang={lang} />
                 <DealsCard q={q} list={list} editor={editor} t={t} lang={lang} />
+                <Breakdown q={q} stats={stats} hidden={cards} t={t} />
                 </>}
               </>}
         </div>
@@ -210,58 +202,66 @@ function money(m: Pick<Money, "currency">, amount: number, lang: Lang) {
     : fmtInt(amount);
 }
 
-function PipelineCards({ q, stats, hidden, t, lang }: { q: ListQuery; stats: Stats; hidden: SalesCard[]; t: T; lang: Lang }) {
+/** The pipeline at a glance: the totals, then a column per stage. The five stages always show; lost, dropped and nurture only when there are any. */
+function PipelineHero({ q, stats, hidden, editor, title, sub, note, t, lang }: {
+  q: ListQuery; stats: Stats; hidden: SalesCard[]; editor: boolean; title: string; sub: React.ReactNode; note: React.ReactNode; t: T; lang: Lang;
+}) {
   const s = stats.summary;
   const on = (c: SalesCard) => !hidden.includes(c);   // members hide cards in /sales/settings
-  const half = on("pool.status") && on("pool.segment") ? "col-6" : "col-12";
-  const weekly = on("pool.weekly") && stats.weeks.some((w) => w.label);
+  const open = s.money.filter((m) => m.open).map((m) => money(m, m.open, lang)).join(" + ");
+  const won = s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" + ");
+  const facts = [
+    { label: t("sales.k.all"), value: fmtInt(s.totals.all) },
+    { label: t("sales.k.open"), value: fmtInt(s.totals.open) },
+    // Partners count signed MoUs (the MoU column), not won deals, and leave out 05_Drop
+    stats.mouSigned !== null ? { label: t("sales.k.mouSigned"), value: fmtInt(stats.mouSigned) } : { label: t("sales.k.won"), value: fmtInt(s.totals.won) },
+    ...(q.pipeline === "partners" ? []
+      : q.pipeline === "rfps" && s.money.length > 0 ? [{ label: t("sales.k.money"), value: open || "–" }, ...(won ? [{ label: `${t("sales.k.money.won")}`, value: won }] : [])]
+      : [{ label: t("sales.k.dropped"), value: fmtInt(s.totals.dropped) }]),
+  ];
+  const n = (id: string) => s.statuses.find((x) => x.key === id)?.count ?? 0;
+  const stages = STATUSES.filter((x) => PATH.includes(x.id) || n(x.id) > 0);
+  const max = Math.max(1, ...stages.map((x) => n(x.id)));
   return (
-    <>
-      {on("pool.kpis") && <section className="db-section kpis" aria-label={t(`sales.p.${q.pipeline}` as Key)}>
-        <div className="stat-grid">
-          <Stat label={t("sales.k.all")} value={fmtInt(s.totals.all)} foot={t("sales.k.allFootDb")} />
-          <Stat label={t("sales.k.open")} value={fmtInt(s.totals.open)} foot={t("sales.k.openFootDb")} />
-          {stats.mouSigned !== null
-            // Partners count signed MoUs (the MoU column), not won deals
-            ? <Stat label={t("sales.k.mouSigned")} value={fmtInt(stats.mouSigned)} foot={t("sales.k.mouSignedFoot")} />
-            : <Stat label={t("sales.k.won")} value={fmtInt(s.totals.won)} />}
-          {q.pipeline === "partners" ? null   // partners at 05_Drop are not counted
-          : q.pipeline === "rfps" && s.money.length > 0
-            ? <Stat label={t("sales.k.money")} small value={s.money.filter((m) => m.open).map((m) => money(m, m.open, lang))}
-                    foot={t("sales.k.moneyFoot", { won: s.money.filter((m) => m.won).map((m) => money(m, m.won, lang)).join(" · ") || "–" })} />
-            : <Stat label={t("sales.k.dropped")} value={fmtInt(s.totals.dropped)} />}
-        </div>
-      </section>}
+    <Hero title={title} sub={sub} note={note} facts={on("pool.kpis") ? facts : undefined} tools={editor && <>
+      <Link className="chip-link" href={listHref(q, { archived: !q.archived, page: 1 })}>{t(q.archived ? "sales.hideArchived" : "sales.showArchived")}</Link>
+      <Link className="btn btn-inline" href={`/sales/new?p=${q.pipeline}`}>{t("sales.add")}</Link>
+    </>}>
+      {on("pool.status") && <Cols kind="stages" label={t("sales.byStatus")} items={stages.map((x) => ({
+        id: x.id, value: fmtInt(n(x.id)), label: statusName(t, x.id), fill: n(x.id) / max, tone: x.outcome === "won" ? "won" as const : undefined,
+        href: listHref(q, { status: q.status === x.id ? "" : x.id, page: 1 }), on: q.status === x.id,
+      }))} />}
+    </Hero>
+  );
+}
 
-      {(on("pool.status") || on("pool.segment") || weekly) && <section className="db-section db-grid">
-        {on("pool.status") && <article className={`db-card ${half}`}>
+function Breakdown({ q, stats, hidden, t }: { q: ListQuery; stats: Stats; hidden: SalesCard[]; t: T }) {
+  const total = stats.summary.totals.all;
+  const segment = !hidden.includes("pool.segment");
+  const pics = segment && q.pipeline !== "rfps" && stats.pics.length > 0;
+  const weekly = !hidden.includes("pool.weekly") && stats.weeks.some((w) => w.label);
+  if (!segment && !weekly) return null;
+  return (
+    <section className="db-section db-grid">
+      {segment && <article className={`db-card ${pics ? "col-6" : "col-12"}`}>
+        <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
+        <Counted rows={stats.segments} total={total} t={t} />
+      </article>}
+      {pics && <article className="db-card col-6">
+        <div className="card-head"><div><h2 className="card-title">{t("sales.byPic")}</h2></div></div>
+        <Counted rows={stats.pics} total={total} t={t} />
+      </article>}
+      {weekly && (
+        <article className="db-card col-12">
           <div className="card-head"><div>
-            <h2 className="card-title">{t("sales.byStatus")}</h2>
-            <p className="card-sub">{t("sales.byStatusSubDb")}</p>
+            <h2 className="card-title">{t("sales.weekly")}</h2>
+            <p className="card-sub">{t("sales.weeklySub")}</p>
           </div></div>
-          <HBars total={s.totals.all} emptyLabel={t("sales.empty")}
-            rows={s.statuses.map((x) => ({ label: statusName(t, x.key), count: x.count, tone: TONE[x.outcome], chip: CHIP[x.outcome], href: listHref(q, { status: x.key as ListQuery["status"], page: 1 }) }))} />
-        </article>}
-        {on("pool.segment") && <article className={`db-card ${half}`}>
-          <div className="card-head"><div><h2 className="card-title">{t("sales.bySegment")}</h2></div></div>
-          <Counted rows={stats.segments} total={s.totals.all} t={t} />
-          {q.pipeline !== "rfps" && stats.pics.length > 0 && <>
-            <h3 className="panel-title sales-sub">{t("sales.byPic")}</h3>
-            <Counted rows={stats.pics} total={s.totals.all} t={t} />
-          </>}
-        </article>}
-        {weekly && (
-          <article className="db-card col-12">
-            <div className="card-head"><div>
-              <h2 className="card-title">{t("sales.weekly")}</h2>
-              <p className="card-sub">{t("sales.weeklySub")}</p>
-            </div></div>
-            <WeeklyBars rows={stats.weeks} emptyLabel={t("sales.noWeek")} wonShare={(p) => t("sales.wonShare", { p })}
-              legend={{ won: t("sales.k.won"), open: t("sales.k.open"), dropped: t("sales.k.dropped") }} />
-          </article>
-        )}
-      </section>}
-    </>
+          <WeeklyBars rows={stats.weeks} emptyLabel={t("sales.noWeek")} wonShare={(p) => t("sales.wonShare", { p })}
+            legend={{ won: t("sales.k.won"), open: t("sales.k.open"), dropped: t("sales.k.dropped") }} />
+        </article>
+      )}
+    </section>
   );
 }
 
@@ -338,7 +338,7 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
                         ? <SalesStatusSelect key={d.statusId} id={d.id} value={d.statusId} statuses={statuses} label={t("sales.col.status")} />
                         : <span className={CHIP[d.status.outcome]}>{statusName(t, d.statusId)}</span>}
                     </td>
-                    {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} /></td>}
+                    {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} mail={t("sales.c.mail")} /></td>}
                     {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{cell(d, c, lang)}</td>)}
                   </tr>
                 ))}
@@ -355,23 +355,12 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
 
 function cell(d: SalesDealView, c: string, lang: Lang): React.ReactNode {
   if (c === "segment") return d.segment || "–";
-  if (c === "pic") return d.pic?.name || "–";
+  if (c === "pic") return <Person name={d.pic?.name ?? ""} none="–" />;
   if (c === "grant") return d.money ? money(d.money, d.money.amount, lang) : d.fields.grant || "–";
   if (c === "proposal") return d.links.length
     ? d.links.map((l) => <a key={l.url} className="sales-link" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>{l.text}</a>)
     : "–";
   return d.fields[c as keyof typeof d.fields] || "–";
-}
-
-function Stat({ label, value, foot, small }: { label: string; value: string | string[]; foot?: string; small?: boolean }) {
-  const lines = typeof value === "string" ? [value] : value.length ? value : ["–"];
-  return (
-    <div className="stat-card">
-      <div className="stat-top"><span className="stat-label">{label}</span></div>
-      {lines.map((v) => <p key={v} className={small ? "stat-num sales-money" : "stat-num"}>{v}</p>)}
-      {foot && <p className="stat-foot">{foot}</p>}
-    </div>
-  );
 }
 
 function Counted({ rows, total, t }: { rows: { label: string; count: number }[]; total: number; t: T }) {
@@ -381,17 +370,15 @@ function Counted({ rows, total, t }: { rows: { label: string; count: number }[];
     more={{ label: t("sales.more", { n: fmtInt(rest.length) }), count: rest.reduce((a, r) => a + r.count, 0) }} />;
 }
 
-/** Name, then the role on its own line, then e-mail and WhatsApp. */
-function ContactCell({ d }: { d: SalesDealView }) {
+/** Name and role, then WhatsApp and e-mail as buttons. */
+function ContactCell({ d, mail }: { d: SalesDealView; mail: string }) {
   const { name, role, email, wa } = d.contact;
-  const wl = wa ? waLink(wa) : null;
   if (!name && !role && !email && !wa) return <>–</>;
   return (
     <span className="sales-contact">
       {name && <span className="sales-contact-name">{name}</span>}
       {role && <span className="muted">{role}</span>}
-      {email && <a href={`mailto:${email}`}>{email}</a>}
-      {wa && (wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{wa}</a> : <span>{wa}</span>)}
+      <Reach wa={wa} email={email} mail={mail} />
     </span>
   );
 }
