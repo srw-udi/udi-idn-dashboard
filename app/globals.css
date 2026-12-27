@@ -498,6 +498,7 @@ a.brand { text-decoration: none; }
 .deal-actions { display: flex; align-items: center; gap: var(--s-4); }
 .deal-actions .btn { margin-top: 0; }
 .history { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-2); font-size: var(--type-small); color: var(--soft-ink); }
+.history .note-text { display: block; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .danger-zone { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--line); display: grid; gap: var(--s-3); justify-items: start; }
 .check { display: flex; gap: var(--s-2); align-items: flex-start; font-size: var(--type-small); color: var(--soft-ink); margin: var(--s-3) 0 0; }
 @media (max-width: 560px) { .deal-grid { grid-template-columns: minmax(0, 1fr); } .sales-tools { width: 100%; justify-content: space-between; } }

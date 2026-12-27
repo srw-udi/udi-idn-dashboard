@@ -5,7 +5,7 @@
 import type { PipelineKind } from "./parse";
 import type { View } from "./list";
 
-export const SALES_TABS = ["week", "plan", "clients", "partners", "rfps", "global"] as const;
+export const SALES_TABS = ["week", "plan", "contacts", "clients", "partners", "rfps", "global"] as const;
 export type SalesTab = (typeof SALES_TABS)[number];
 export { TAB_LANGS, applyTranslation, moveTab, readTranslation, renameTab, tabLabel, type TabLang } from "@/lib/tab-names";
 import { parseNamedTabs, type NamedTabs } from "@/lib/tab-names";
@@ -13,6 +13,10 @@ import { parseNamedTabs, type NamedTabs } from "@/lib/tab-names";
 export type SalesTabs = NamedTabs<SalesTab> & {
   membersOnly: SalesTab[];                              // hidden from HQ (viewers); the plan by default
 };
+
+/** Client contacts: never open to HQ's viewers, whatever the stored setting says. */
+const ALWAYS_MEMBERS: readonly SalesTab[] = ["contacts"];
+export const isAlwaysMembers = (t: SalesTab) => ALWAYS_MEMBERS.includes(t);
 
 const MEMBERS_ONLY_DEFAULT: SalesTab[] = ["plan"];
 const isTab = (v: unknown): v is SalesTab => (SALES_TABS as readonly unknown[]).includes(v);
@@ -31,7 +35,7 @@ export function setMembersOnly(c: SalesTabs, tab: SalesTab, only: boolean): Sale
 }
 
 /** Members see every tab; HQ (viewers) the tabs not marked members-only. */
-export const canSeeTab = (c: SalesTabs, tab: SalesTab, member: boolean) => member || !c.membersOnly.includes(tab);
+export const canSeeTab = (c: SalesTabs, tab: SalesTab, member: boolean) => member || (!isAlwaysMembers(tab) && !c.membersOnly.includes(tab));
 export const visibleTabs = (c: SalesTabs, member: boolean) => c.order.filter((t) => canSeeTab(c, t, member));
 /** The first tab this person may see; null when every tab is members-only and they are not a member. */
 export const homeOf = (c: SalesTabs, member: boolean): SalesTab | null => visibleTabs(c, member)[0] ?? null;

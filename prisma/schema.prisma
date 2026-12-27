@@ -100,6 +100,45 @@ model SalesEvent {
   @@map("sales_events")
 }
 
+// The contact directory of Sales (lib/sales/contacts.ts): people, apart from the
+// leads, so an upload that replaces the leads never touches them. Members only.
+model SalesContact {
+  id         String    @id @default(cuid())
+  name       String
+  org        String    @default("")
+  role       String    @default("")
+  dept       String    @default("")
+  email      String    @default("")
+  wa         String    @default("")
+  kind       String                                          // revenue | non_revenue
+  ownerEmail String    @default("") @map("owner_email")      // a member; "" = none yet
+  followUpOn String?   @map("follow_up_on")                  // YYYY-MM-DD, the next follow-up
+  archivedAt DateTime? @map("archived_at")
+  createdBy  String    @map("created_by")
+  updatedBy  String    @map("updated_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  notes      SalesContactNote[]
+
+  @@index([archivedAt, followUpOn])
+  @@index([ownerEmail])
+  @@map("sales_contacts")
+}
+
+// A follow-up logged on a contact: what happened, and the next date set with it.
+model SalesContactNote {
+  id        String       @id @default(cuid())
+  contactId String       @map("contact_id")
+  contact   SalesContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  text      String       @default("")
+  nextOn    String?      @map("next_on")
+  by        String
+  at        DateTime     @default(now())
+
+  @@index([contactId, at])
+  @@map("sales_contact_notes")
+}
+
 // An uploaded workbook: parsed, previewed, then applied (or left).
 model SalesImport {
   id        String    @id @default(cuid())
