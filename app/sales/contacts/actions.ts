@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
-import { createContact, deleteContact, logFollowUp, setContactArchived, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
+import { createContact, deleteContact, logFollowUp, setContactArchived, setOwner, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
 import { syncContactEvent } from "@/lib/sales/contact-calendar";
 import { todayJakarta } from "@/lib/sales/week";
 
@@ -35,16 +35,31 @@ export async function saveContact(_prev: ContactFormState, fd: FormData): Promis
   redirect(`/sales/contacts/${id}?ok=1`);
 }
 
+/** Only back to the contacts list, never to another address. */
+const listOf = (raw: string | undefined) => (raw?.startsWith("/sales?") && new URLSearchParams(raw.slice(7)).get("view") === "contacts" ? raw : null);
+
+/** From the list (back = that list) or from the contact's page. */
 export async function followUpContact(fd: FormData) {
   const user = await requireRole("edit");
-  const { id = "", text, nextOn } = strings(fd);
+  const { id = "", text, nextOn, back } = strings(fd);
   if (!hasDashboardDb() || !id) redirect(LIST);
+  const list = listOf(back), page = `/sales/contacts/${encodeURIComponent(id)}`;
   const f = parseFollowUp({ text, nextOn }, todayJakarta());
-  if (!f.ok) redirect(`/sales/contacts/${encodeURIComponent(id)}?err=${f.error}`);
+  if (!f.ok) redirect(list ? `${list}&err=${f.error}` : `${page}?err=${f.error}`);
   if (!(await logFollowUp(id, f.text, f.nextOn, user.email))) redirect(LIST);
   await syncContactEvent(id);
   revalidatePath("/sales");
-  redirect(`/sales/contacts/${encodeURIComponent(id)}?ok=1`);
+  redirect(list ? `${list}&saved=${f.nextOn ?? "none"}` : `${page}?ok=1`);
+}
+
+/** The owner menu on a contact that has none. */
+export async function assignOwner(fd: FormData) {
+  const user = await requireRole("edit");
+  const { id = "", owner = "", back } = strings(fd);
+  const list = listOf(back) ?? LIST;
+  if (hasDashboardDb() && id && (await memberEmails()).includes(owner) && (await setOwner(id, owner, user.email))) await syncContactEvent(id);
+  revalidatePath("/sales");
+  redirect(list);
 }
 
 export async function archiveContact(fd: FormData) {

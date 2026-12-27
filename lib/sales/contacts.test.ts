@@ -61,3 +61,25 @@ test("leads without a contact are skipped, contacts already kept are not added a
 test("a short number is not a key: it would merge strangers", () => {
   assert.deepEqual(contactKeys({ name: "A", org: "B", email: "", wa: "123" }), ["n:a|b"]);
 });
+
+test("quick dates are working days: a weekend moves to Monday, and no two buttons give the same day", async () => {
+  const { quickDates } = await import("./contacts");
+  // Monday 28 Dec 2026
+  assert.deepEqual(quickDates("2026-12-28"), [["tomorrow", "2026-12-29"], ["days3", "2026-12-31"], ["week", "2027-01-04"], ["weeks2", "2027-01-11"], ["month", "2027-01-28"]]);
+  // Friday 1 Jan 2027: tomorrow and in 3 days are both Monday
+  assert.deepEqual(quickDates("2027-01-01").slice(0, 2), [["tomorrow", "2027-01-04"], ["week", "2027-01-08"]]);
+  // the end of January goes to the end of February, not into March
+  assert.equal(quickDates("2027-01-29").at(-1)![1], "2027-03-01");   // 28 Feb is a Sunday
+});
+
+test("the agenda groups: late, a day of this week, later, no date", async () => {
+  const { agendaGroup, isDue } = await import("./contacts");
+  const today = "2026-12-30";   // Wednesday; the week ends 3 Jan
+  assert.equal(agendaGroup("2026-12-29", today), "late");
+  assert.equal(agendaGroup("2026-12-30", today), "2026-12-30");
+  assert.equal(agendaGroup("2027-01-03", today), "2027-01-03");
+  assert.equal(agendaGroup("2027-01-04", today), "later");
+  assert.equal(agendaGroup(null, today), "nodate");
+  for (const v of ["late", "week", "later", "nodate", "noowner", "2026-12-30"]) assert.ok(isDue(v));
+  for (const v of ["", "x", "2026-1-1", "2026-12-30'"]) assert.ok(!isDue(v));
+});
