@@ -17,7 +17,7 @@ export const followUpLabels = (t: T): Record<string, string> => ({
   noneHint: t("sales.c.fu.noNextHint"), save: t("sales.c.fu.save"), saving: t("sales.f.saving"), cancels: t("sales.c.fu.cancels"),
 });
 /** The one-tap dates, named and with the day they mean. */
-export const followUpQuick = (t: T, today: string, lang: Lang) => quickDates(today).map(([k, day]) => ({
+export const followUpQuick = (t: T, today: string, lang: Lang, weekends: boolean) => quickDates(today, weekends).map(([k, day]) => ({
   day, label: t(`sales.c.q.${k}` as Key),
   hint: new Date(day + "T00:00:00Z").toLocaleDateString({ en: "en-GB", id: "id-ID", ko: "ko-KR" }[lang], { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }),
 }));

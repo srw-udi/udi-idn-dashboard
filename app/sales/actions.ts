@@ -7,9 +7,9 @@ import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
 import { createDeal, deleteDeal, markContacted, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
-import { memberName } from "@/lib/sales/week";
+import { memberName, planDay } from "@/lib/sales/week";
 import { parseDay, parseRate } from "@/lib/sales/global";
-import { saveKrwRate } from "@/lib/settings";
+import { saveKrwRate, salesWeekends } from "@/lib/settings";
 
 export type DealFormState = { errors: FormField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
 
@@ -81,7 +81,8 @@ export async function scheduleLead(fd: FormData) {
   const user = await requireRole("edit");
   const id = String(fd.get("id") ?? "");
   const day = String(fd.get("followUpOn") ?? "").trim();
-  const followUpOn = day ? parseDay(day) : null;
+  const picked = day ? parseDay(day) : null;
+  const followUpOn = picked ? planDay(picked, (await salesWeekends()).on) : picked;
   const pic = String(fd.get("pic") ?? "").trim().toLowerCase();
   const raw = String(fd.get("back") ?? "");
   const back = raw.startsWith("/sales") && !raw.startsWith("//") ? raw : "/sales?view=plan";   // only back to this tab

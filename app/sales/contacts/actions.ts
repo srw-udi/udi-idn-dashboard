@@ -4,6 +4,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
+import { salesWeekends } from "@/lib/settings";
 import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
 import { createContact, deleteContact, logFollowUp, setContactArchived, setOwner, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
 import { syncContactEvent } from "@/lib/sales/contact-calendar";
@@ -44,7 +45,7 @@ export async function followUpContact(fd: FormData) {
   const { id = "", text, nextOn, back } = strings(fd);
   if (!hasDashboardDb() || !id) redirect(LIST);
   const list = listOf(back), page = `/sales/contacts/${encodeURIComponent(id)}`;
-  const f = parseFollowUp({ text, nextOn }, todayJakarta());
+  const f = parseFollowUp({ text, nextOn }, todayJakarta(), (await salesWeekends()).on);
   if (!f.ok) redirect(list ? `${list}&err=${f.error}` : `${page}?err=${f.error}`);
   if (!(await logFollowUp(id, f.text, f.nextOn, user.email))) redirect(LIST);
   await syncContactEvent(id);

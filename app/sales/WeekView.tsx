@@ -22,7 +22,8 @@ type Week = Awaited<ReturnType<typeof weekList>>;
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
 
-export function WeekView({ q, week, today, editor, canMine, hidden, title, sub, note, t, lang }: {
+export function WeekView({ q, week, today, editor, canMine, hidden, weekends, title, sub, note, t, lang }: {
+  weekends: boolean;
   q: ListQuery; week: Week; today: string; editor: boolean; canMine: boolean; hidden: SalesCard[]; title: string; sub: React.ReactNode; note: React.ReactNode; t: T; lang: Lang;
 }) {
   const { start, end } = weekOf(today);
@@ -59,7 +60,7 @@ export function WeekView({ q, week, today, editor, canMine, hidden, title, sub, 
         {editor && <Link className="btn btn-inline" href={plan}>{t("sales.w.plan")}</Link>}
       </>}>
         {!hidden.includes("week.kpis") && <Cols kind="week" label={t("sales.c.strip")} items={weekCols({
-          today, due, late, byDay, later: week.later, noDate: notScheduled, href: { due: to, noDate: editor ? plan : undefined }, count, t, lang })} />}
+          today, weekends, due, late, byDay, later: week.later, noDate: notScheduled, href: { due: to, noDate: editor ? plan : undefined }, count, t, lang })} />}
       </Hero>
 
       {due && (

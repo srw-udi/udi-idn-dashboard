@@ -19,6 +19,22 @@ export function weekOf(today: string): { start: string; end: string } {
 export const weekDays = (today: string): string[] =>
   Array.from({ length: 7 }, (_, i) => iso(Date.parse(weekOf(today).start + "T00:00:00Z") + i * DAY));
 
+const isWeekend = (d: string) => [0, 6].includes(new Date(d + "T00:00:00Z").getUTCDay());
+
+/** Which days follow-ups are planned on: Monday to Friday unless members switched the weekend on. */
+export const parseWeekends = (v: string | null) => v === "1";
+
+/** A weekend day moves to the Monday after it, unless the weekend counts too. */
+export function planDay(d: string, weekends: boolean): string {
+  if (weekends || !isWeekend(d)) return d;
+  const t = Date.parse(d + "T00:00:00Z");
+  return iso(t + (new Date(t).getUTCDay() === 6 ? 2 : 1) * DAY);
+}
+
+/** The days of the week strip. A weekend day that is today or still has something on it always shows, so nothing is hidden. */
+export const stripDays = (today: string, weekends: boolean, byDay: Record<string, number>): string[] =>
+  weekDays(today).filter((d) => weekends || !isWeekend(d) || d === today || (d > today && (byDay[d] ?? 0) > 0));
+
 export type Bucket = "late" | "week" | "later" | "unscheduled";
 
 /** Late = the contact date has passed; week = today to Sunday; null for closed leads. */

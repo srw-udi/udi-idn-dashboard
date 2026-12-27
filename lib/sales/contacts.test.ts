@@ -83,3 +83,8 @@ test("the agenda groups: late, a day of this week, later, no date", async () => 
   for (const v of ["late", "week", "later", "nodate", "noowner", "2026-12-30"]) assert.ok(isDue(v));
   for (const v of ["", "x", "2026-1-1", "2026-12-30'"]) assert.ok(!isDue(v));
 });
+
+test("a weekend date picked for the next follow-up moves to Monday when the weekend is off", () => {
+  assert.deepEqual(parseFollowUp({ text: "x", nextOn: "2027-01-02" }, "2026-12-28", false), { ok: true, text: "x", nextOn: "2027-01-04" });
+  assert.deepEqual(parseFollowUp({ text: "x", nextOn: "2027-01-02" }, "2026-12-28", true), { ok: true, text: "x", nextOn: "2027-01-02" });
+});
