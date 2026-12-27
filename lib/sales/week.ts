@@ -15,6 +15,10 @@ export function weekOf(today: string): { start: string; end: string } {
   return { start: iso(t - back * DAY), end: iso(t + (6 - back) * DAY) };
 }
 
+/** The seven days, Monday to Sunday, of the week a day is in. */
+export const weekDays = (today: string): string[] =>
+  Array.from({ length: 7 }, (_, i) => iso(Date.parse(weekOf(today).start + "T00:00:00Z") + i * DAY));
+
 export type Bucket = "late" | "week" | "later" | "unscheduled";
 
 /** Late = the contact date has passed; week = today to Sunday; null for closed leads. */

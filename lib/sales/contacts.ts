@@ -2,6 +2,7 @@
 // the leads (an upload replaces every lead, never a contact). Each contact has
 // one owner, a member, and a next follow-up date. Pure.
 import { parseDay } from "./global";
+import { weekOf } from "./week";
 
 /** Revenue = clients and tenders; non-revenue = strategic partnerships. */
 export const CONTACT_KINDS = ["revenue", "non_revenue"] as const;
@@ -87,4 +88,37 @@ export function contactsFromDeals(deals: readonly DealContact[], existing: reado
     if (!known) contacts.push(c);
   }
   return { contacts };
+}
+
+// ---- the agenda ----------------------------------------------------------------
+
+/** What the week strip filters on: a group, contacts without an owner, or one day (YYYY-MM-DD). */
+export const isDue = (v: string) => /^(late|week|later|nodate|noowner|\d{4}-\d{2}-\d{2})$/.test(v);
+
+/** The heading a contact is listed under: "late", its day when that is this week, "later" or "nodate". */
+export function agendaGroup(followUpOn: string | null, today: string): string {
+  if (!followUpOn) return "nodate";
+  if (followUpOn < today) return "late";
+  return followUpOn <= weekOf(today).end ? followUpOn : "later";
+}
+
+const DAY = 86_400_000;
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/** A weekend day moves to the Monday after it. */
+function workday(t: number): string {
+  const d = new Date(t).getUTCDay();
+  return iso(t + (d === 6 ? 2 : d === 0 ? 1 : 0) * DAY);
+}
+
+export type QuickDate = "tomorrow" | "days3" | "week" | "weeks2" | "month";
+
+/** The one-tap dates of the follow-up form; a day already offered is left out. */
+export function quickDates(today: string): [QuickDate, string][] {
+  const t = Date.parse(today + "T00:00:00Z");
+  const d = new Date(t);
+  const lastOfNext = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0)).getUTCDate();
+  const month = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), lastOfNext));
+  const all: [QuickDate, string][] = [["tomorrow", workday(t + DAY)], ["days3", workday(t + 3 * DAY)], ["week", workday(t + 7 * DAY)], ["weeks2", workday(t + 14 * DAY)], ["month", workday(month)]];
+  return all.filter(([, day], i) => all.findIndex(([, x]) => x === day) === i);
 }

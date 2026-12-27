@@ -81,7 +81,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
   let week: Awaited<ReturnType<typeof weekList>> | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
-  let contacts: Awaited<ReturnType<typeof contactList>> | null = null;
+  let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   const today = todayJakarta();   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
@@ -93,7 +93,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         stats = s0;
         plan = { list: list0, members };
       } else if (q.view === "contacts" && editor) {   // canSeeTab already keeps viewers out
-        [stats, contacts] = await Promise.all([pipelineStats(q.pipeline), contactList(q, today, mine)]);
+        const [s0, list0, members] = await Promise.all([pipelineStats(q.pipeline), contactList(q, today, mine), picMembers()]);
+        stats = s0;
+        contacts = { list: list0, members };
       } else if (q.view === "global") {
         const rate = await krwRate();
         const load = await loadHq();
@@ -140,7 +142,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     const here = q.view === to.view && (to.view !== "pool" || q.pipeline === to.pipeline);
                     const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
                     return (
-                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
+                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", due: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
                         {label}{to.pipeline && <> <span className="muted">{fmtInt(stats!.perPipeline[to.pipeline] ?? 0)}</span></>}
                       </a>
                     );
@@ -153,7 +155,10 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 {/* The sheet is uploaded by hand: when it was last, and whether that is within the cadence. Not on HQ's live sheet. */}
                 {!hq && !contacts && !nothingYet && <DataAsOf source={source} every={every.days} t={t} lang={lang} />}
                 {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
-                : contacts ? <ContactsView q={q} list={contacts} today={today} taken={typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined} t={t} lang={lang} />
+                : contacts ? <ContactsView q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
+                    taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
+                    saved: typeof sp.saved === "string" && /^(none|\d{4}-\d{2}-\d{2})$/.test(sp.saved) ? sp.saved : undefined,
+                    err: typeof sp.err === "string" ? sp.err : undefined }} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : hq ? <HqView q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />

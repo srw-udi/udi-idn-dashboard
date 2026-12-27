@@ -27,7 +27,8 @@ export function WeekView({ q, week, today, editor, canMine, hidden, t, lang }: {
   const late = week.leads.filter((l) => bucketOf({ statusId: l.statusId, followUpOn: l.global.followUpOn }, today) === "late");
   const due = week.leads.filter((l) => bucketOf({ statusId: l.statusId, followUpOn: l.global.followUpOn }, today) === "week");
   const groups = new Map<string, SalesDealView[]>();
-  for (const l of week.leads) {
+  const shown = q.due === "late" ? late : q.due === "week" ? due : week.leads;
+  for (const l of shown) {
     const k = l.pic?.name || "";
     groups.set(k, [...(groups.get(k) ?? []), l]);
   }
@@ -51,14 +52,15 @@ export function WeekView({ q, week, today, editor, canMine, hidden, t, lang }: {
 
       {!hidden.includes("week.kpis") && <section className="db-section kpis">
         <div className="stat-grid">
-          <Stat label={t("sales.w.late")} value={fmtInt(late.length)} tone={late.length ? "bad" : undefined} foot={t("sales.w.lateFoot")} />
-          <Stat label={t("sales.w.thisWeek")} value={fmtInt(due.length)} foot={t("sales.w.thisWeekFoot")} />
-          <Stat label={t("sales.w.notScheduled")} value={fmtInt(notScheduled)} tone={week.notScheduledNew ? "warn" : undefined}
+          <Stat label={t("sales.w.late")} value={fmtInt(late.length)} href={listHref(q, { due: q.due === "late" ? "" : "late" })} on={q.due === "late"} tone={late.length ? "bad" : undefined} foot={t("sales.w.lateFoot")} />
+          <Stat label={t("sales.w.thisWeek")} value={fmtInt(due.length)} href={listHref(q, { due: q.due === "week" ? "" : "week" })} on={q.due === "week"} foot={t("sales.w.thisWeekFoot")} />
+          <Stat label={t("sales.w.notScheduled")} value={fmtInt(notScheduled)} href={editor ? listHref(q, { view: "plan", due: "", page: 1 }) : undefined} tone={week.notScheduledNew ? "warn" : undefined}
                 foot={t("sales.w.notScheduledFoot", { n: fmtInt(week.notScheduledNew) })} />
           <Stat label={t("sales.w.later")} value={fmtInt(week.later)} foot={t("sales.w.laterFoot")} />
         </div>
       </section>}
 
+      {week.leads.length > 0 && shown.length === 0 && <p className="agenda-none">{t(q.due === "late" ? "sales.c.noneLate" : "sales.c.noneDue")}</p>}
       {week.leads.length === 0 ? (
         <section className="db-section"><article className="db-card">
           <p className="empty-ok">{t(notScheduled ? "sales.w.emptyPlan" : "sales.w.empty")}</p>
@@ -128,12 +130,12 @@ function Contact({ l }: { l: SalesDealView }) {
   );
 }
 
-function Stat({ label, value, foot, tone }: { label: string; value: string; foot: string; tone?: "bad" | "warn" }) {
-  return (
-    <div className={tone ? `stat-card is-${tone}` : "stat-card"}>
-      <div className="stat-top"><span className="stat-label">{label}</span></div>
-      <p className="stat-num">{value}</p>
-      <p className="stat-foot">{foot}</p>
-    </div>
-  );
+function Stat({ label, value, foot, tone, href, on }: { label: string; value: string; foot: string; tone?: "bad" | "warn"; href?: string; on?: boolean }) {
+  const cls = tone ? `stat-card is-${tone}` : "stat-card";
+  const body = <>
+    <div className="stat-top"><span className="stat-label">{label}</span></div>
+    <p className="stat-num">{value}</p>
+    <p className="stat-foot">{foot}</p>
+  </>;
+  return href ? <Link href={href} scroll={false} className={cls} aria-current={on ? "true" : undefined}>{body}</Link> : <div className={cls}>{body}</div>;
 }

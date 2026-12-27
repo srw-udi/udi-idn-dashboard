@@ -4,7 +4,7 @@
 import { PIPELINES, type Money, type PipelineKind } from "./parse";
 import { STATUSES, isStatusId, type StatusId } from "./deals";
 import type { Summary } from "./summary";
-import { isContactKind, type ContactKind } from "./contacts";
+import { isContactKind, isDue, type ContactKind } from "./contacts";
 
 /** Rows per page: the viewer picks 10 (default) or 25. */
 export const PER_PAGE = [10, 25] as const;
@@ -27,7 +27,7 @@ export type Sort = (typeof SORTS)[number];
 export const VIEWS = ["week", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | "" };
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -48,6 +48,7 @@ export function parseListQuery(sp: Params): ListQuery {
     gsort: first(sp.gsort) === "followup" ? "followup" : "budget",
     period: (PERIODS as readonly string[]).includes(first(sp.period)) ? (first(sp.period) as PeriodKind) : "year",
     kind: isContactKind(first(sp.kind)) ? (first(sp.kind) as ContactKind) : "",
+    due: isDue(first(sp.due)) ? first(sp.due) : "",
   };
 }
 
@@ -66,6 +67,7 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   if (v.gsort !== "budget") u.set("gsort", v.gsort);
   if (v.period !== "year") u.set("period", v.period);
   if (v.kind) u.set("kind", v.kind);
+  if (v.due) u.set("due", v.due);
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }

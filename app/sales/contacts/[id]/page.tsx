@@ -1,21 +1,21 @@
-// One contact: log a follow-up and set the next date, see the earlier ones,
-// edit the details and owner, archive or restore, delete for good (admins).
+// One contact: log the next follow-up on top, what happened before under it;
+// beside them how to reach the person, who owns the contact and who is reminded.
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { hiddenTabs } from "@/lib/settings";
+import { hiddenTabs, salesLeader } from "@/lib/settings";
 import { Header } from "@/components/Header";
+import { FollowUpForm } from "@/components/FollowUpForm";
 import { SalesContactForm } from "@/components/SalesContactForm";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { MAX_NOTE } from "@/lib/sales/contacts";
-import { getContact } from "@/lib/sales/contact-store";
-import { todayJakarta } from "@/lib/sales/week";
 import { calendarConfig } from "@/lib/google/calendar";
-import { salesLeader } from "@/lib/settings";
-import { archiveContact, followUpContact, removeContact, retryContactEvent } from "../actions";
+import { getContact } from "@/lib/sales/contact-store";
+import { waLink } from "@/lib/sales/parse";
+import { memberName, todayJakarta } from "@/lib/sales/week";
+import { archiveContact, removeContact, retryContactEvent } from "../actions";
 import { picMembers } from "../../shared";
-import { contactLabels, kindOptions } from "../labels";
+import { contactLabels, followUpLabels, followUpQuick, kindOptions } from "../labels";
 
 export const dynamic = "force-dynamic";
 
@@ -31,88 +31,96 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const [c, members, leader] = await Promise.all([getContact(id), picMembers(), salesLeader()]);
   if (!c) notFound();
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
-  const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", dateStyle: "medium" });
+  const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const today = todayJakarta();
+  const late = !!c.followUpOn && c.followUpOn < today;
   const nameOf = (email: string) => members.find((m) => m.email === email)?.name;
   // The follow-up on the calendars: only a date still ahead matters
-  const cal = c.archivedAt || !c.followUpOn || c.followUpOn < today ? (c.calFailed ? "failed" : null)
+  const cal = c.archivedAt || !c.followUpOn || late ? (c.calFailed ? "failed" : null)
     : !calendarConfig() ? "off" : !nameOf(c.ownerEmail) ? "noOwner"
     : c.calFailed || !c.calEventId || c.calEventOn !== c.followUpOn ? "failed" : "on";
+  const wl = c.wa ? waLink(c.wa) : null;
   const values = { id: c.id, version: c.updatedAt.toISOString(), name: c.name, org: c.org, role: c.role, dept: c.dept, email: c.email, wa: c.wa, kind: c.kind, owner: c.ownerEmail };
 
   return (
     <>
       <Header lang={lang} user={user} />
       <main className="db-main">
-        <div className="db-inner narrow-wide">
-          <p className="card-note"><Link href="/sales?view=contacts">{t("sales.c.back")}</Link></p>
-          <article className="db-card">
-            <h2 className="card-title">{c.name}{c.org && ` · ${c.org}`}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h2>
-            <p className="card-sub">{t("sales.c.col.next")}: {c.followUpOn ? day(c.followUpOn) : t("sales.c.noDate")}</p>
-            {cal && <p className="card-note">
-              {cal === "on" ? t("sales.cal.on", { who: [...new Set([nameOf(c.ownerEmail), nameOf(leader.email)].filter(Boolean))].join(", ") }) : t(`sales.cal.${cal}` as Key)}
-              {cal === "on" && !nameOf(leader.email) && <> {t("sales.cal.noLeader")} <Link href="/sales/settings#leader">{t("sales.set.link")}</Link></>}
-            </p>}
-            {cal === "failed" && <form action={retryContactEvent}><input type="hidden" name="id" value={c.id} /><button className="btn btn-inline btn-quiet">{t("sales.cal.retry")}</button></form>}
-            {err === "calendar" && <p className="alert" role="alert">{t("sales.cal.deleteErr")}</p>}
-            {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
-            {(err === "empty" || err === "date") && <p className="alert" role="alert">{t(`sales.c.err.${err}` as Key)}</p>}
-            {!c.archivedAt && (
-              <form action={followUpContact} className="deal-form">
-                <input type="hidden" name="id" value={c.id} />
-                <div className="deal-grid">
-                  <label className="field field-wide">
-                    <span className="filter-label">{t("sales.c.fu.text")}</span>
-                    <textarea name="text" rows={3} maxLength={MAX_NOTE} placeholder={t("sales.c.fu.ph")} />
-                  </label>
-                  <label className="field">
-                    <span className="filter-label">{t("sales.c.fu.next")}</span>
-                    <input type="date" name="nextOn" min={today} defaultValue={c.followUpOn && c.followUpOn >= today ? c.followUpOn : ""} />
-                    <span className="field-hint">{t("sales.c.fu.nextHint")}</span>
-                  </label>
-                </div>
-                <div className="deal-actions"><button className="btn">{t("sales.c.fu.save")}</button></div>
-              </form>
-            )}
-          </article>
+        <div className="db-inner person">
+          <Link className="chip-link" href="/sales?view=contacts">{t("sales.c.back")}</Link>
+          <header className="person-head">
+            <h1>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h1>
+            <p>{[c.role, c.dept, c.org].filter(Boolean).join(", ")}</p>
+          </header>
+          {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
+          {(err === "empty" || err === "date") && <p className="alert" role="alert">{t(`sales.c.err.${err}` as Key)}</p>}
+          {err === "calendar" && <p className="alert" role="alert">{t("sales.cal.deleteErr")}</p>}
 
-          <article className="db-card">
-            <h2 className="card-title">{t("sales.c.fu.title")}</h2>
-            {c.notes.length === 0 ? <p className="card-sub">{t("sales.c.fu.none")}</p> : (
-              <ul className="history">
-                {c.notes.map((n) => (
-                  <li key={n.id}>
-                    <span className="muted">{when(n.at)} · {n.by}{n.nextOn && ` · ${t("sales.c.fu.set", { date: day(n.nextOn) })}`}</span>
-                    {n.text && <span className="note-text">{n.text}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
+          <div className="person-grid">
+            <div>
+              {!c.archivedAt && (
+                <article className="db-card">
+                  <h2 className="card-title">{t("sales.c.fu.new")}</h2>
+                  <FollowUpForm key={values.version} id={c.id} today={today} current={c.followUpOn && !late ? c.followUpOn : ""} quick={followUpQuick(t, today, lang)} L={followUpLabels(t)} />
+                </article>
+              )}
+              <section className="person-log">
+                <h2 className="card-title">{t("sales.c.fu.title")}</h2>
+                {c.notes.length === 0 ? <p className="card-sub">{t("sales.c.fu.none")}</p> : (
+                  <ol>
+                    {c.notes.map((n) => (
+                      <li key={n.id}>
+                        <span className="log-by">{memberName(n.by)}, {when(n.at)}</span>
+                        {n.text && <p>{n.text}</p>}
+                        {n.nextOn && <span className="log-next">{t("sales.c.fu.set", { date: day(n.nextOn) })}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </div>
 
-          <article className="db-card">
-            <h2 className="card-title">{t("sales.c.details")}</h2>
-            <p className="card-sub">{t("sales.f.editSub", { by: c.updatedBy, time: when(c.updatedAt) })}</p>
-            <SalesContactForm key={values.version} values={values} kinds={kindOptions(t)} members={members} L={contactLabels(t)} cancel="/sales?view=contacts" />
-          </article>
+            <aside>
+              <article className="db-card person-facts">
+                <dl>
+                  <div><dt>{t("sales.c.fu.next")}</dt><dd className={late ? "is-late" : undefined}>{c.followUpOn ? day(c.followUpOn) : t("sales.c.noDateYet")}{late && ` (${t("sales.w.late").toLowerCase()})`}</dd></div>
+                  <div><dt>{t("sales.c.col.owner")}</dt><dd>{c.ownerEmail ? memberName(c.ownerEmail) : t("sales.c.noOwner")}</dd></div>
+                  <div><dt>{t("sales.c.kind")}</dt><dd>{t(`sales.c.kind.${c.kind}` as Key)}</dd></div>
+                  {c.wa && <div><dt>{t("sales.f.contactWa")}</dt><dd>{wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{c.wa}</a> : c.wa}</dd></div>}
+                  {c.email && <div><dt>{t("sales.f.contactEmail")}</dt><dd><a href={`mailto:${c.email}`}>{c.email}</a></dd></div>}
+                </dl>
+                {cal && <p className="card-note">
+                  {cal === "on" ? t("sales.cal.on", { who: [...new Set([nameOf(c.ownerEmail), nameOf(leader.email)].filter(Boolean))].join(", ") }) : t(`sales.cal.${cal}` as Key)}
+                  {cal === "on" && !nameOf(leader.email) && <> {t("sales.cal.noLeader")} <Link href="/sales/settings#leader">{t("sales.set.link")}</Link></>}
+                </p>}
+                {cal === "failed" && <form action={retryContactEvent} className="card-note"><input type="hidden" name="id" value={c.id} /><button className="btn btn-inline btn-quiet">{t("sales.cal.retry")}</button></form>}
+              </article>
 
-          <article className="db-card">
-            <h2 className="card-title">{t(c.archivedAt ? "sales.restoreTitle" : "sales.archiveTitle")}</h2>
-            <p className="card-sub">{t("sales.c.archiveSub")}</p>
-            <form action={archiveContact}>
-              <input type="hidden" name="id" value={c.id} />
-              {c.archivedAt && <input type="hidden" name="restore" value="1" />}
-              <button className="btn btn-quiet">{t(c.archivedAt ? "sales.c.restore" : "sales.c.archive")}</button>
-            </form>
-            {can(user.role, "admin") && (
-              <form action={removeContact} className="danger-zone">
-                <input type="hidden" name="id" value={c.id} />
-                {err === "confirm" && <p className="alert" role="alert">{t("sales.deleteConfirmNeeded")}</p>}
-                <label className="check"><input type="checkbox" name="confirm" value="1" /> {t("sales.deleteConfirm", { org: c.name })}</label>
-                <button className="link-btn">{t("sales.delete")}</button>
-              </form>
-            )}
-          </article>
+              <details className="db-card person-more">
+                <summary>{t("sales.c.edit")}</summary>
+                <p className="card-sub">{t("sales.f.editSub", { by: c.updatedBy, time: when(c.updatedAt) })}</p>
+                <SalesContactForm key={values.version} values={values} kinds={kindOptions(t)} members={members} L={contactLabels(t)} cancel={`/sales/contacts/${c.id}`} />
+              </details>
+
+              <details className="db-card person-more" open={err === "confirm" || !!c.archivedAt}>
+                <summary>{t(c.archivedAt ? "sales.c.restore" : "sales.c.archive")}</summary>
+                <p className="card-sub">{t("sales.c.archiveSub")}</p>
+                <form action={archiveContact}>
+                  <input type="hidden" name="id" value={c.id} />
+                  {c.archivedAt && <input type="hidden" name="restore" value="1" />}
+                  <button className="btn btn-quiet">{t(c.archivedAt ? "sales.c.restore" : "sales.c.archive")}</button>
+                </form>
+                {can(user.role, "admin") && (
+                  <form action={removeContact} className="danger-zone">
+                    <input type="hidden" name="id" value={c.id} />
+                    {err === "confirm" && <p className="alert" role="alert">{t("sales.deleteConfirmNeeded")}</p>}
+                    <label className="check"><input type="checkbox" name="confirm" value="1" /> {t("sales.deleteConfirm", { org: c.name })}</label>
+                    <button className="link-btn">{t("sales.delete")}</button>
+                  </form>
+                )}
+              </details>
+            </aside>
+          </div>
         </div>
       </main>
     </>

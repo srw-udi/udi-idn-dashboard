@@ -6,32 +6,54 @@ import { contactsFromDeals, type ContactInput } from "./contacts";
 import type { ListQuery } from "./list";
 import { weekOf } from "./week";
 
-/** One page of the directory (follow-ups due first), and the counts for its cards. */
+/** What the week strip's choice (ListQuery.due) means as a filter. */
+function dueWhere(due: string, today: string, end: string): Prisma.SalesContactWhereInput {
+  switch (due) {
+    case "": return {};
+    case "late": return { followUpOn: { lt: today } };
+    case "week": return { followUpOn: { gte: today, lte: end } };
+    case "later": return { followUpOn: { gt: end } };
+    case "nodate": return { followUpOn: null };
+    case "noowner": return { ownerEmail: "" };
+    default: return { followUpOn: due };
+  }
+}
+
+/** One page of the agenda (soonest first), and the counts of the week strip. */
 export async function contactList(q: ListQuery, today: string, mine: string | null) {
   const { end } = weekOf(today);
   const scope = {
     ...(q.archived ? { archivedAt: { not: null } } : { archivedAt: null }),
     ...(mine ? { ownerEmail: mine } : {}),
-  } satisfies Prisma.SalesContactWhereInput;
-  const where: Prisma.SalesContactWhereInput = {
-    ...scope,
     ...(q.kind ? { kind: q.kind } : {}),
-    ...(q.q ? { OR: (["name", "org", "email", "ownerEmail"] as const).map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
-  };
-  const [rows, total, kinds, late, week, noOwner] = await Promise.all([
+  } satisfies Prisma.SalesContactWhereInput;
+  const where: Prisma.SalesContactWhereInput = { AND: [scope, dueWhere(q.due, today, end), q.q
+    ? { OR: (["name", "org", "email", "ownerEmail"] as const).map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}] };
+  const [rows, total, dates, noOwner] = await Promise.all([
     prisma.salesContact.findMany({
       where, include: { notes: { where: { text: { not: "" } }, orderBy: { at: "desc" }, take: 1 } },
       orderBy: [{ followUpOn: { sort: "asc", nulls: "last" } }, { org: "asc" }, { name: "asc" }, { id: "asc" }],
       skip: (q.page - 1) * q.per, take: q.per,
     }),
     prisma.salesContact.count({ where }),
-    prisma.salesContact.groupBy({ by: ["kind"], where: scope, _count: { _all: true } }),
-    prisma.salesContact.count({ where: { ...scope, followUpOn: { lt: today } } }),
-    prisma.salesContact.count({ where: { ...scope, followUpOn: { gte: today, lte: end } } }),
-    prisma.salesContact.count({ where: { ...scope, ownerEmail: "" } }),
+    prisma.salesContact.groupBy({ by: ["followUpOn"], where: scope, _count: { _all: true } }),
+    prisma.salesContact.count({ where: { AND: [scope, { ownerEmail: "" }] } }),
   ]);
-  const n = (k: string) => kinds.find((g) => g.kind === k)?._count._all ?? 0;
-  return { rows, total, late, week, noOwner, revenue: n("revenue"), nonRevenue: n("non_revenue") };
+  const sum = (f: (d: string | null) => boolean) => dates.reduce((a, g) => a + (f(g.followUpOn) ? g._count._all : 0), 0);
+  return {
+    rows, total, noOwner,
+    all: sum(() => true),
+    late: sum((d) => !!d && d < today),
+    week: sum((d) => !!d && d >= today && d <= end),
+    later: sum((d) => !!d && d > end),
+    noDate: sum((d) => !d),
+    byDay: Object.fromEntries(dates.filter((g) => g.followUpOn).map((g) => [g.followUpOn!, g._count._all])) as Record<string, number>,
+  };
+}
+
+/** Gives an owner to a contact that has none; someone else's choice is not replaced. */
+export async function setOwner(id: string, ownerEmail: string, by: string): Promise<boolean> {
+  return (await prisma.salesContact.updateMany({ where: { id, ownerEmail: "", archivedAt: null }, data: { ownerEmail, updatedBy: by } })).count > 0;
 }
 
 export const getContact = (id: string) =>
