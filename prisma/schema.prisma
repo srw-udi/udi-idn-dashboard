@@ -118,6 +118,11 @@ model SalesContact {
   updatedBy  String    @map("updated_by")
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
+  // The follow-up event in Google Calendar (lib/sales/contact-calendar.ts)
+  calEventId String    @default("") @map("cal_event_id")
+  calEventOn String?   @map("cal_event_on")                  // the day the event is on
+  calHash    String    @default("") @map("cal_hash")         // of the invitation last sent
+  calFailed  Boolean   @default(false) @map("cal_failed")
   notes      SalesContactNote[]
 
   @@index([archivedAt, followUpOn])

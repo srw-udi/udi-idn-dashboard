@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
 import { createContact, deleteContact, logFollowUp, setContactArchived, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
+import { syncContactEvent } from "@/lib/sales/contact-calendar";
 import { todayJakarta } from "@/lib/sales/week";
 
 export type ContactFormState = { errors: ContactField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
@@ -29,6 +30,7 @@ export async function saveContact(_prev: ContactFormState, fd: FormData): Promis
   } else {
     id = await createContact(parsed.contact, user.email);
   }
+  await syncContactEvent(id);   // after the save: a calendar error never loses it
   revalidatePath("/sales");
   redirect(`/sales/contacts/${id}?ok=1`);
 }
@@ -40,6 +42,7 @@ export async function followUpContact(fd: FormData) {
   const f = parseFollowUp({ text, nextOn }, todayJakarta());
   if (!f.ok) redirect(`/sales/contacts/${encodeURIComponent(id)}?err=${f.error}`);
   if (!(await logFollowUp(id, f.text, f.nextOn, user.email))) redirect(LIST);
+  await syncContactEvent(id);
   revalidatePath("/sales");
   redirect(`/sales/contacts/${encodeURIComponent(id)}?ok=1`);
 }
@@ -47,7 +50,10 @@ export async function followUpContact(fd: FormData) {
 export async function archiveContact(fd: FormData) {
   const user = await requireRole("edit");
   const id = String(fd.get("id") ?? "");
-  if (hasDashboardDb() && id) await setContactArchived(id, fd.get("restore") !== "1", user.email);
+  if (hasDashboardDb() && id) {
+    await setContactArchived(id, fd.get("restore") !== "1", user.email);
+    await syncContactEvent(id);
+  }
   revalidatePath("/sales");
   redirect(`/sales/contacts/${encodeURIComponent(id)}`);
 }
@@ -56,6 +62,8 @@ export async function removeContact(fd: FormData) {
   await requireRole("admin");
   const id = String(fd.get("id") ?? "");
   if (!hasDashboardDb() || !id || fd.get("confirm") !== "1") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=confirm`);
+  // the event first: once the contact is gone nobody could take it off the calendars
+  if ((await syncContactEvent(id, true)) === "failed") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=calendar`);
   await deleteContact(id);
   revalidatePath("/sales");
   redirect(LIST);
@@ -68,4 +76,14 @@ export async function takeContacts() {
   const n = await takeFromDeals(await memberEmails(), user.email);
   revalidatePath("/sales");
   redirect(`${LIST}&taken=${n}`);
+}
+
+/** "Put it on the calendars": after a calendar error, or for a date set before the calendar was connected. */
+export async function retryContactEvent(fd: FormData) {
+  await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  if (!hasDashboardDb() || !id) redirect(LIST);
+  await syncContactEvent(id);
+  revalidatePath("/sales");
+  redirect(`/sales/contacts/${encodeURIComponent(id)}`);
 }

@@ -11,7 +11,9 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { MAX_NOTE } from "@/lib/sales/contacts";
 import { getContact } from "@/lib/sales/contact-store";
 import { todayJakarta } from "@/lib/sales/week";
-import { archiveContact, followUpContact, removeContact } from "../actions";
+import { calendarConfig } from "@/lib/google/calendar";
+import { salesLeader } from "@/lib/settings";
+import { archiveContact, followUpContact, removeContact, retryContactEvent } from "../actions";
 import { picMembers } from "../../shared";
 import { contactLabels, kindOptions } from "../labels";
 
@@ -26,11 +28,16 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const t = translator(lang);
   const { id } = await params;
   const { ok, err } = await searchParams;
-  const [c, members] = await Promise.all([getContact(id), picMembers()]);
+  const [c, members, leader] = await Promise.all([getContact(id), picMembers(), salesLeader()]);
   if (!c) notFound();
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", dateStyle: "medium" });
   const today = todayJakarta();
+  const nameOf = (email: string) => members.find((m) => m.email === email)?.name;
+  // The follow-up on the calendars: only a date still ahead matters
+  const cal = c.archivedAt || !c.followUpOn || c.followUpOn < today ? (c.calFailed ? "failed" : null)
+    : !calendarConfig() ? "off" : !nameOf(c.ownerEmail) ? "noOwner"
+    : c.calFailed || !c.calEventId || c.calEventOn !== c.followUpOn ? "failed" : "on";
   const values = { id: c.id, version: c.updatedAt.toISOString(), name: c.name, org: c.org, role: c.role, dept: c.dept, email: c.email, wa: c.wa, kind: c.kind, owner: c.ownerEmail };
 
   return (
@@ -42,6 +49,12 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           <article className="db-card">
             <h2 className="card-title">{c.name}{c.org && ` · ${c.org}`}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h2>
             <p className="card-sub">{t("sales.c.col.next")}: {c.followUpOn ? day(c.followUpOn) : t("sales.c.noDate")}</p>
+            {cal && <p className="card-note">
+              {cal === "on" ? t("sales.cal.on", { who: [...new Set([nameOf(c.ownerEmail), nameOf(leader.email)].filter(Boolean))].join(", ") }) : t(`sales.cal.${cal}` as Key)}
+              {cal === "on" && !nameOf(leader.email) && <> {t("sales.cal.noLeader")} <Link href="/sales/settings#leader">{t("sales.set.link")}</Link></>}
+            </p>}
+            {cal === "failed" && <form action={retryContactEvent}><input type="hidden" name="id" value={c.id} /><button className="btn btn-inline btn-quiet">{t("sales.cal.retry")}</button></form>}
+            {err === "calendar" && <p className="alert" role="alert">{t("sales.cal.deleteErr")}</p>}
             {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
             {(err === "empty" || err === "date") && <p className="alert" role="alert">{t(`sales.c.err.${err}` as Key)}</p>}
             {!c.archivedAt && (
