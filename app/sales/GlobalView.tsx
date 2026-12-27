@@ -15,6 +15,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
 import { setKrwRate } from "./actions";
+import { Cols, Hero } from "./Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
@@ -29,7 +30,8 @@ const krw = (n: number, lang: Lang, compact = false) =>
   new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "KRW", maximumFractionDigits: compact ? 1 : 0, ...(compact ? { notation: "compact" } : {}) }).format(n);
 const idr = (n: number, lang: Lang) => new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
-export function GlobalView({ q, report, rate, editor, today, msg, hidden, targets, t, lang }: {
+export function GlobalView({ q, report, rate, editor, today, msg, hidden, targets, title, sub, note, t, lang }: {
+  title: string; sub: React.ReactNode; note: React.ReactNode;
   q: ListQuery; report: Report; rate: { rate: number | null; by: string | null; at: Date | null };
   editor: boolean; today: string; msg: { ok?: string; err?: string }; hidden: SalesCard[]; targets: Targets; t: T; lang: Lang;
 }) {
@@ -38,6 +40,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
   const T = targets;   // set by members in /sales/settings; HQ's draft until then
   const vs = (n: number, target: number, show: (x: number) => string) =>
     t("sales.g.target", { year: T.year, target: show(target), p: fmtPct(target ? n / target : 0, 0) });
+  const share = (n: number, target: number) => (target ? n / target : 0);
   const statuses = statusOptions(t);
   const from = report.total === 0 ? 0 : (q.page - 1) * q.per + 1;
   const to = Math.min(q.page * q.per, report.total);
@@ -49,19 +52,18 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
 
   return (
     <>
-      <p className="card-sub sales-source">{t("sales.g.intro")}</p>
+      <Hero title={title} note={note} sub={<><p className="hero-lead">{t("sales.g.intro")}</p>{sub}</>}
+        // A file download from a route handler, not a page: a plain link with download, no prefetch.
+        tools={editor && <a className="btn btn-inline" href="/sales/export" download>{t("sales.g.export")}</a>}>
+        {on("global.targets") && <Cols kind="targets" label={t("sales.view.global")} items={[
+          { id: "contacted", label: t("sales.g.contacted"), value: fmtInt(m.counts.contacted), foot: vs(m.counts.contacted, T.contacted, fmtInt), fill: share(m.counts.contacted, T.contacted) },
+          { id: "leads", label: t("sales.g.leads"), value: fmtInt(m.counts.leads), foot: vs(m.counts.leads, T.leads, fmtInt), fill: share(m.counts.leads, T.leads) },
+          { id: "converted", label: t("sales.g.converted"), value: fmtInt(m.counts.converted), foot: vs(m.counts.converted, T.converted, fmtInt), fill: share(m.counts.converted, T.converted) },
+          { id: "value", label: t("sales.g.convertedValue"), value: rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–", foot: vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true)), fill: share(m.convertedKrw, T.convertedKrw) },
+        ]} />}
+      </Hero>
       {msg.ok === "rate" && <p className="ok" role="status">{t("sales.g.rateOk")}</p>}
       {msg.err === "rate" && <p className="alert" role="alert">{t("sales.g.rateErr")}</p>}
-
-      {on("global.targets") && <section className="db-section kpis" aria-label={t("sales.view.global")}>
-        <div className="stat-grid">
-          <Stat label={t("sales.g.contacted")} value={fmtInt(m.counts.contacted)} foot={vs(m.counts.contacted, T.contacted, fmtInt)} />
-          <Stat label={t("sales.g.leads")} value={fmtInt(m.counts.leads)} foot={vs(m.counts.leads, T.leads, fmtInt)} />
-          <Stat label={t("sales.g.converted")} value={fmtInt(m.counts.converted)} foot={vs(m.counts.converted, T.converted, fmtInt)} />
-          <Stat label={t("sales.g.convertedValue")} value={rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–"}
-                foot={vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true))} />
-        </div>
-      </section>}
 
       <section className="db-section db-grid">
         {on("global.pipeline") && <article className="db-card col-6">
@@ -93,10 +95,6 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
               <h2 className="card-title">{t("sales.g.deals")}</h2>
               <p className="card-sub">{t("sales.g.dealsSub")}</p>
             </div>
-            {editor && (
-              // A file download from a route handler, not a page: a plain link with download, no prefetch.
-              <a className="btn btn-inline" href="/sales/export" download>{t("sales.g.export")}</a>
-            )}
           </div>
 
           <form className="sales-search" role="search" method="get">
@@ -183,16 +181,6 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
         </article>
       </section>
     </>
-  );
-}
-
-function Stat({ label, value, foot }: { label: string; value: string; foot: string }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-top"><span className="stat-label">{label}</span></div>
-      <p className="stat-num">{value}</p>
-      <p className="stat-foot">{foot}</p>
-    </div>
   );
 }
 

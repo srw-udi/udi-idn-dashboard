@@ -18,6 +18,7 @@ import { CHECKS, type CheckId, type hqChecks, type hqMetrics } from "@/lib/sales
 import type { Outcome } from "@/lib/sales/parse";
 import { reloadHq } from "./actions";
 import { RateCard } from "./GlobalView";
+import { Cols, Hero } from "./Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
@@ -43,7 +44,8 @@ export type HqData = {
   contactedTotal: number;
 };
 
-export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, lang }: {
+export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, title, note, t, lang }: {
+  title: string; note: React.ReactNode;
   q: ListQuery; hq: HqData; rate: { rate: number | null; by: string | null; at: Date | null };
   editor: boolean; today: string; msg: { ok?: string; err?: string }; hidden: SalesCard[]; targets: Targets; t: T; lang: Lang;
 }) {
@@ -52,6 +54,9 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
   const year = q.period === "year";
   const vs = (n: number, target: number, show: (x: number) => string) =>
     year ? t("sales.g.target", { year: targets.year, target: show(target), p: fmtPct(target ? n / target : 0, 0) }) : t(`sales.hq.period.${q.period}` as Key);
+  const share = (n: number, target: number) => (year && target ? n / target : 0);   // the targets are for the year
+  const contacted = year ? hq.contactedTotal : m.contacted;
+  const value = money(m.convertedLocal, m.convertedKrw, lang);
   const issues = CHECKS.reduce((a, c) => a + hq.checks.counts[c], 0);
 
   // the leads table: filtered, sorted and paged here (one country tab is a few hundred rows at most)
@@ -70,32 +75,23 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
 
   return (
     <>
-      <div className="sales-bar">
-        <p className="card-sub sales-source">
-          {t("sales.hq.source", { time: fetched })}{" "}
-          <a href={hq.sheetUrl} target="_blank" rel="noopener noreferrer">{t("sales.hq.openSheet")}</a>
-        </p>
-        {editor && <form action={reloadHq}><button className="btn btn-inline">{t("sales.hq.reload")}</button></form>}
-      </div>
+      <Hero title={title} note={note} sub={<p className="hero-lead">{t("sales.hq.source", { time: fetched })} <a href={hq.sheetUrl} target="_blank" rel="noopener noreferrer">{t("sales.hq.openSheet")}</a></p>}
+        tools={<>
+          <span className="seg seg-sm" role="group" aria-label={t("sales.hq.period")}>
+            {PERIODS.map((p) => <Link key={p} href={listHref(q, { period: p, page: 1 })} aria-current={q.period === p ? "page" : undefined}>{t(`sales.hq.period.${p}` as Key)}</Link>)}
+          </span>
+          {editor && <form action={reloadHq}><button className="btn btn-inline">{t("sales.hq.reload")}</button></form>}
+        </>}>
+        {on("global.targets") && <Cols kind="targets" label={t("sales.view.global")} items={[
+          { id: "contacted", label: t("sales.hq.contacted"), value: fmtInt(contacted), foot: vs(contacted, targets.contacted, fmtInt), fill: share(contacted, targets.contacted) },
+          { id: "leads", label: t("sales.hq.leads"), value: fmtInt(m.leads), foot: vs(m.leads, targets.leads, fmtInt), fill: share(m.leads, targets.leads) },
+          { id: "converted", label: t("sales.hq.converted"), value: fmtInt(m.converted), foot: vs(m.converted, targets.converted, fmtInt), fill: share(m.converted, targets.converted) },
+          { id: "value", label: t("sales.g.convertedValue"), value: value.main, foot: [value.won, vs(m.convertedKrw, targets.convertedKrw, (x) => krw(x, lang))].filter(Boolean).join(", "), fill: share(m.convertedKrw, targets.convertedKrw) },
+        ]} />}
+      </Hero>
       {msg.ok === "reloaded" && <p className="ok" role="status">{t("sales.hq.reloaded")}</p>}
       {msg.ok === "rate" && <p className="ok" role="status">{t("sales.g.rateOk")}</p>}
       {msg.err === "rate" && <p className="alert" role="alert">{t("sales.g.rateErr")}</p>}
-
-      <nav className="chip-row" aria-label={t("sales.hq.period")}>
-        {PERIODS.map((p) => (
-          <Link key={p} className={q.period === p ? "chip st-ok" : "chip-link"} aria-current={q.period === p ? "true" : undefined}
-                href={listHref(q, { period: p, page: 1 })}>{t(`sales.hq.period.${p}` as Key)}</Link>
-        ))}
-      </nav>
-
-      {on("global.targets") && <section className="db-section kpis" aria-label={t("sales.view.global")}>
-        <div className="stat-grid">
-          <Stat label={t("sales.hq.contacted")} main={fmtInt(year ? hq.contactedTotal : m.contacted)} foot={vs(year ? hq.contactedTotal : m.contacted, targets.contacted, fmtInt)} />
-          <Stat label={t("sales.hq.leads")} main={fmtInt(m.leads)} foot={vs(m.leads, targets.leads, fmtInt)} />
-          <Stat label={t("sales.hq.converted")} main={fmtInt(m.converted)} foot={vs(m.converted, targets.converted, fmtInt)} />
-          <Stat label={t("sales.g.convertedValue")} {...money(m.convertedLocal, m.convertedKrw, lang)} foot={vs(m.convertedKrw, targets.convertedKrw, (x) => krw(x, lang))} />
-        </div>
-      </section>}
 
       <section className="db-section db-grid">
         {on("global.pipeline") && <article className="db-card col-6">
@@ -245,16 +241,5 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, t, la
         </article>
       </section>
     </>
-  );
-}
-
-function Stat({ label, main, won, foot }: { label: string; main: string; won?: string | null; foot: string }) {
-  return (
-    <div className="stat-card">
-      <div className="stat-top"><span className="stat-label">{label}</span></div>
-      <p className="stat-num">{main}</p>
-      {won && <p className="stat-won">{won}</p>}
-      <p className="stat-foot">{foot}</p>
-    </div>
   );
 }
