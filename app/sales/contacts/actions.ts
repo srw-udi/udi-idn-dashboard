@@ -1,0 +1,71 @@
+"use server";
+// The contact directory: editors and admins add, edit, follow up and archive;
+// deleting for good is admin-only (lib/access.ts).
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
+import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
+import { createContact, deleteContact, logFollowUp, setContactArchived, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
+import { todayJakarta } from "@/lib/sales/week";
+
+export type ContactFormState = { errors: ContactField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
+
+const LIST = "/sales?view=contacts";
+const strings = (fd: FormData) =>
+  Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+const memberEmails = async () => (await listMembers()).map((m) => m.email);
+
+export async function saveContact(_prev: ContactFormState, fd: FormData): Promise<ContactFormState> {
+  const user = await requireRole("edit");
+  const values = strings(fd);
+  if (!hasDashboardDb()) return { errors: [], noDb: true, values };
+  const parsed = parseContactForm(values, await memberEmails());
+  if (!parsed.ok) return { errors: parsed.errors, values };
+  let id = values.id;
+  if (id) {
+    const r = await updateContact(id, parsed.contact, values.version ?? "", user.email);
+    if (r === "conflict") return { errors: [], conflict: true, values };
+    if (r === "missing") redirect(LIST);
+  } else {
+    id = await createContact(parsed.contact, user.email);
+  }
+  revalidatePath("/sales");
+  redirect(`/sales/contacts/${id}?ok=1`);
+}
+
+export async function followUpContact(fd: FormData) {
+  const user = await requireRole("edit");
+  const { id = "", text, nextOn } = strings(fd);
+  if (!hasDashboardDb() || !id) redirect(LIST);
+  const f = parseFollowUp({ text, nextOn }, todayJakarta());
+  if (!f.ok) redirect(`/sales/contacts/${encodeURIComponent(id)}?err=${f.error}`);
+  if (!(await logFollowUp(id, f.text, f.nextOn, user.email))) redirect(LIST);
+  revalidatePath("/sales");
+  redirect(`/sales/contacts/${encodeURIComponent(id)}?ok=1`);
+}
+
+export async function archiveContact(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? "");
+  if (hasDashboardDb() && id) await setContactArchived(id, fd.get("restore") !== "1", user.email);
+  revalidatePath("/sales");
+  redirect(`/sales/contacts/${encodeURIComponent(id)}`);
+}
+
+export async function removeContact(fd: FormData) {
+  await requireRole("admin");
+  const id = String(fd.get("id") ?? "");
+  if (!hasDashboardDb() || !id || fd.get("confirm") !== "1") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=confirm`);
+  await deleteContact(id);
+  revalidatePath("/sales");
+  redirect(LIST);
+}
+
+/** Copies the leads' contacts the directory does not have yet. Leads stay as they are. */
+export async function takeContacts() {
+  const user = await requireRole("edit");
+  if (!hasDashboardDb()) redirect(LIST);
+  const n = await takeFromDeals(await memberEmails(), user.email);
+  revalidatePath("/sales");
+  redirect(`${LIST}&taken=${n}`);
+}

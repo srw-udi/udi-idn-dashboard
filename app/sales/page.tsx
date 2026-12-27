@@ -28,7 +28,10 @@ import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTa
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
 import { WeekView } from "./WeekView";
+import { ContactsView } from "./ContactsView";
+import { contactList } from "@/lib/sales/contact-store";
 import { picMembers } from "./shared";
+import { todayJakarta } from "@/lib/sales/week";
 import { completenessTotal } from "@/lib/sales/deals";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
@@ -48,7 +51,7 @@ const COLUMNS: Record<PipelineKind, string[]> = {
 };
 const TOP = 10;
 const TAB_KEY: Record<SalesTab, Key> = {
-  week: "sales.view.week", plan: "sales.view.plan", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+  week: "sales.view.week", plan: "sales.view.plan", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
 };   // rows shown in the segment and PIC counts
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -78,7 +81,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
   let week: Awaited<ReturnType<typeof weekList>> | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
+  let contacts: Awaited<ReturnType<typeof contactList>> | null = null;
+  const today = todayJakarta();   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
       source = await lastApplied();   // the latest upload, shown on every tab
@@ -88,6 +92,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         const [s0, list0, members] = await Promise.all([pipelineStats(q.pipeline), planList(q, mine, editor), picMembers()]);
         stats = s0;
         plan = { list: list0, members };
+      } else if (q.view === "contacts" && editor) {   // canSeeTab already keeps viewers out
+        [stats, contacts] = await Promise.all([pipelineStats(q.pipeline), contactList(q, today, mine)]);
       } else if (q.view === "global") {
         const rate = await krwRate();
         const load = await loadHq();
@@ -134,7 +140,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     const here = q.view === to.view && (to.view !== "pool" || q.pipeline === to.pipeline);
                     const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
                     return (
-                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
+                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
                         {label}{to.pipeline && <> <span className="muted">{fmtInt(stats!.perPipeline[to.pipeline] ?? 0)}</span></>}
                       </a>
                     );
@@ -145,8 +151,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <p className="card-note"><Link href="/sales/settings">{t("sales.tabs.flag", { n: Object.keys(tabs.stale).length })}</Link></p>
                 )}
                 {/* The sheet is uploaded by hand: when it was last, and whether that is within the cadence. Not on HQ's live sheet. */}
-                {!hq && !nothingYet && <DataAsOf source={source} every={every.days} t={t} lang={lang} />}
+                {!hq && !contacts && !nothingYet && <DataAsOf source={source} every={every.days} t={t} lang={lang} />}
                 {week ? <WeekView q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
+                : contacts ? <ContactsView q={q} list={contacts} today={today} taken={typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined} t={t} lang={lang} />
                 : plan ? <PlanView q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : hq ? <HqView q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />

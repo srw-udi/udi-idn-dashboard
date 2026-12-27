@@ -11,14 +11,14 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { hiddenTabs, salesCards, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
 import { SALES_CARDS } from "@/lib/sales/prefs";
 import { fmtInt } from "@/lib/format";
-import { TAB_LANGS, type SalesTab } from "@/lib/sales/tabs";
+import { TAB_LANGS, isAlwaysMembers, type SalesTab } from "@/lib/sales/tabs";
 import { canTranslate } from "@/lib/sales/translate";
 import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTabAudience, setSalesTargets, setSalesUploadEvery, translateSalesTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const BUILT_IN: Record<SalesTab, Key> = {
-  week: "sales.view.week", plan: "sales.view.plan", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+  week: "sales.view.week", plan: "sales.view.plan", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
 };
 const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
 const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets and upload cards show their own error
@@ -88,7 +88,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
                       </span>
                     </td>
                     <td data-label={t("sales.aud.col")}>
-                      {(() => { const only = tabs.membersOnly.includes(tab); return (
+                      {isAlwaysMembers(tab) ? <span className="chip plain plan-tag is-warn">{t("sales.aud.always")}</span> : (() => { const only = tabs.membersOnly.includes(tab); return (
                         <form action={setSalesTabAudience} className="plan-form">
                           <input type="hidden" name="tab" value={tab} /><input type="hidden" name="only" value={only ? "0" : "1"} />
                           {only ? <span className="chip plain plan-tag is-warn">{t("sales.aud.members")}</span> : <span>{t("sales.aud.everyone")}</span>}

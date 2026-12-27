@@ -4,6 +4,7 @@
 import { PIPELINES, type Money, type PipelineKind } from "./parse";
 import { STATUSES, isStatusId, type StatusId } from "./deals";
 import type { Summary } from "./summary";
+import { isContactKind, type ContactKind } from "./contacts";
 
 /** Rows per page: the viewer picks 10 (default) or 25. */
 export const PER_PAGE = [10, 25] as const;
@@ -22,11 +23,11 @@ const MAX_Q = 100;
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
-/** week = who to contact this week (the first page); plan = members set dates and PICs; pool = one pipeline; global = HQ report. */
-export const VIEWS = ["week", "plan", "pool", "global"] as const;
+/** week = who to contact this week (the first page); plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
+export const VIEWS = ["week", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind };
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | "" };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -46,6 +47,7 @@ export function parseListQuery(sp: Params): ListQuery {
     per: (PER_PAGE as readonly number[]).includes(Number(first(sp.per))) ? (Number(first(sp.per)) as PerPage) : PAGE_SIZE,
     gsort: first(sp.gsort) === "followup" ? "followup" : "budget",
     period: (PERIODS as readonly string[]).includes(first(sp.period)) ? (first(sp.period) as PeriodKind) : "year",
+    kind: isContactKind(first(sp.kind)) ? (first(sp.kind) as ContactKind) : "",
   };
 }
 
@@ -63,6 +65,7 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   if (v.per !== PAGE_SIZE) u.set("per", String(v.per));
   if (v.gsort !== "budget") u.set("gsort", v.gsort);
   if (v.period !== "year") u.set("period", v.period);
+  if (v.kind) u.set("kind", v.kind);
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }

@@ -46,3 +46,6 @@ export function picMatch(name: string, email: string, members: string[]): string
   const starts = ms.filter((m) => local(m).split(/[._-]/)[0] === first);
   return starts.length === 1 ? starts[0] : "";
 }
+
+/** Today in Jakarta, YYYY-MM-DD. */
+export const todayJakarta = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });

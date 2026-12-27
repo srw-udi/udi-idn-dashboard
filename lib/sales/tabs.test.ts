@@ -6,13 +6,13 @@ test("the stored setting is read safely: unknown tabs dropped, missing ones adde
   assert.deepEqual(parseSalesTabs(null).order, [...SALES_TABS]);
   assert.deepEqual(parseSalesTabs("not json").order, [...SALES_TABS]);
   const c = parseSalesTabs(JSON.stringify({ order: ["global", "x", "week", "global"], names: { week: { id: "Minggu ini!", xx: "?" } } }));
-  assert.deepEqual(c.order, ["global", "week", "plan", "clients", "partners", "rfps"]);
+  assert.deepEqual(c.order, ["global", "week", "plan", "contacts", "clients", "partners", "rfps"]);
   assert.deepEqual(c.names.week, { id: "Minggu ini!" });
 });
 
 test("a tab moves one place up or down; the ends stay put", () => {
   const c = parseSalesTabs(null);
-  assert.deepEqual(moveTab(c, "global", -1).order, ["week", "plan", "clients", "partners", "global", "rfps"]);
+  assert.deepEqual(moveTab(c, "global", -1).order, ["week", "plan", "contacts", "clients", "partners", "global", "rfps"]);
   assert.deepEqual(moveTab(c, "week", -1).order, c.order);
   assert.deepEqual(moveTab(c, "global", 1).order, c.order);
 });
@@ -85,4 +85,14 @@ test("the tab a list belongs to", () => {
   assert.equal(tabOf({ view: "pool", pipeline: "rfps" }), "rfps");
   assert.equal(tabOf({ view: "global", pipeline: "clients" }), "global");
   assert.equal(tabOf({ view: "week", pipeline: "clients" }), "week");
+});
+
+test("the contacts tab is never open to viewers, even in a setting stored before it existed or edited by hand", () => {
+  for (const raw of [null, JSON.stringify({ membersOnly: [] }), JSON.stringify({ membersOnly: ["plan"], order: ["contacts"] })]) {
+    const c = parseSalesTabs(raw);
+    assert.equal(canSeeTab(c, "contacts", false), false);
+    assert.ok(!visibleTabs(c, false).includes("contacts"));
+    assert.ok(visibleTabs(c, true).includes("contacts"));
+  }
+  assert.notEqual(homeOf(parseSalesTabs(JSON.stringify({ order: ["contacts"], membersOnly: [] })), false), "contacts");
 });
