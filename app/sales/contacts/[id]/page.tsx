@@ -54,7 +54,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                   </label>
                   <label className="field">
                     <span className="filter-label">{t("sales.c.fu.next")}</span>
-                    <input type="date" name="nextOn" min={today} />
+                    <input type="date" name="nextOn" min={today} defaultValue={c.followUpOn && c.followUpOn >= today ? c.followUpOn : ""} />
                     <span className="field-hint">{t("sales.c.fu.nextHint")}</span>
                   </label>
                 </div>

@@ -75,7 +75,7 @@ export function ContactsView({ q, list, today, taken, t, lang }: { q: ListQuery;
 
           <p className="card-sub sales-count">
             {list.total === 0 ? t(filtered ? "sales.noResults" : "sales.c.empty")
-              : t("sales.results", { from: fmtInt(from), to: fmtInt(Math.min(q.page * q.per, list.total)), total: fmtInt(list.total) })}
+              : t("sales.c.results", { from: fmtInt(from), to: fmtInt(Math.min(q.page * q.per, list.total)), total: fmtInt(list.total) })}
           </p>
 
           {list.rows.length > 0 && (
@@ -97,12 +97,14 @@ export function ContactsView({ q, list, today, taken, t, lang }: { q: ListQuery;
                             : <span className="muted">{t("sales.c.noDate")}</span>}
                         </td>
                         <td className="sales-org" data-label={t("sales.c.col.name")}>
+                          <div>
                           <Link href={`/sales/contacts/${c.id}`}>{c.name}</Link>
                           <span className="sales-fill">{[c.role, c.org].filter(Boolean).join(" · ")}</span>
                           <span className="sales-contact">
                             {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
                             {c.wa && (wl ? <a href={wl} target="_blank" rel="noopener noreferrer">{c.wa}</a> : <span>{c.wa}</span>)}
                           </span>
+                          </div>
                         </td>
                         <td data-label={t("sales.c.kind")}><span className="chip plain">{t(`sales.c.kind.${c.kind}` as Key)}</span></td>
                         <td data-label={t("sales.c.col.owner")}>{c.ownerEmail ? memberName(c.ownerEmail) : <span className="muted">{t("sales.c.noOwner")}</span>}</td>
