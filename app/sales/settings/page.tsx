@@ -8,12 +8,14 @@ import { Header } from "@/components/Header";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { hiddenTabs, salesCards, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
+import { hiddenTabs, salesCards, salesLeader, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
 import { SALES_CARDS } from "@/lib/sales/prefs";
 import { fmtInt } from "@/lib/format";
 import { TAB_LANGS, isAlwaysMembers, type SalesTab } from "@/lib/sales/tabs";
+import { calendarConfig } from "@/lib/google/calendar";
+import { picMembers } from "../shared";
 import { canTranslate } from "@/lib/sales/translate";
-import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesTabAudience, setSalesTargets, setSalesUploadEvery, translateSalesTabs } from "./actions";
+import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesLeader, setSalesTabAudience, setSalesTargets, setSalesUploadEvery, translateSalesTabs } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
   const t = translator(lang);
   const { ok, err, bad } = await searchParams;
   const admin = can(user.role, "admin");
-  const [{ tabs, by, at }, hidden, tg, every] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery()]);
+  const [{ tabs, by, at }, hidden, tg, every, leader, members] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery(), salesLeader(), picMembers()]);
   const when = (d: Date) => d.toLocaleString(lang === "ko" ? "ko-KR" : lang === "id" ? "id-ID" : "en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const badFields = (bad ?? "").split(",");
   const waiting = (Object.keys(tabs.stale) as SalesTab[]).filter((k) => tabs.stale[k]?.length);
@@ -160,6 +162,23 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
             <form action={setSalesUploadEvery} className="member-form">
               <label className="field"><span className="filter-label">{t("sales.fresh.every")}</span>
                 <input name="days" inputMode="numeric" defaultValue={every.days} /></label>
+              <button className="btn" disabled={!hasDashboardDb()}>{t("admin.save")}</button>
+            </form>
+          </article>
+
+          <article className="db-card" id="leader">
+            <h2 className="card-title">{t("sales.lead.title")}</h2>
+            <p className="card-sub">{t("sales.lead.sub")}</p>
+            {!calendarConfig() && <p className="card-note">{t("sales.cal.off")}</p>}
+            {leader.by && leader.at && <p className="card-note">{t("sales.tabs.lastBy", { by: leader.by, time: when(leader.at) })}</p>}
+            {ok === "leader" && <p className="ok" role="status">{t("admin.saved")}</p>}
+            {err === "leader" && <p className="alert" role="alert">{t("sales.c.err.owner")}</p>}
+            <form action={setSalesLeader} className="member-form">
+              <label className="field"><span className="filter-label">{t("sales.lead.who")}</span>
+                <span className="select-wrap"><select name="leader" defaultValue={members.some((m) => m.email === leader.email) ? leader.email : ""}>
+                  <option value="">{t("sales.lead.none")}</option>
+                  {members.map((m) => <option key={m.email} value={m.email}>{m.name} ({m.email})</option>)}
+                </select></span></label>
               <button className="btn" disabled={!hasDashboardDb()}>{t("admin.save")}</button>
             </form>
           </article>

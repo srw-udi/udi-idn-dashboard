@@ -95,6 +95,19 @@ export async function saveSalesTargets(targets: Targets, by: string) {
   await prisma.setting.upsert({ where: { key: SALES_TARGETS_KEY }, create: { key: SALES_TARGETS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
 
+// The leader invited to every contact follow-up beside the owner (lib/sales/contact-calendar.ts). Members set it; "" = nobody.
+const SALES_LEADER_KEY = "sales_followup_leader";
+
+export async function salesLeader(): Promise<{ email: string; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { email: "", by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: SALES_LEADER_KEY } });
+  return { email: row?.value ?? "", by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveSalesLeader(value: string, by: string) {
+  await prisma.setting.upsert({ where: { key: SALES_LEADER_KEY }, create: { key: SALES_LEADER_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
 // How often the Sales sheet is expected to be uploaded, in days (lib/sales/freshness.ts). Members set it.
 const SALES_UPLOAD_EVERY_KEY = "sales_upload_every";
 

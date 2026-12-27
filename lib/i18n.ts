@@ -876,6 +876,19 @@ const en = {
   "sales.c.archive": "Archive contact",
   "sales.c.restore": "Restore contact",
   "sales.c.back": "Back to contacts",
+
+  // follow-ups in Google Calendar (lib/sales/contact-calendar.ts)
+  "sales.lead.title": "Follow-up reminders",
+  "sales.lead.sub": "Each contact follow-up is an event at 09:00 WIB in Google Calendar for the contact's owner. The leader chosen here is invited to every one of them too. A change applies to follow-ups saved from now on.",
+  "sales.lead.who": "Leader",
+  "sales.lead.none": "— nobody —",
+  "sales.cal.off": "Google Calendar is not connected yet, so nobody is reminded.",
+  "sales.cal.noOwner": "No reminder: this contact has no owner. Pick one below.",
+  "sales.cal.on": "Invited in Google Calendar: {who}.",
+  "sales.cal.noLeader": "No leader is set.",
+  "sales.cal.failed": "This follow-up is not up to date in Google Calendar.",
+  "sales.cal.retry": "Update the calendar",
+  "sales.cal.deleteErr": "Not deleted: the event could not be taken off the calendars. Try again.",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -1746,6 +1759,19 @@ const id: Dict = {
   "sales.c.archive": "Arsipkan kontak",
   "sales.c.restore": "Pulihkan kontak",
   "sales.c.back": "Kembali ke kontak",
+
+  // follow-ups in Google Calendar (lib/sales/contact-calendar.ts)
+  "sales.lead.title": "Pengingat follow-up",
+  "sales.lead.sub": "Setiap follow-up kontak jadi event jam 09:00 WIB di Google Calendar owner kontak itu. Leader yang dipilih di sini ikut diundang ke semuanya. Perubahan berlaku untuk follow-up yang disimpan setelah ini.",
+  "sales.lead.who": "Leader",
+  "sales.lead.none": "— tidak ada —",
+  "sales.cal.off": "Google Calendar belum tersambung, jadi belum ada yang diingatkan.",
+  "sales.cal.noOwner": "Tidak ada pengingat: kontak ini belum punya owner. Pilih di bawah.",
+  "sales.cal.on": "Diundang di Google Calendar: {who}.",
+  "sales.cal.noLeader": "Leader belum diatur.",
+  "sales.cal.failed": "Follow-up ini belum sesuai di Google Calendar.",
+  "sales.cal.retry": "Perbarui kalender",
+  "sales.cal.deleteErr": "Belum dihapus: event-nya gagal dihapus dari kalender. Coba lagi.",
 };
 
 const ko: Dict = {
@@ -2614,6 +2640,19 @@ const ko: Dict = {
   "sales.c.archive": "연락처 보관",
   "sales.c.restore": "연락처 복원",
   "sales.c.back": "연락처로 돌아가기",
+
+  // follow-ups in Google Calendar (lib/sales/contact-calendar.ts)
+  "sales.lead.title": "후속 연락 알림",
+  "sales.lead.sub": "연락처의 후속 연락은 담당자의 Google Calendar에 09:00(WIB) 일정으로 등록됩니다. 여기서 선택한 리더도 모든 일정에 초대됩니다. 변경은 이후 저장하는 후속 연락부터 적용됩니다.",
+  "sales.lead.who": "리더",
+  "sales.lead.none": "— 없음 —",
+  "sales.cal.off": "Google Calendar가 아직 연결되지 않아 알림이 가지 않습니다.",
+  "sales.cal.noOwner": "담당자가 없어 알림이 가지 않습니다. 아래에서 선택하세요.",
+  "sales.cal.on": "Google Calendar 초대: {who}.",
+  "sales.cal.noLeader": "리더가 설정되지 않았습니다.",
+  "sales.cal.failed": "이 후속 연락이 Google Calendar에 반영되지 않았습니다.",
+  "sales.cal.retry": "캘린더 업데이트",
+  "sales.cal.deleteErr": "삭제되지 않았습니다. 캘린더 일정을 제거하지 못했습니다. 다시 시도하세요.",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };
