@@ -1,91 +1,158 @@
-// One deal: edit it, see its history, archive or restore it (editors), delete
-// it for good (admins).
+// The account: one lead's full story (members only). The stage, four numbers,
+// the details from the lead form, and the activity: next step on top, newest
+// update first, nothing overwritten. Editing the fields is /sales/[id]/edit.
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
-import { Hero } from "@/components/Hero";
-import { SalesDealForm } from "@/components/SalesDealForm";
+import { Person, Reach } from "@/components/Hero";
+import { UpdateButton } from "@/components/UpdatePanel";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
-import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
-import { formatLinks } from "@/lib/sales/deals";
-import { getDeal, suggestionValues } from "@/lib/sales/store";
-import { archiveDeal, removeDeal } from "../actions";
-import { formLabels, picMembers, picValue, pipelineNames, statusName, statusOptions } from "../shared";
+import { hiddenTabs, krwRate, salesWeekends } from "@/lib/settings";
+import { fmtWon } from "@/lib/format";
+import { krwOf, leadSales } from "@/lib/sales/global";
+import { DROP_REASONS, leadTypeOf, tempOf } from "@/lib/sales/lead";
+import { dueGroup } from "@/lib/sales/board";
+import { getDeal } from "@/lib/sales/store";
+import { todayJakarta } from "@/lib/sales/week";
+import { moveStage } from "../actions";
+import { UpdateScope } from "../UpdateScope";
+import { choiceName, pipelineNames, statusName } from "../shared";
 
 export const dynamic = "force-dynamic";
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
+const STAGES = ["contacted", "meeting", "proposal", "won"] as const;
 
-export default async function EditDeal({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string }> }) {
+export default async function Account({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ask?: string; err?: string }> }) {
   const user = await requireRole("edit");
   if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
-  const { err } = await searchParams;
-  const [found, suggest, members] = await Promise.all([getDeal(id), suggestionValues(), picMembers()]);
+  const { ask, err } = await searchParams;
+  const [found, { rate }, { on: weekends }] = await Promise.all([getDeal(id), krwRate(), salesWeekends()]);
   if (!found) notFound();
-  const { deal: d, row, events } = found;
+  const { deal: d, row, events, updates } = found;
+  const g = d.global, today = todayJakarta();
 
-  const values: Record<string, string> = {
-    id: d.id, version: row.updatedAt.toISOString(), pipeline: d.pipeline, org: d.org, statusId: d.statusId,
-    segment: d.segment, pic: picValue(d.pic),
-    contactName: d.contact.name, contactRole: d.contact.role, contactEmail: d.contact.email, contactWa: d.contact.wa,
-    ...(d.fields as Record<string, string>), links: formatLinks(d.links),
-    ...Object.fromEntries(Object.entries(d.global).map(([k, v]) => [k, v === null ? "" : String(v)])),
-  };
+  const day = (s: string, year = false) => new Date(s + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", day: "numeric", month: "short", ...((year || s.slice(0, 4) !== today.slice(0, 4)) && { year: "numeric" }) });
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
-  const fieldName = (f: string) => t(`sales.f.${f}` as Key);
+  const rp = (n: number) => new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
+  const edit = (hash = "") => `/sales/${d.id}/edit${hash}`;
+  const add = (label: Key, hash: string) => <Link className="sx-add" href={edit(hash)}>{t(label)}</Link>;
+
+  const krw = krwOf({ ...g, krwRate: row.krwRate }, rate), potential = leadSales(krw, g.winRate);
+  const temp = tempOf({ statusId: d.statusId, winRate: g.winRate });
+  const at = STAGES.indexOf(d.statusId as (typeof STAGES)[number]);
+  const off = ["lose", "drop", "nurture"].includes(d.statusId);
+  const next = d.fields.nextSteps ?? "", due = dueGroup(g.followUpOn, today);
+
+  const size = [d.fields.participants, g.duration].filter(Boolean).join(", ");
+  const details: [Key, React.ReactNode][] = [
+    ["sales.a.contact", (d.contact.name || d.contact.email || d.contact.wa) && <span className="sx-person">
+      {d.contact.name && <b>{d.contact.name}</b>}{[d.contact.role, g.contactDept].filter(Boolean).join(", ")}<Reach wa={d.contact.wa} email={d.contact.email} mail={t("sales.c.mail")} /></span>],
+    ["sales.f.pic", d.pic && <Person name={d.pic.name} none="" />],
+    ["sales.f.projectName", g.projectName],
+    ["sales.f.program", choiceName(t, "program", g.program)],
+    ["sales.f.industry", choiceName(t, "industry", g.industry)],
+    ["sales.f.leadType", choiceName(t, "leadType", leadTypeOf({ leadType: g.leadType, pipeline: d.pipeline }))],
+    ["sales.f.purpose", g.purpose || d.fields.description],
+    ["sales.f.audience", g.audience],
+    ["sales.a.size", size],
+    ["sales.f.scope", g.scope || d.fields.product],
+    ["sales.a.source", [g.referralSource, g.leadChannel].filter(Boolean).join(", ")],
+    ["sales.a.payment", [g.payment, g.paymentProof].filter(Boolean).join(", ")],
+    ["sales.f.links", d.links.length > 0 && <span className="sx-person">{d.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">{l.text}</a>)}</span>],
+    ["sales.f.pipeline", pipelineNames(t)[d.pipeline]],
+  ];
+  const missing = details.filter(([, v]) => !v).map(([k]) => t(k));
 
   return (
     <>
       <Header lang={lang} user={user} />
       <main className="db-main fresh sx">
-        <div className="db-inner narrow-wide">
-          <Hero title={<>{d.org}{d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: `/sales?p=${d.pipeline}`, label: t("sales.set.back") }}
-            sub={<p className="mast-lead">{t("sales.f.editSub", { by: row.updatedBy, time: when(row.updatedAt) })}</p>}
-            facts={[{ label: t("sales.f.pipeline"), value: pipelineNames(t)[d.pipeline] }, { label: t("sales.f.statusId"), value: statusName(t, d.statusId) }]} />
-          <article className="db-card">
-            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} members={members} L={formLabels(t)} />
-          </article>
+        <div className="db-inner"><UpdateScope editor today={today} weekends={weekends} t={t} lang={lang}>
+          <Link className="sx-back" href={`/sales?view=pool${d.pipeline === "clients" ? "" : `&p=${d.pipeline}`}`}>‹ {t("sales.a.toList")}</Link>
+          <header className="sx-head">
+            <div className="sx-name">
+              <h1>{d.org}</h1>
+              {temp && <span className={`sx-tag is-${temp}`}>{t(`sales.temp.${temp}` as Key)}</span>}
+              {g.pillar && <span className="sx-tag is-pillar">{choiceName(t, "pillar", g.pillar)}</span>}
+              {d.archived && <span className="sx-tag is-cool">{t("sales.archived")}</span>}
+            </div>
+            <div className="sx-acts">
+              {g.slackLink && <a className="btn btn-inline sx-ghost" href={g.slackLink} target="_blank" rel="noopener noreferrer">{t("sales.a.slack")}</a>}
+              <Link className="btn btn-inline sx-ghost" href={edit()}>{t("sales.a.edit")}</Link>
+              {!d.archived && <UpdateButton className="btn btn-inline" label={t("sales.u.title")} lead={{ id: d.id, org: d.org, nextStep: next, followUpOn: g.followUpOn, winRate: g.winRate }} />}
+            </div>
+          </header>
 
-          <article className="db-card">
-            <h2 className="card-title">{t("sales.history")}</h2>
-            <ul className="history">
-              {events.map((e) => (
-                <li key={e.id}>
-                  <span className="muted">{when(e.at)} · {e.by}</span>{" "}
-                  {e.kind === "status"
-                    ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
-                    : e.kind === "global" || (e.kind === "imported" && (e.fromStatus || !e.toStatus))
-                      ? <>{t(e.kind === "global" ? "sales.ev.global" : "sales.ev.sheet")}{e.fromStatus && e.toStatus && <> · {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
-                      : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}
-                  {e.fields.length > 0 && <> · {e.fields.map(fieldName).join(", ")}</>}
-                </li>
-              ))}
-            </ul>
-          </article>
-
-          <article className="db-card">
-            <h2 className="card-title">{t(d.archived ? "sales.restoreTitle" : "sales.archiveTitle")}</h2>
-            <p className="card-sub">{t(d.archived ? "sales.restoreSub" : "sales.archiveSub")}</p>
-            <form action={archiveDeal}>
+          <div className="sx-stage-row">
+            <form action={moveStage} className={off ? "sx-stages is-off" : "sx-stages"} aria-label={t("sales.a.stage")}>
               <input type="hidden" name="id" value={d.id} />
-              {d.archived && <input type="hidden" name="restore" value="1" />}
-              <button className="btn btn-quiet">{t(d.archived ? "sales.restore" : "sales.archive")}</button>
+              {STAGES.map((s, i) => (
+                <button key={s} name="statusId" value={s} disabled={i === at || d.archived} aria-current={i === at ? "step" : undefined}
+                  className={i < at ? "is-done" : i === at ? "is-now" : undefined}>{t(`sales.stage.${s}` as Key)}</button>
+              ))}
             </form>
-            {can(user.role, "admin") && (
-              <form action={removeDeal} className="danger-zone">
-                <input type="hidden" name="id" value={d.id} />
-                {err === "confirm" && <p className="alert" role="alert">{t("sales.deleteConfirmNeeded")}</p>}
-                <label className="check"><input type="checkbox" name="confirm" value="1" /> {t("sales.deleteConfirm", { org: d.org })}</label>
-                <button className="link-btn">{t("sales.delete")}</button>
-              </form>
-            )}
-          </article>
-        </div>
+            {!d.archived && <details className="sx-more" open={ask === "drop" || undefined}>
+              <summary>{t("sales.a.more")}</summary>
+              <div>
+                <form action={moveStage}><input type="hidden" name="id" value={d.id} />
+                  <button name="statusId" value="nurture" disabled={d.statusId === "nurture"}>{t("sales.stage.nurture")}</button>
+                  <button name="statusId" value="lose" disabled={d.statusId === "lose"}>{t("sales.stage.lose")}</button></form>
+                <form action={moveStage} className="sx-drop"><input type="hidden" name="id" value={d.id} /><input type="hidden" name="statusId" value="drop" />
+                  <fieldset><legend>{t("sales.a.why")}</legend>
+                    {err === "reason" && <p className="alert" role="alert">{t("sales.a.whyErr")}</p>}
+                    {DROP_REASONS.map((r) => <label key={r}><input type="radio" name="reason" value={r} required defaultChecked={g.dropReason === r} /> {choiceName(t, "dropReason", r)}</label>)}
+                  </fieldset>
+                  <button className="btn btn-inline">{t("sales.a.drop")}</button></form>
+              </div>
+            </details>}
+          </div>
+          {off && <p className="sx-calm">{statusName(t, d.statusId)}{g.dropReason && `: ${choiceName(t, "dropReason", g.dropReason)}`}{g.endOn && `, ${day(g.endOn, true)}`}. {t("sales.a.reopen")}</p>}
+          {d.statusId === "prospect" && <p className="sx-calm">{t("sales.a.prospect")}</p>}
+
+          <dl className="sx-nums">
+            <div><dt>{t("sales.a.value")}</dt><dd>{krw !== null ? fmtWon(krw) : g.budgetLocal !== null ? rp(g.budgetLocal) : add("sales.a.addBudget", "#money")}</dd>
+              {krw !== null && g.budgetLocal !== null ? <small>{rp(g.budgetLocal)}</small> : krw === null && g.budgetRange && <small>{choiceName(t, "budgetRange", g.budgetRange)}</small>}</div>
+            <div><dt>{t("sales.u.win")}</dt><dd>{g.winRate !== null ? `${g.winRate}%` : add("sales.a.addWin", "#money")}</dd></div>
+            <div className="is-key"><dt>{t("sales.a.potential")}</dt><dd>{potential !== null ? fmtWon(potential) : "–"}</dd><small>{t("sales.a.potentialHint")}</small></div>
+            <div><dt>{t("sales.f.closeOn")}</dt><dd>{g.closeOn ? day(g.closeOn, true) : add("sales.a.addClose", "#money")}</dd></div>
+          </dl>
+
+          <div className="sx-two">
+            <section className="sx-card">
+              <h2>{t("sales.a.details")}</h2>
+              <dl className="sx-facts">{details.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+              {missing.length > 0 && <p className="sx-missing">{t("sales.a.missing", { list: missing.join(", ") })} <Link href={edit()}>{t("sales.a.fill")}</Link></p>}
+            </section>
+            <section className="sx-card">
+              <h2>{t("sales.a.activity")}</h2>
+              <p className="sx-next">
+                <b>{t("sales.u.next")}{g.followUpOn && `, ${day(g.followUpOn)}`}:</b> {next || t("sales.a.noNext")}
+                {due === "overdue" && <span className="sx-tag is-overdue">{t("sales.fu.g.overdue")}</span>}{due === "today" && <span className="sx-tag is-today">{t("sales.fu.g.today")}</span>}
+              </p>
+              {updates.length === 0 ? <p className="sx-none">{t("sales.a.noUpdates")}</p> : (
+                <ol className="sx-log">{updates.map((u) => (
+                  <li key={u.id}><b>{day(u.onDay)}</b><span>{t(`sales.u.ch.${u.channel || "none"}` as Key)}</span><div><p>{u.text}</p><small>{u.by}</small></div></li>
+                ))}</ol>
+              )}
+              <details className="sx-hist"><summary>{t("sales.a.changes")}</summary>
+                <ul className="history">{events.map((e) => (
+                  <li key={e.id}><span className="muted">{when(e.at)}, {e.by}</span>{" "}
+                    {e.kind === "status" ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
+                      : e.kind === "global" || (e.kind === "imported" && (e.fromStatus || !e.toStatus))
+                        ? <>{t(e.kind === "global" ? "sales.ev.global" : "sales.ev.sheet")}{e.fromStatus && e.toStatus && <>, {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
+                        : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}
+                    {e.fields.length > 0 && <>: {e.fields.map((f) => t(`sales.f.${f}` as Key)).join(", ")}</>}</li>
+                ))}</ul>
+              </details>
+            </section>
+          </div>
+        </UpdateScope></div>
       </main>
     </>
   );

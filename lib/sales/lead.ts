@@ -40,9 +40,16 @@ export const leadTypeOf = (d: { leadType: string; pipeline: string }) => d.leadT
 
 const CLOSED = ["won", "lose", "drop", "nurture"];
 type Closing = { winRate: number | null; endOn: string | null; dropReason: string };
-/** What a stage brings with it: won = 100%, a closed lead gets an end date, a reason belongs to a drop only. */
-export const closing = (statusId: string, d: Closing, today: string): Closing => ({
-  winRate: statusId === "won" ? 100 : d.winRate,
-  endOn: CLOSED.includes(statusId) ? d.endOn ?? today : d.endOn,
-  dropReason: statusId === "drop" ? d.dropReason : "",
-});
+/**
+ * What a stage brings with it: won = 100%, a closed lead gets an end date, a
+ * reason belongs to a drop only. Reopened (`from` was closed): the end date goes,
+ * and so does the 100% that came with won.
+ */
+export function closing(statusId: string, d: Closing, today: string, from = ""): Closing {
+  const reopened = CLOSED.includes(from) && !CLOSED.includes(statusId);
+  return {
+    winRate: statusId === "won" ? 100 : from === "won" && d.winRate === 100 ? null : d.winRate,
+    endOn: CLOSED.includes(statusId) ? d.endOn ?? today : reopened ? null : d.endOn,
+    dropReason: statusId === "drop" ? d.dropReason : "",
+  };
+}

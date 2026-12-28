@@ -86,7 +86,7 @@ export function parseKeepForm(v: string): { ok: true; n: number | null } | { ok:
 export function salesScope(hiddenTop: readonly string[], tabs: SalesTabs, guest: boolean): PipelineKind[] | null {
   if (!guest) return null;
   if (hiddenTop.includes("sales")) return [];
-  return PIPELINES.filter((t) => canSeeTab(tabs, t, false));
+  return canSeeTab(tabs, "accounts", false) ? [...PIPELINES] : [];
 }
 
 /** Before a question. Without a rupiah rate the spend is unknown in rupiah, so a limit cannot apply (noRate). */

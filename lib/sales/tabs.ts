@@ -2,10 +2,9 @@
 // Members set them for everyone (order and names follow lib/tab-names.ts) and
 // choose which tabs HQ's viewers see. Stored as JSON in app_settings
 // (sales_tabs). Pure.
-import type { PipelineKind } from "./parse";
 import type { View } from "./list";
 
-export const SALES_TABS = ["followups", "contacts", "clients", "partners", "rfps", "global"] as const;
+export const SALES_TABS = ["followups", "accounts", "contacts", "global"] as const;
 export type SalesTab = (typeof SALES_TABS)[number];
 export { TAB_LANGS, applyTranslation, moveTab, readTranslation, renameTab, tabLabel, type TabLang } from "@/lib/tab-names";
 import { parseNamedTabs, type NamedTabs } from "@/lib/tab-names";
@@ -19,7 +18,7 @@ const ALWAYS_MEMBERS: readonly SalesTab[] = ["contacts"];
 export const isAlwaysMembers = (t: SalesTab) => ALWAYS_MEMBERS.includes(t);
 
 /** Tabs that became part of another one: whoever could not see the old one does not see the new one. */
-const MERGED: Record<string, SalesTab> = { week: "followups" };
+const MERGED: Record<string, SalesTab> = { week: "followups", clients: "accounts", partners: "accounts", rfps: "accounts" };
 const isTab = (v: unknown): v is SalesTab => (SALES_TABS as readonly unknown[]).includes(v);
 
 /** A tab added after the order was saved goes behind the one it follows in the built-in order, not to the end. */
@@ -49,13 +48,13 @@ export function setMembersOnly(c: SalesTabs, tab: SalesTab, only: boolean): Sale
 /** Members see every tab; HQ (viewers) the tabs not marked members-only. */
 export const canSeeTab = (c: SalesTabs, tab: SalesTab, member: boolean) => member || (!isAlwaysMembers(tab) && !c.membersOnly.includes(tab));
 export const visibleTabs = (c: SalesTabs, member: boolean) => c.order.filter((t) => canSeeTab(c, t, member));
+/** The row of tabs: the Global report opens from Accounts, so it is a tab only for someone who cannot see that one. */
+export const navTabs = (c: SalesTabs, member: boolean) => visibleTabs(c, member).filter((t) => t !== "global" || !canSeeTab(c, "accounts", member));
 /** The first tab this person may see; null when every tab is members-only and they are not a member. */
-export const homeOf = (c: SalesTabs, member: boolean): SalesTab | null => visibleTabs(c, member)[0] ?? null;
+export const homeOf = (c: SalesTabs, member: boolean): SalesTab | null => navTabs(c, member)[0] ?? null;
 
 /** The tab a list belongs to. */
-export const tabOf = (q: { view: View; pipeline: PipelineKind }): SalesTab => (q.view === "pool" ? q.pipeline : q.view === "plan" ? "followups" : q.view);
+export const tabOf = (q: { view: View }): SalesTab => (q.view === "pool" ? "accounts" : q.view === "plan" ? "followups" : q.view);
 
 /** Which list a tab opens. */
-export function tabQuery(t: SalesTab): { view: View; pipeline?: PipelineKind } {
-  return t === "clients" || t === "partners" || t === "rfps" ? { view: "pool", pipeline: t } : { view: t };
-}
+export const tabQuery = (t: SalesTab): { view: View } => ({ view: t === "accounts" ? "pool" : t });
