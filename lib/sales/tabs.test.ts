@@ -16,7 +16,7 @@ test("an order saved before a tab existed: the new tab takes its built-in place,
   assert.deepEqual(c.order, [...SALES_TABS]);
   assert.deepEqual(c.membersOnly, []);
   // who could not see "Contact this week" does not see Follow-ups either
-  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["week", "plan"] })).membersOnly, ["followups"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["week", "plan"] })).membersOnly, ["home", "followups"]);
   // nor Accounts, when one of the three lists in it was closed to them
   assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["partners", "rfps"] })).membersOnly, ["accounts"]);
 });
@@ -71,7 +71,7 @@ test("an AI reply becomes names only when it has all three languages; the typed 
 test("members choose which tabs HQ (viewers) sees", () => {
   const c = parseSalesTabs(null);
   assert.deepEqual(c.membersOnly, []);
-  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["global", "x", "global"] })).membersOnly, ["global"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["global", "x", "global"] })).membersOnly, ["home", "global"]);
   const d = setMembersOnly(c, "global", true);
   assert.deepEqual(visibleTabs(d, false), SALES_TABS.filter((t) => t !== "global" && t !== "contacts"));
   assert.deepEqual(visibleTabs(d, true), SALES_TABS);
@@ -104,4 +104,10 @@ test("the contacts tab is never open to viewers, even in a setting stored before
     assert.ok(visibleTabs(c, true).includes("contacts"));
   }
   assert.notEqual(homeOf(parseSalesTabs(JSON.stringify({ order: ["contacts"], membersOnly: [] })), false), "contacts");
+});
+
+test("Home stays closed to HQ with the figures it shows, until members decide about Home itself", () => {
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ order: ["followups", "global"], membersOnly: ["global"] })).membersOnly, ["home", "global"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ order: ["home", "followups", "global"], membersOnly: ["global"] })).membersOnly, ["global"]);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["contacts"] })).membersOnly, ["contacts"]);
 });

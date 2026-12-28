@@ -1,0 +1,98 @@
+/* The dashboard's look (December 2026), on top of globals.css: a quiet sidebar,
+   the work on one white sheet, and one deep panel per page for the thing that
+   matters most there. Colors are redefined as tokens, so older parts follow. */
+:root {
+  --deep: #063B47; --deep-2: #0D4C5A; --fill: #8FE0D2; --on-deep: #FFFFFF; --on-deep-2: #C4DDDF;
+  --teal: #006781; --teal-ink: #00617A; --late: #B83A0B; --late-bg: #FFEDE3; --mint: #D8F1EC; --mint-ink: #07424E;
+  --accent: #006781; --accent-10: #E3F0F1; --focus: #006781;
+  --canvas: #EAF1F1; --surface: #FFFFFF; --ink: #0D2A31; --soft-ink: #35525A; --muted: #55707A; --line: #D9E5E6;
+  --control: #EDF4F4; --hover: #F4F8F8; --active: #DDECED; --track: #DDE8E9; --th-band: transparent; --tint: #E3F0F1;
+  --hero: #006781; --hero-deep: #EDF4F4; --shadow-card: none;
+  --r-sm: 8px; --r-md: 10px; --r-lg: 14px;
+  --type-caption: 12px; --type-small: 13.5px; --type-body: 15px; --type-card: 16px;
+  --side: 224px;
+  --bad: var(--late); --bad-bg: var(--late-bg);
+}
+:root[data-theme="dark"] {
+  --deep: #0C3F4B; --deep-2: #145563; --teal-ink: #8AD3DC; --late: #FFAB85; --late-bg: #4A2716; --bad: var(--late); --bad-bg: var(--late-bg); --mint: #17464E; --mint-ink: #DDF6F2;
+  --accent-10: #17363D; --focus: #8AD3DC; --canvas: #08181C; --surface: #0F2328; --ink: #EDF5F5; --soft-ink: #C3D5D8; --muted: #98B0B5; 
+  --line: #244047; --control: #18323A; --hover: #142B31; --active: #1C3E47; --track: #24404A; --tint: #17363D; --hero-deep: #18323A; --shadow-card: none;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --deep: #0C3F4B; --deep-2: #145563; --teal-ink: #8AD3DC; --late: #FFAB85; --late-bg: #4A2716; --bad: var(--late); --bad-bg: var(--late-bg); --mint: #17464E; --mint-ink: #DDF6F2;
+  --accent-10: #17363D; --focus: #8AD3DC; --canvas: #08181C; --surface: #0F2328; --ink: #EDF5F5; --soft-ink: #C3D5D8; --muted: #98B0B5;
+  --line: #244047; --control: #18323A; --hover: #142B31; --active: #1C3E47; --track: #24404A; --tint: #17363D; --hero-deep: #18323A; --shadow-card: none;
+} }
+body { font-variant-numeric: lining-nums; }
+
+/* ---- the sidebar ---- */
+.shell .brand, .topline .brand { display: grid; justify-items: start; gap: 8px; text-decoration: none; }
+.shell .brand img, .topline .brand img { height: 15px; filter: brightness(0); } :root[data-theme="dark"] :is(.shell, .topline) .brand img { filter: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.shell, .topline) .brand img { filter: none; } }
+:is(.shell, .topline) .brand-title { color: var(--muted); font-size: 13px; font-weight: 500; }
+.topline { padding: 20px 0; } .topline .db-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.shell-menu { color: var(--ink); }
+.shell-nav { display: grid; gap: 2px; }
+.shell-nav a { padding: 9px 12px; border-radius: 8px; color: var(--soft-ink); font-size: 15px; font-weight: 500; line-height: 1.35; text-decoration: none; }
+.shell-nav a:hover { background: var(--active); color: var(--ink); }
+.shell-nav a[aria-current="page"] { background: var(--surface); color: var(--teal-ink); font-weight: 700; }
+.shell-foot { display: grid; gap: 12px; }
+.shell .who { display: grid; gap: 1px; margin: 0; font-size: 13px; color: var(--muted); } .shell .who b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.shell .lang-switch:not(.theme-switch) { position: static; }
+.shell-set { display: flex; flex-wrap: wrap; gap: 6px; }
+.shell .lang-switch, .topline .lang-switch { padding: 2px; border-radius: 8px; background: var(--active); }
+.shell .lang-switch button, .topline .lang-switch button { padding: 6px 8px; border-radius: 6px; color: var(--soft-ink); font-size: 12.5px; }
+:is(.shell, .topline) .lang-switch button:hover { color: var(--ink); } :is(.shell, .topline) .lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); }
+:is(.shell, .topline) .lang-switch button:focus-visible { outline-color: var(--focus); }
+.shell-out { padding: 0; border: 0; background: none; color: var(--soft-ink); font: 600 13px/1.4 var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .shell-out:hover { color: var(--teal-ink); }
+
+@media (min-width: 1025px) {
+  .shell { position: fixed; inset: 0 auto 0 0; z-index: 30; display: flex; flex-direction: column; width: var(--side); padding: 26px 14px 20px; background: var(--canvas); }
+  .shell .brand { padding: 0 12px 24px; } .shell-open { display: none; }
+  .shell-menu { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: 24px; position: static; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: auto; }
+  .shell-foot { padding: 0 12px; }
+  body:has(.shell) { padding-left: var(--side); }
+  body:has(.shell) > :is(main, .dummy-frame) { min-height: 100vh; border-radius: 20px 0 0 20px; background: var(--surface); }
+}
+@media (max-width: 1024px) {
+  .shell { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .shell .brand { gap: 3px; }
+  .shell-open { padding: 9px 14px; border: 0; border-radius: 8px; background: var(--control); color: var(--ink); font: 600 14px/1.3 var(--font); cursor: pointer; }
+  .shell-menu { position: fixed; inset: 60px 12px auto auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 80px); margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: auto; }
+  .shell-menu::backdrop { background: rgba(6, 40, 48, .4); } .shell-menu:popover-open { display: grid; gap: 20px; }
+  .shell-nav a[aria-current="page"] { background: var(--active); } .shell-foot { padding-top: 16px; border-top: 1px solid var(--line); }
+}
+
+/* ---- the sheet: tabs and titles without the old teal block, on every page ---- */
+body:has(.shell) .db-main { padding-bottom: 96px; background: var(--surface); } .db-main .db-inner { max-width: 1320px; }
+@media (min-width: 1025px) { .db-main .db-inner { padding-left: 40px; padding-right: 40px; } }
+.db-main.fresh .subtabs, .db-main.fresh .mast { background: none; box-shadow: none; clip-path: none; color: var(--ink); }
+.db-main.fresh .subtabs { align-items: center; gap: 24px; margin: 0 0 28px; padding: 18px 0 0; border-bottom: 1px solid var(--line); }
+.db-main.fresh .subtabs > a { margin: 0; padding: 10px 0 12px; border-radius: 0; background: none; box-shadow: none; color: var(--soft-ink); font-size: 15px; font-weight: 500; }
+.db-main.fresh .subtabs > a:hover { background: none; color: var(--teal-ink); }
+.db-main.fresh .subtabs > a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--teal-ink); color: var(--ink); font-weight: 700; }
+.db-main.fresh .subtabs .muted { color: var(--muted); } .db-main.fresh .subtabs .count { background: var(--late-bg); color: var(--late); }
+.db-main.fresh .subtabs .subtab-tool { margin-left: auto; background: none; color: var(--soft-ink) !important; }
+.db-main.fresh .mast { margin: 0 0 24px; padding: 0; } .db-main.fresh > .db-inner > .mast:first-child { padding-top: 36px; }
+.db-main.fresh .mast h2 { font-size: 32px; font-weight: 700; letter-spacing: -0.022em; }
+.db-main.fresh :is(.mast-lead a, .mast .chip-link, .mast-back) { color: var(--teal-ink); }
+.db-main.fresh :is(.mast .card-sub, .mast-facts dt, .mast-lead.is-small, .mast-head .scope) { color: var(--muted); }
+.db-main.fresh .mast .btn { background: var(--teal); color: #FFFFFF; } .db-main.fresh .mast .btn:hover { filter: brightness(1.12); }
+.db-main.fresh .mast .btn.btn-quiet { background: var(--control); color: var(--ink); }
+.db-main.fresh .mast .seg.seg-sm { background: var(--control); } .db-main.fresh .mast .seg a { color: var(--soft-ink); } .db-main.fresh .mast .seg a[aria-current="page"] { background: var(--teal); color: #FFFFFF; }
+.db-main.fresh .mast .chip.plain { background: var(--mint); color: var(--mint-ink); }
+.db-main.fresh .mast-jump a { background: var(--control); color: var(--ink); } .db-main.fresh .mast-jump a:hover { background: var(--teal); color: #FFFFFF; }
+.fresh :is(.subtabs, .mast) :focus-visible, .fresh :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.db-main .db-card { padding: 24px; border: 1px solid var(--line); }
+.db-main .btn { border-radius: 9px; font-weight: 600; } .db-main .card-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+
+/* Counts that filter the list below: light tiles, the fill rises with the count */
+.db-main .cols { gap: 8px; }
+.db-main .col { min-height: 104px; border-radius: 10px; background: var(--control); color: var(--ink); } .db-main .col .col-fill { background: var(--mint); }
+.db-main .col-n { font-size: 28px; letter-spacing: -0.02em; } .db-main .col-l { font-weight: 500; color: var(--soft-ink); }
+.db-main a.col:hover { box-shadow: inset 0 0 0 2px var(--teal-ink); }
+.db-main .col.is-today, .db-main a.col.is-today:hover { box-shadow: inset 0 0 0 2px var(--teal-ink); } .db-main .col.is-won .col-fill { background: var(--fill); } .db-main .col.is-won :is(.col-n, .col-l) { color: var(--ink); }
+:root[data-theme="dark"] .db-main .col.is-won .col-fill { background: #1D6A66; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .db-main .col.is-won .col-fill { background: #1D6A66; } }
+.db-main .col.is-late { background: var(--late-bg); } .db-main .col.is-late .col-fill { background: none; } .db-main .col.is-late :is(.col-n, .col-l) { color: var(--late); }
+.db-main a.col[aria-current="true"] { background: var(--teal); box-shadow: none; } .db-main a.col[aria-current="true"] .col-fill { background: rgba(255,255,255,.14); } .db-main a.col[aria-current="true"] :is(.col-n, .col-l, .col-f) { color: #FFFFFF; }
+@media (max-width: 768px) { .db-main .col { min-height: 84px; } .db-main.fresh .mast h2 { font-size: 26px; } .db-main.fresh .subtabs { gap: 20px; padding-top: 8px; } }

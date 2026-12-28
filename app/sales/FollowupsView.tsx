@@ -7,7 +7,7 @@ import type { Key, Lang, translator } from "@/lib/i18n";
 import { fmtInt } from "@/lib/format";
 import { UpdateButton } from "@/components/UpdatePanel";
 import { Person } from "@/components/Hero";
-import { followGroups, isQuiet, nextDue, type BoardLead } from "@/lib/sales/board";
+import { daysBetween, followGroups, isQuiet, nextDue, type BoardLead } from "@/lib/sales/board";
 import { ACTIVE_STAGES } from "@/lib/sales/lead";
 import { updateLead } from "./UpdateScope";
 import { statusName } from "./shared";
@@ -25,15 +25,17 @@ export function FollowupsView({ leads: all, today, editor, me, mine, quiet, note
   const listed = groups.reduce((a, g) => a + g.leads.length, 0);
   const unplanned = (quiet ? quietOnes : scope).filter((l) => !l.followUpOn && (ACTIVE_STAGES as readonly string[]).includes(l.statusId));
   const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", ...(d.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
+  const num = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", day: "numeric", month: "short" });
+  const wday = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", weekday: "long" });
   const to = (m: boolean, s: boolean) => `?view=followups&mine=${m ? 1 : 0}${s ? "&quiet=1" : ""}`;
   const next = nextDue(scope, today);
   const busyNow = groups.some((g) => g.id === "overdue" || g.id === "today");
 
   const row = (l: BoardLead, late: boolean) => (
     <li key={l.id} className={late ? "sx-row is-over" : "sx-row"}>
+      <p className="sx-due">{l.followUpOn ? <><b>{num(l.followUpOn)}</b><span>{late ? t("sales.fu.late", { n: fmtInt(daysBetween(l.followUpOn, today)) }) : wday(l.followUpOn)}</span></> : <span>{t("sales.c.noDateYet")}</span>}</p>
       <div className="sx-who">
         {editor ? <Link href={`/sales/${l.id}`}>{l.org}</Link> : <b>{l.org}</b>}
-        <span className="sx-due">{l.followUpOn ? t("sales.fu.due", { date: day(l.followUpOn) }) : t("sales.c.noDateYet")}</span>
         {!mine && <Person name={l.picName} none={t("sales.w.noPic")} />}
       </div>
       <div className="sx-what">

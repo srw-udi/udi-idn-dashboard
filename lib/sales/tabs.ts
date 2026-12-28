@@ -4,7 +4,7 @@
 // (sales_tabs). Pure.
 import type { View } from "./list";
 
-export const SALES_TABS = ["followups", "accounts", "contacts", "global"] as const;
+export const SALES_TABS = ["home", "followups", "accounts", "contacts", "global"] as const;
 export type SalesTab = (typeof SALES_TABS)[number];
 export { TAB_LANGS, applyTranslation, moveTab, readTranslation, renameTab, tabLabel, type TabLang } from "@/lib/tab-names";
 import { parseNamedTabs, type NamedTabs } from "@/lib/tab-names";
@@ -36,6 +36,9 @@ export function parseSalesTabs(raw: string | null): SalesTabs {
   let j: { order?: unknown; names?: unknown; stale?: unknown; membersOnly?: unknown } = {};
   try { j = raw ? JSON.parse(raw) : {}; } catch { j = {}; }
   const membersOnly = Array.isArray(j.membersOnly) ? [...new Set(j.membersOnly.map((v) => MERGED[v as string] ?? v).filter(isTab))] : [];
+  // Home shows the figures of the follow-ups and the Global report: closed to HQ when one of those was, until members choose
+  const knowsHome = Array.isArray(j.order) && j.order.includes("home");
+  if (!knowsHome && !membersOnly.includes("home") && membersOnly.some((t) => t === "followups" || t === "global")) membersOnly.unshift("home");
   return { ...parseNamedTabs({ ...j, order: withNew(j.order) }, SALES_TABS), membersOnly };
 }
 

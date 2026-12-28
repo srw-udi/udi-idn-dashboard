@@ -21,7 +21,7 @@ import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesLea
 export const dynamic = "force-dynamic";
 
 const BUILT_IN: Record<SalesTab, Key> = {
-  followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
+  home: "sales.view.home", followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
 };
 const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
 const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets and upload cards show their own error

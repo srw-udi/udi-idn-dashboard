@@ -1,5 +1,5 @@
-// The app shell's top: UD IMPACT band (title, account, theme, language) and one tab
-// row for everything — Action AI (live data) and the draft's tabs (dummy data).
+// The app shell: brand, every tab, account, theme and language in one sidebar
+// (components/Shell.tsx), and the AI chat. Styles: app/fresh.css.
 import Link from "next/link";
 import { setLang, setTheme, signOutAction } from "@/app/actions";
 import { LANGS, translator, type Key, type Lang } from "@/lib/i18n";
@@ -11,6 +11,7 @@ import { tabLabel } from "@/lib/tab-names";
 import { homeHref, tabHref, visibleTabs } from "@/lib/tabs";
 import { THEMES, type Theme } from "@/lib/theme";
 import { getTheme } from "@/lib/theme-cookie";
+import { Shell } from "./Shell";
 import { TabNav } from "./TabNav";
 import { AiChat, type ChatStrings } from "./AiChat";
 
@@ -46,48 +47,40 @@ export async function Header({ lang, user }: Props) {
         ...(can(user.role, "admin") ? [{ href: "/admin", label: t("nav.admin") }] : []),
       ]
     : [];
+  const settings = <>
+    <form action={setTheme} className="lang-switch theme-switch" role="group" aria-label={t("theme.label")}>
+      {THEMES.map((th) => (
+        <button key={th} name="theme" value={th} aria-pressed={th === theme} aria-label={t(`theme.${th}`)} title={t(`theme.${th}`)}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">{THEME_ICONS[th]}</svg>
+        </button>
+      ))}
+    </form>
+    <form action={setLang} className="lang-switch" role="group" aria-label="Language">
+      {LANGS.map((l) => (
+        <button key={l.id} name="lang" value={l.id} aria-pressed={l.id === lang}>{l.label}</button>
+      ))}
+    </form>
+  </>;
+  const brand = (
+    <Link href={homeHref(hidden, top.order)} className="brand">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
+      <img src="/udimpact-logo.svg" alt="UD IMPACT" width={152} height={16} />
+      <h1 className="brand-title">{t("app.title")}</h1>
+    </Link>
+  );
+  // Signed out (sign-in, preview of an error): one plain line, no menu
+  if (tabs.length === 0) return <header className="topline"><div className="db-inner">{brand}<div className="band-meta">{settings}</div></div></header>;
   return (
     <>
-      <header className="band">
-        <div className="db-inner">
-          <Link href={homeHref(hidden, top.order)} className="brand">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-            <img src="/udimpact-logo.svg" alt="UD IMPACT" width={152} height={16} />
-            <h1 className="brand-title">{t("app.title")}</h1>
-          </Link>
-          <div className="band-meta">
-            {user && !user.anonymous && (
-              <span className="who">
-                {user.email} · {t(`role.${user.role}`)}
-              </span>
-            )}
-            {user?.anonymous && (
-              <>
-                <span className="dummy">{t("preview.badge")}</span>
-                <Link className="chip-btn" href="/signin">{t("preview.signIn")}</Link>
-              </>
-            )}
-            <form action={setTheme} className="lang-switch theme-switch" role="group" aria-label={t("theme.label")}>
-              {THEMES.map((th) => (
-                <button key={th} name="theme" value={th} aria-pressed={th === theme} aria-label={t(`theme.${th}`)} title={t(`theme.${th}`)}>
-                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">{THEME_ICONS[th]}</svg>
-                </button>
-              ))}
-            </form>
-            <form action={setLang} className="lang-switch" role="group" aria-label="Language">
-              {LANGS.map((l) => (
-                <button key={l.id} name="lang" value={l.id} aria-pressed={l.id === lang}>{l.label}</button>
-              ))}
-            </form>
-            {user && !user.anonymous && (
-              <form action={signOutAction}>
-                <button className="chip-btn">{t("user.signOut")}</button>
-              </form>
-            )}
-          </div>
+      <Shell brand={brand} menu={t("nav.menu")}>
+        <TabNav tabs={tabs} label={t("nav.tabsLabel")} />
+        <div className="shell-foot">
+          {user && !user.anonymous && <p className="who"><b>{user.email}</b><span>{t(`role.${user.role}`)}</span></p>}
+          {user?.anonymous && <p className="who"><b>{t("preview.badge")}</b><Link href="/signin">{t("preview.signIn")}</Link></p>}
+          <div className="shell-set">{settings}</div>
+          {user && !user.anonymous && <form action={signOutAction}><button className="shell-out">{t("user.signOut")}</button></form>}
         </div>
-      </header>
-      {tabs.length > 0 && <TabNav tabs={tabs} label={t("nav.tabsLabel")} />}
+      </Shell>
       {chatKeep !== null && <AiChat lang={lang} keep={chatKeep} s={chatStrings(t, chatKeep)} />}
     </>
   );

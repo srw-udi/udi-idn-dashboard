@@ -366,6 +366,9 @@ export async function boardLeads(rate: number | null): Promise<BoardLead[]> {
   }));
 }
 
+/** The weekly save before today, for "since last week" on Home. */
+export const lastSnapshot = (today: string) => prisma.salesSnapshot.findFirst({ where: { day: { lt: today } }, orderBy: { day: "desc" } });
+
 /** One update: a new line in the activity, the next step and date, and the win rate when given. A prospect is contacted now (00_MQL). */
 export async function addUpdate(id: string, u: UpdateInput, by: string): Promise<"ok" | "missing"> {
   return prisma.$transaction(async (tx) => {

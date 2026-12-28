@@ -34,7 +34,7 @@ export async function renameSalesTab(fd: FormData) {
 }
 
 const BUILT_IN: Record<SalesTab, Key> = {
-  followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
+  home: "sales.view.home", followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
 };
 
 /** Admins: fill the languages waiting for a translation, for one tab or all of them. */

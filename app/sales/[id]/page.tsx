@@ -115,13 +115,15 @@ export default async function Account({ params, searchParams }: { params: Promis
           {off && <p className="sx-calm">{statusName(t, d.statusId)}{g.dropReason && `: ${choiceName(t, "dropReason", g.dropReason)}`}{g.endOn && `, ${day(g.endOn, true)}`}. {t("sales.a.reopen")}</p>}
           {d.statusId === "prospect" && <p className="sx-calm">{t("sales.a.prospect")}</p>}
 
-          <dl className="sx-nums">
+          <section className="sx-band"><dl className="sx-nums">
             <div><dt>{t("sales.a.value")}</dt><dd>{krw !== null ? fmtWon(krw) : g.budgetLocal !== null ? rp(g.budgetLocal) : add("sales.a.addBudget", "#money")}</dd>
               {krw !== null && g.budgetLocal !== null ? <small>{rp(g.budgetLocal)}</small> : krw === null && g.budgetRange && <small>{choiceName(t, "budgetRange", g.budgetRange)}</small>}</div>
             <div><dt>{t("sales.u.win")}</dt><dd>{g.winRate !== null ? `${g.winRate}%` : add("sales.a.addWin", "#money")}</dd></div>
             <div className="is-key"><dt>{t("sales.a.potential")}</dt><dd>{potential !== null ? fmtWon(potential) : "–"}</dd><small>{t("sales.a.potentialHint")}</small></div>
             <div><dt>{t("sales.f.closeOn")}</dt><dd>{g.closeOn ? day(g.closeOn, true) : add("sales.a.addClose", "#money")}</dd></div>
           </dl>
+            {krw !== null && <div className="hz-bar is-big" role="img" aria-label={t("sales.h.key")}><i style={{ width: `${g.winRate ?? 0}%` }} /></div>}
+          </section>
 
           <div className="sx-two">
             <section className="sx-card">

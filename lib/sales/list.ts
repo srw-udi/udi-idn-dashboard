@@ -23,8 +23,8 @@ const MAX_Q = 100;
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
-/** followups = who to contact when (the first page); plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
-export const VIEWS = ["followups", "plan", "contacts", "pool", "global"] as const;
+/** home = the figures (the first page); followups = who to contact when; plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
+export const VIEWS = ["home", "followups", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
 export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string; miss: boolean };
