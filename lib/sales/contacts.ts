@@ -2,7 +2,7 @@
 // the leads (an upload replaces every lead, never a contact). Each contact has
 // one owner, a member, and a next follow-up date. Pure.
 import { parseDay } from "./global";
-import { weekOf } from "./week";
+import { weekOf, planDay } from "./week";
 
 /** Revenue = clients and tenders; non-revenue = strategic partnerships. */
 export const CONTACT_KINDS = ["revenue", "non_revenue"] as const;
@@ -36,14 +36,14 @@ function isRealDay(d: string): boolean {
 }
 
 /** A follow-up: what happened and when to follow up next (none = nothing planned). */
-export function parseFollowUp(f: { text?: string; nextOn?: string }, today: string):
+export function parseFollowUp(f: { text?: string; nextOn?: string }, today: string, weekends = true):
   { ok: true; text: string; nextOn: string | null } | { ok: false; error: "empty" | "date" } {
   const text = (f.text ?? "").replace(/\r\n/g, "\n").trim().slice(0, MAX_NOTE);
   const raw = (f.nextOn ?? "").trim();
   const nextOn = raw ? parseDay(raw) : null;
   if (raw && (!nextOn || !isRealDay(nextOn) || nextOn < today)) return { ok: false, error: "date" };
   if (!text && !nextOn) return { ok: false, error: "empty" };
-  return { ok: true, text, nextOn: nextOn ?? null };
+  return { ok: true, text, nextOn: nextOn ? planDay(nextOn, weekends) : null };
 }
 
 // ---- taking contacts from the leads ------------------------------------------
@@ -105,20 +105,15 @@ export function agendaGroup(followUpOn: string | null, today: string): string {
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** A weekend day moves to the Monday after it. */
-function workday(t: number): string {
-  const d = new Date(t).getUTCDay();
-  return iso(t + (d === 6 ? 2 : d === 0 ? 1 : 0) * DAY);
-}
-
 export type QuickDate = "tomorrow" | "days3" | "week" | "weeks2" | "month";
 
 /** The one-tap dates of the follow-up form; a day already offered is left out. */
-export function quickDates(today: string): [QuickDate, string][] {
+export function quickDates(today: string, weekends = false): [QuickDate, string][] {
   const t = Date.parse(today + "T00:00:00Z");
   const d = new Date(t);
   const lastOfNext = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0)).getUTCDate();
   const month = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), lastOfNext));
+  const workday = (at: number) => planDay(iso(at), weekends);
   const all: [QuickDate, string][] = [["tomorrow", workday(t + DAY)], ["days3", workday(t + 3 * DAY)], ["week", workday(t + 7 * DAY)], ["weeks2", workday(t + 14 * DAY)], ["month", workday(month)]];
   return all.filter(([, day], i) => all.findIndex(([, x]) => x === day) === i);
 }

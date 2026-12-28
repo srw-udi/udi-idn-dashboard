@@ -806,7 +806,7 @@ a.stat-card[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
 .mast-note { margin: calc(-1 * var(--s-3)) 0 var(--s-5); } .mast-note > :first-child { margin-top: 0; }
 
 .cols { display: grid; gap: 6px; margin-top: var(--s-5); }
-.cols.is-week { grid-template-columns: 1.4fr repeat(7, minmax(0, 1fr)) 1.2fr 1.4fr; }
+.cols.is-week { grid-template-columns: 1.4fr repeat(var(--days), minmax(0, 1fr)) 1.2fr 1.4fr; }
 .cols.is-stages { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .cols.is-targets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .col { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; min-height: 136px; padding: var(--s-3) 14px; border-radius: var(--r-sm); background: var(--hero-deep); color: #FFFFFF; text-decoration: none; overflow: hidden; }
@@ -860,8 +860,8 @@ a.col[aria-current="true"] .col-fill { background: #DCE9EC; border-radius: 0 0 v
 @media (max-width: 768px) {
   .sales .sales-table td.sales-org, .sales .sales-table td.sales-long { min-width: 0; }
   .mast { padding: var(--s-5) 0 var(--s-6); } .mast h2 { font-size: 28px; } .mast-head { flex-basis: 100%; }
-  .cols.is-week { grid-template-columns: repeat(21, minmax(0, 1fr)); gap: 4px; } .cols.is-week .col { grid-column: span 3; min-height: 84px; padding: var(--s-2) 6px; }
-  .cols.is-week .col:first-child, .cols.is-week .col:nth-last-child(-n+2) { grid-column: span 7; order: -1; padding: var(--s-2) var(--s-3); }
+  .cols.is-week { grid-template-columns: repeat(var(--days3), minmax(0, 1fr)); gap: 4px; } .cols.is-week .col { grid-column: span 3; min-height: 84px; padding: var(--s-2) 6px; }
+  .cols.is-week .col:first-child, .cols.is-week .col:nth-last-child(-n+2) { grid-column: span var(--days); order: -1; padding: var(--s-2) var(--s-3); }
   .cols.is-week .col-n { font-size: 22px; } .cols.is-week .col-l { font-size: var(--type-caption); }
   .cols.is-targets, .cols.is-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols:not(.is-week) .col { min-height: 92px; }
   .sales .db-table tbody td { padding-top: var(--s-2); padding-bottom: var(--s-2); }

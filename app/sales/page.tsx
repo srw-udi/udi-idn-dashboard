@@ -21,7 +21,7 @@ import { globalReport, lastApplied, outreachContacted, pipelineStats, planList, 
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
 import { HqView, type HqData } from "./HqView";
-import { krwRate, salesCards, salesTabs, salesTargets, salesUploadEvery } from "@/lib/settings";
+import { krwRate, salesCards, salesTabs, salesTargets, salesUploadEvery, salesWeekends } from "@/lib/settings";
 import { freshness } from "@/lib/sales/freshness";
 import type { SalesCard } from "@/lib/sales/prefs";
 import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
@@ -62,7 +62,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const lang = await getLang();
   const t = translator(lang);
   const editor = can(user.role, "edit");
-  const [{ tabs }, cards, { targets }, every] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery()]);
+  const [{ tabs }, cards, { targets }, every, { on: weekends }] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery(), salesWeekends()]);
   // /sales with no view opens the first tab this person may see (members order
   // them in /sales/settings and choose which ones HQ's viewers see)
   const home = homeOf(tabs, editor);
@@ -159,8 +159,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   })}
                   {editor && <Link className="subtab-tool" href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>}
                 </nav>
-                {week ? <WeekView title={title} sub={asOf} note={note} q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
-                : contacts ? <ContactsView title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
+                {week ? <WeekView weekends={weekends} title={title} sub={asOf} note={note} q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
+                : contacts ? <ContactsView weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
                     saved: typeof sp.saved === "string" && /^(none|\d{4}-\d{2}-\d{2})$/.test(sp.saved) ? sp.saved : undefined,
                     err: typeof sp.err === "string" ? sp.err : undefined }} />

@@ -3,18 +3,20 @@
 // Saving needs a comment or a date; what is chosen is said in words below.
 import { useId, useState } from "react";
 import { followUpContact } from "@/app/sales/contacts/actions";
+import { planDay } from "@/lib/sales/week";
 import { PendingButton } from "./PendingButton";
 
 type Props = {
   id: string;
   back?: string;                                          // the list to return to; the contact's page without it
   today: string;
+  weekends: boolean;                                      // off: a picked Saturday or Sunday becomes the Monday after
   current: string;                                        // the date already set, when still ahead
   quick: { day: string; label: string; hint: string }[];
   L: Record<string, string>;
 };
 
-export function FollowUpForm({ id, back, today, current, quick, L }: Props) {
+export function FollowUpForm({ id, back, today, weekends, current, quick, L }: Props) {
   const [text, setText] = useState("");
   const [day, setDay] = useState(current);
   const uid = useId();
@@ -34,7 +36,7 @@ export function FollowUpForm({ id, back, today, current, quick, L }: Props) {
             <button key={k.day} type="button" aria-pressed={day === k.day} onClick={() => setDay(k.day)}>{k.label}<small>{k.hint}</small></button>
           ))}
           <label className={picked ? "fu-pick is-on" : "fu-pick"} htmlFor={uid}>{L.pick}
-            <input id={uid} type="date" name="nextOn" min={today} value={day} onChange={(e) => setDay(e.target.value)} />
+            <input id={uid} type="date" name="nextOn" min={today} value={day} onChange={(e) => setDay(e.target.value && planDay(e.target.value, weekends))} />
           </label>
           <button type="button" aria-pressed={!day} onClick={() => setDay("")}>{L.none}<small>{L.noneHint}</small></button>
         </div>

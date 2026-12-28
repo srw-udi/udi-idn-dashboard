@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Lang, translator } from "@/lib/i18n";
 import { fmtInt } from "@/lib/format";
 import { waLink } from "@/lib/sales/parse";
-import { weekDays } from "@/lib/sales/week";
+import { stripDays } from "@/lib/sales/week";
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
@@ -30,8 +30,9 @@ export function Hero({ title, sub, tools, facts, note, children }: {
 export type Col = { id: string; value: string; label: string; foot?: string; fill: number; href?: string; on?: boolean; tone?: "late" | "today" | "past" | "won"; aria?: string };
 
 export function Cols({ items, label, kind }: { items: Col[]; label: string; kind: "week" | "stages" | "targets" }) {
+  const days = items.length - 3;   // the week strip: its columns besides late, later and no date
   return (
-    <nav className={`cols is-${kind}`} aria-label={label}>
+    <nav style={kind === "week" ? { "--days": days, "--days3": days * 3 } as React.CSSProperties : undefined} className={`cols is-${kind}`} aria-label={label}>
       {items.map((c) => {
         const cls = `col${c.tone ? ` is-${c.tone}` : ""}`;
         const body = <>
@@ -46,14 +47,14 @@ export function Cols({ items, label, kind }: { items: Col[]; label: string; kind
   );
 }
 
-/** Late, Monday to Sunday, later, no date: the same strip for leads and contacts. */
-export function weekCols({ today, due, late, byDay, later, noDate, href, count, t, lang }: {
-  today: string; due: string; late: number; byDay: Record<string, number>; later: number; noDate: number;
+/** Late, the days of this week, later, no date: the same strip for leads and contacts. */
+export function weekCols({ today, weekends, due, late, byDay, later, noDate, href, count, t, lang }: {
+  today: string; weekends: boolean; due: string; late: number; byDay: Record<string, number>; later: number; noDate: number;
   href: { due: (d: string) => string; later?: string; noDate?: string };
   count: (n: number) => string; t: ReturnType<typeof translator>; lang: Lang;
 }): Col[] {
   const day = (d: string, o: Intl.DateTimeFormatOptions) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", ...o });
-  const days = weekDays(today);
+  const days = stripDays(today, weekends, byDay);
   const max = Math.max(1, late, later, noDate, ...days.map((d) => byDay[d] ?? 0));
   const col = (id: string, n: number, label: string, to?: string): Col => ({ id, value: fmtInt(n), label, fill: n / max, href: to, on: due === id });
   return [

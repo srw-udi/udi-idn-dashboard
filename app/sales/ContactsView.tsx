@@ -21,7 +21,8 @@ type Row = Contacts["rows"][number];
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
-export function ContactsView({ q, list, today, members, notice, title, note, t, lang }: {
+export function ContactsView({ q, list, today, members, notice, weekends, title, note, t, lang }: {
+  weekends: boolean;
   title: string; note: React.ReactNode;
   q: ListQuery; list: Contacts; today: string; members: { email: string; name: string }[];
   notice: { taken?: number; saved?: string; err?: string }; t: T; lang: Lang;
@@ -38,7 +39,7 @@ export function ContactsView({ q, list, today, members, notice, title, note, t, 
     if (groups.at(-1)?.[0] === g) groups.at(-1)![1].push(r); else groups.push([g, [r]]);
   }
   const back = "/sales" + listHref(q, {});
-  const quick = followUpQuick(t, today, lang);
+  const quick = followUpQuick(t, today, lang, weekends);
   const labels = followUpLabels(t);
   const nothing = list.all === 0 && !q.archived && !q.mine && !q.kind;
 
@@ -54,7 +55,7 @@ export function ContactsView({ q, list, today, members, notice, title, note, t, 
           <Link className="btn btn-inline" href="/sales/contacts/new">{t("sales.c.add")}</Link>
         </>}>
         {!nothing && <Cols kind="week" label={t("sales.c.strip")} items={weekCols({
-          today, due: q.due, late: list.late, byDay: list.byDay, later: list.later, noDate: list.noDate,
+          today, weekends, due: q.due, late: list.late, byDay: list.byDay, later: list.later, noDate: list.noDate,
           href: { due: to, later: to("later"), noDate: to("nodate") }, count: (n) => t("sales.c.nPeople", { n: fmtInt(n) }), t, lang })} />}
       </Hero>
 
@@ -117,7 +118,7 @@ export function ContactsView({ q, list, today, members, notice, title, note, t, 
                     {!c.archivedAt && (
                       <details className="ag-fu">
                         <summary><span className="when-closed">{t("sales.c.fu.open")}</span><span className="when-open">{t("sales.c.fu.close")}</span></summary>
-                        <FollowUpForm id={c.id} back={back} today={today} current={c.followUpOn && c.followUpOn >= today ? c.followUpOn : ""} quick={quick} L={labels} />
+                        <FollowUpForm weekends={weekends} id={c.id} back={back} today={today} current={c.followUpOn && c.followUpOn >= today ? c.followUpOn : ""} quick={quick} L={labels} />
                       </details>
                     )}
                   </li>

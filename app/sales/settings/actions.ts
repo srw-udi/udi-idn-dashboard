@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
-import { salesCards, salesTabs, saveSalesCards, saveSalesLeader, saveSalesTabs, saveSalesTargets, saveSalesUploadEvery } from "@/lib/settings";
+import { salesCards, salesTabs, saveSalesCards, saveSalesLeader, saveSalesTabs, saveSalesTargets, saveSalesUploadEvery, saveSalesWeekends } from "@/lib/settings";
 import { parseEveryForm } from "@/lib/sales/freshness";
 import { SALES_CARDS, parseTargetsForm, toggleCard, type SalesCard } from "@/lib/sales/prefs";
 import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, parseSalesTabs, renameTab, setMembersOnly, type SalesTab, type TabLang } from "@/lib/sales/tabs";
@@ -108,6 +108,15 @@ export async function setSalesUploadEvery(fd: FormData) {
   if (!r.ok) return back("?err=upload#upload");
   await saveSalesUploadEvery(r.days, user.email);
   back("?ok=upload#upload");
+}
+
+/** Follow-ups from Monday to Friday, or every day. */
+export async function setSalesWeekends(fd: FormData) {
+  const user = await requireRole("edit");
+  const v = String(fd.get("weekends") ?? "");
+  if (!hasDashboardDb() || (v !== "0" && v !== "1")) return back("?err=save#days");
+  await saveSalesWeekends(v === "1", user.email);
+  back("?ok=days#days");
 }
 
 /** The leader invited to every contact follow-up beside its owner: a member, or nobody. */

@@ -1,5 +1,6 @@
 // lib/settings.ts — reads and writes app settings: the dashboard database when
 // DATABASE_URL is set, otherwise HIDDEN_TABS (env) or the defaults in lib/tabs.ts.
+import { parseWeekends } from "@/lib/sales/week";
 import { prisma } from "@/lib/db";
 import { parseSalesTabs, type SalesTabs } from "@/lib/sales/tabs";
 import { parseHiddenCards, parseTargets, type SalesCard, type Targets } from "@/lib/sales/prefs";
@@ -120,6 +121,20 @@ export async function salesUploadEvery(): Promise<{ days: number; by: string | n
 export async function saveSalesUploadEvery(days: number, by: string) {
   const value = String(days);
   await prisma.setting.upsert({ where: { key: SALES_UPLOAD_EVERY_KEY }, create: { key: SALES_UPLOAD_EVERY_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// Whether follow-ups are also planned on Saturday and Sunday (lib/sales/week.ts). Off until a member turns it on.
+const SALES_WEEKENDS_KEY = "sales_weekends";
+
+export async function salesWeekends(): Promise<{ on: boolean; by: string | null; at: Date | null }> {
+  if (!hasDashboardDb()) return { on: parseWeekends(null), by: null, at: null };
+  const row = await prisma.setting.findUnique({ where: { key: SALES_WEEKENDS_KEY } });
+  return { on: parseWeekends(row?.value ?? null), by: row?.updatedBy ?? null, at: row?.updatedAt ?? null };
+}
+
+export async function saveSalesWeekends(on: boolean, by: string) {
+  const value = on ? "1" : "0";
+  await prisma.setting.upsert({ where: { key: SALES_WEEKENDS_KEY }, create: { key: SALES_WEEKENDS_KEY, value, updatedBy: by }, update: { value, updatedBy: by } });
 }
 
 // The campaign links with a funnel on the Action AI overview (lib/kpi/campaigns.ts). Admins choose them in /admin.

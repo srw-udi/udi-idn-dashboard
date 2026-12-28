@@ -2,7 +2,7 @@
 // beside them how to reach the person, who owns the contact and who is reminded.
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { hiddenTabs, salesLeader } from "@/lib/settings";
+import { hiddenTabs, salesLeader, salesWeekends } from "@/lib/settings";
 import { Header } from "@/components/Header";
 import { FollowUpForm } from "@/components/FollowUpForm";
 import { SalesContactForm } from "@/components/SalesContactForm";
@@ -28,7 +28,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const t = translator(lang);
   const { id } = await params;
   const { ok, err } = await searchParams;
-  const [c, members, leader] = await Promise.all([getContact(id), picMembers(), salesLeader()]);
+  const [c, members, leader, { on: weekends }] = await Promise.all([getContact(id), picMembers(), salesLeader(), salesWeekends()]);
   if (!c) notFound();
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -61,7 +61,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
               {!c.archivedAt && (
                 <article className="db-card">
                   <h2 className="card-title">{t("sales.c.fu.new")}</h2>
-                  <FollowUpForm key={values.version} id={c.id} today={today} current={c.followUpOn && !late ? c.followUpOn : ""} quick={followUpQuick(t, today, lang)} L={followUpLabels(t)} />
+                  <FollowUpForm weekends={weekends} key={values.version} id={c.id} today={today} current={c.followUpOn && !late ? c.followUpOn : ""} quick={followUpQuick(t, today, lang, weekends)} L={followUpLabels(t)} />
                 </article>
               )}
               <section className="person-log">

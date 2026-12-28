@@ -36,3 +36,17 @@ test("a member's name from the e-mail", () => {
   assert.equal(memberName("dinda@udimpact.ai"), "Dinda");
   assert.equal(memberName("sandy.wicaksono@udimpact.ai"), "Sandy Wicaksono");
 });
+
+test("follow-ups keep to Monday to Friday unless the weekend is on; a busy weekend day still shows", async () => {
+  const { planDay, stripDays, parseWeekends } = await import("./week");
+  assert.equal(planDay("2027-01-02", false), "2027-01-04");   // Saturday
+  assert.equal(planDay("2027-01-03", false), "2027-01-04");   // Sunday
+  assert.equal(planDay("2027-01-01", false), "2027-01-01");   // Friday
+  assert.equal(planDay("2027-01-02", true), "2027-01-02");
+  const mon = "2026-12-28";
+  assert.equal(stripDays(mon, false, {}).length, 5);
+  assert.equal(stripDays(mon, true, {}).length, 7);
+  assert.deepEqual(stripDays(mon, false, { "2027-01-02": 1 }).slice(-1), ["2027-01-02"]);
+  assert.deepEqual(stripDays("2027-01-03", false, {}).slice(-1), ["2027-01-03"]);   // today, a Sunday
+  assert.equal(parseWeekends(null), false);
+});
