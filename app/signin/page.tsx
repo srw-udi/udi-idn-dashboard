@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { devSignIn, signInWithGoogle } from "@/app/actions";
 import { SEED_MEMBERS, devLoginEnabled } from "@/lib/access";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { getLang, translator } from "@/lib/i18n";
 import { currentUser } from "@/lib/session";
 
@@ -14,11 +15,10 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <Header lang={lang} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner narrow">
+          <Hero title={t("signin.title")} sub={<p className="mast-lead">{t("signin.body")}</p>} />
           <article className="db-card">
-            <h2 className="card-title">{t("signin.title")}</h2>
-            <p className="card-sub">{t("signin.body")}</p>
             {error && <p className="alert" role="alert">{t(error === "AccessDenied" ? "signin.denied" : "signin.error")}</p>}
             <form action={signInWithGoogle}>
               <button className="btn">{t("signin.button")}</button>

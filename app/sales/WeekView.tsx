@@ -13,7 +13,7 @@ import { weekOf } from "@/lib/sales/week";
 import type { SalesDealView, weekList } from "@/lib/sales/store";
 import { contactedLead } from "./actions";
 import type { SalesCard } from "@/lib/sales/prefs";
-import { Cols, Hero, Person, Reach, weekCols } from "./Hero";
+import { Cols, Hero, Person, Reach, weekCols } from "@/components/Hero";
 import { statusName } from "./shared";
 
 type T = ReturnType<typeof translator>;

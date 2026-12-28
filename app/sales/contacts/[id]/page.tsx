@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { hiddenTabs, salesLeader, salesWeekends } from "@/lib/settings";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { FollowUpForm } from "@/components/FollowUpForm";
 import { SalesContactForm } from "@/components/SalesContactForm";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
@@ -45,13 +46,10 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner person">
-          <Link className="chip-link" href="/sales?view=contacts">{t("sales.c.back")}</Link>
-          <header className="person-head">
-            <h1>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</h1>
-            <p>{[c.role, c.dept, c.org].filter(Boolean).join(", ")}</p>
-          </header>
+          <Hero title={<>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: "/sales?view=contacts", label: t("sales.c.back") }}
+            sub={<p className="mast-lead">{[c.role, c.dept, c.org].filter(Boolean).join(", ")}</p>} />
           {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
           {(err === "empty" || err === "date") && <p className="alert" role="alert">{t(`sales.c.err.${err}` as Key)}</p>}
           {err === "calendar" && <p className="alert" role="alert">{t("sales.cal.deleteErr")}</p>}

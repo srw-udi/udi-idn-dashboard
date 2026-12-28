@@ -2,6 +2,7 @@
 import { notFound } from "next/navigation";
 import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { SalesContactForm } from "@/components/SalesContactForm";
 import { getLang, translator } from "@/lib/i18n";
 import { requireRole } from "@/lib/session";
@@ -20,11 +21,10 @@ export default async function NewContact() {
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner narrow-wide">
+          <Hero title={t("sales.c.newTitle")} sub={<p className="mast-lead">{t("sales.f.newSub")}</p>} back={{ href: "/sales?view=contacts", label: t("sales.c.back") }} />
           <article className="db-card">
-            <h2 className="card-title">{t("sales.c.newTitle")}</h2>
-            <p className="card-sub">{t("sales.f.newSub")}</p>
             <SalesContactForm values={{ kind: "revenue", owner: me }} kinds={kindOptions(t)} members={members} L={contactLabels(t)} cancel="/sales?view=contacts" />
           </article>
         </div>

@@ -9,7 +9,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import { weekOf } from "@/lib/sales/week";
 import type { planList } from "@/lib/sales/store";
 import { scheduleLead } from "./actions";
-import { Hero } from "./Hero";
+import { Hero } from "@/components/Hero";
 import { Pager } from "./Pager";
 import { picValue, statusName, statusOptions } from "./shared";
 

@@ -12,7 +12,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import { memberName } from "@/lib/sales/week";
 import { takeContacts } from "./contacts/actions";
 import { followUpLabels, followUpQuick } from "./contacts/labels";
-import { Cols, Hero, Person, Reach, weekCols } from "./Hero";
+import { Cols, Hero, Person, Reach, weekCols } from "@/components/Hero";
 import { Pager } from "./Pager";
 
 type T = ReturnType<typeof translator>;

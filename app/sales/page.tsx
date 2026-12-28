@@ -33,7 +33,7 @@ import { contactList } from "@/lib/sales/contact-store";
 import { picMembers } from "./shared";
 import { todayJakarta } from "@/lib/sales/week";
 import { STATUSES, completenessTotal } from "@/lib/sales/deals";
-import { Cols, Hero, Person, Reach } from "./Hero";
+import { Cols, Hero, Person, Reach } from "@/components/Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 
@@ -141,7 +141,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main sales">
+      <main className="db-main fresh">
         <div className="db-inner">
           {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
             : failed || !stats ? <p className="alert" role="alert">{t("sales.loadError")}</p>

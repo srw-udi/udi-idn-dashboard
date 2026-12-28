@@ -579,6 +579,16 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Inside the app shell (/map, /projects, …): the app draws the header and the tab row */
 html.embedded body::before, html.embedded header.band, html.embedded nav.filters { display: none; }
+/* …and the title sits on the app's teal block (app/globals.css .mast) */
+html.embedded { --hero: #1F687C; --hero-deep: #18566A; }
+html.embedded[data-theme="dark"] { --hero: #174E5E; --hero-deep: #113E4B; }
+@media (prefers-color-scheme: dark) { html.embedded:not([data-theme="light"]) { --hero: #174E5E; --hero-deep: #113E4B; } }
+html.embedded .db-main { padding-top: 0; }
+html.embedded .view-head { margin-bottom: var(--s-7); padding: var(--s-6) 0 var(--s-7); background: var(--hero); box-shadow: 0 0 0 100vmax var(--hero); clip-path: inset(0 -100vmax); }
+html.embedded .view-head :is(.view-title, .scope, .lead, .lead a) { color: #FFFFFF; }
+html.embedded .view-title { font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+html.embedded .card-title { font-size: 18px; letter-spacing: -0.01em; }
+@media (max-width: 768px) { html.embedded .view-title { font-size: 28px; } }
 </style>
 </head>
 <body>

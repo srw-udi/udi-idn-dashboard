@@ -5,6 +5,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
@@ -41,12 +42,12 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner narrow-wide">
-          <article className="db-card">
-            <h1 className="card-title set-title">{t("sales.set.title")}</h1>
-            <p className="card-sub">{t("sales.set.sub")}</p>
-          </article>
+          <Hero title={t("sales.set.title")} sub={<p className="mast-lead">{t("sales.set.sub")}</p>} back={{ href: "/sales", label: t("sales.set.back") }} jump={[
+            { href: "#tabs", label: t("sales.tabs.title") }, { href: "#cards", label: t("sales.cards.title") }, { href: "#targets", label: t("sales.tg.title") },
+            { href: "#upload", label: t("sales.fresh.title") }, { href: "#days", label: t("sales.days.title") }, { href: "#leader", label: t("sales.lead.title") },
+          ]} />
 
           <article className="db-card" id="tabs">
             <h2 className="card-title">{t("sales.tabs.title")}</h2>
