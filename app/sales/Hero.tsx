@@ -14,15 +14,15 @@ export function Hero({ title, sub, tools, facts, note, children }: {
 }) {
   return (
     <>
-      <header className="hero">
-        <div className="hero-top">
-          <div className="hero-head"><h2>{title}</h2>{sub}</div>
-          {tools && <div className="hero-tools">{tools}</div>}
+      <header className="mast">
+        <div className="mast-top">
+          <div className="mast-head"><h2>{title}</h2>{sub}</div>
+          {tools && <div className="mast-tools">{tools}</div>}
         </div>
-        {!!facts?.length && <dl className="hero-facts">{facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
+        {!!facts?.length && <dl className="mast-facts">{facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
         {children}
       </header>
-      {note && <div className="hero-note">{note}</div>}
+      {note && <div className="mast-note">{note}</div>}
     </>
   );
 }
@@ -72,11 +72,11 @@ export function weekCols({ today, due, late, byDay, later, noDate, href, count, 
 
 /** A person's initials; the same name always gets the same color. */
 export function Person({ name, none }: { name: string; none: string }) {
-  if (!name) return <span className="person is-none">{none}</span>;
+  if (!name) return <span className="pic-tag is-none">{none}</span>;
   const words = name.trim().split(/\s+/);
   const initials = (words[0][0] + (words.length > 1 ? words.at(-1)![0] : words[0][1] ?? "")).toUpperCase();
   const tone = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) % 5;
-  return <span className="person"><span className={`person-dot p-${tone}`} aria-hidden="true">{initials}</span>{name}</span>;
+  return <span className="pic-tag"><span className={`pic-tag-dot p-${tone}`} aria-hidden="true">{initials}</span>{name}</span>;
 }
 
 /** WhatsApp and e-mail as buttons; the number and address are in the title. */

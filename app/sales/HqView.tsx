@@ -75,7 +75,7 @@ export function HqView({ q, hq, rate, editor, today, msg, hidden, targets, title
 
   return (
     <>
-      <Hero title={title} note={note} sub={<p className="hero-lead">{t("sales.hq.source", { time: fetched })} <a href={hq.sheetUrl} target="_blank" rel="noopener noreferrer">{t("sales.hq.openSheet")}</a></p>}
+      <Hero title={title} note={note} sub={<p className="mast-lead">{t("sales.hq.source", { time: fetched })} <a href={hq.sheetUrl} target="_blank" rel="noopener noreferrer">{t("sales.hq.openSheet")}</a></p>}
         tools={<>
           <span className="seg seg-sm" role="group" aria-label={t("sales.hq.period")}>
             {PERIODS.map((p) => <Link key={p} href={listHref(q, { period: p, page: 1 })} aria-current={q.period === p ? "page" : undefined}>{t(`sales.hq.period.${p}` as Key)}</Link>)}

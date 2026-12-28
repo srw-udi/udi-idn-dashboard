@@ -45,7 +45,7 @@ export function ContactsView({ q, list, today, members, notice, title, note, t, 
   return (
     <div className="agenda">
       <Hero title={title} note={note}
-        sub={!nothing && <p className="hero-lead"><Link href={to("week")} scroll={false} aria-current={q.due === "week" ? "true" : undefined}>{t("sales.w.thisWeek")}: {t("sales.c.nPeople", { n: fmtInt(list.week) })}</Link></p>}
+        sub={!nothing && <p className="mast-lead"><Link href={to("week")} scroll={false} aria-current={q.due === "week" ? "true" : undefined}>{t("sales.w.thisWeek")}: {t("sales.c.nPeople", { n: fmtInt(list.week) })}</Link></p>}
         tools={<>
           <span className="seg seg-sm" role="group" aria-label={t("sales.c.whose")}>
             <Link href={listHref(q, { mine: false, page: 1 })} aria-current={!q.mine ? "page" : undefined}>{t("sales.c.everyone")}</Link>

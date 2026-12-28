@@ -52,7 +52,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
 
   return (
     <>
-      <Hero title={title} note={note} sub={<><p className="hero-lead">{t("sales.g.intro")}</p>{sub}</>}
+      <Hero title={title} note={note} sub={<><p className="mast-lead">{t("sales.g.intro")}</p>{sub}</>}
         // A file download from a route handler, not a page: a plain link with download, no prefetch.
         tools={editor && <a className="btn btn-inline" href="/sales/export" download>{t("sales.g.export")}</a>}>
         {on("global.targets") && <Cols kind="targets" label={t("sales.view.global")} items={[
