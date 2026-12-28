@@ -29,7 +29,7 @@ export function PlanView({ q, plan, members, today, err, title, sub, note, t }: 
   const active = statusOptions(t).filter((s) => ["prospect", "contacted", "meeting", "proposal", "nurture"].includes(s.id));
 
   return (<>
-    <Hero title={title} note={note} sub={<><p className="hero-lead">{t("sales.pl.sub")}</p>{sub}</>} tools={
+    <Hero title={title} note={note} sub={<><p className="mast-lead">{t("sales.pl.sub")}</p>{sub}</>} tools={
       <span className="seg seg-sm" role="group" aria-label={t("sales.w.whose")}>
         <Link href={listHref(q, { mine: false, page: 1 })} aria-current={!q.mine ? "page" : undefined}>{t("sales.w.all")}</Link>
         <Link href={listHref(q, { mine: true, page: 1 })} aria-current={q.mine ? "page" : undefined}>{t("sales.w.mine")}</Link>
