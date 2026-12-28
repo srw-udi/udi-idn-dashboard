@@ -25,7 +25,7 @@ export default async function NewDeal({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
+      <main className="db-main fresh sx">
         <div className="db-inner narrow-wide">
           <Hero title={t("sales.f.newTitle")} sub={<p className="mast-lead">{t("sales.f.newSub")}</p>} back={{ href: `/sales?p=${pipeline}`, label: t("sales.set.back") }} />
           <article className="db-card">

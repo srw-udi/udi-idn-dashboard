@@ -46,7 +46,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
+      <main className="db-main fresh sx">
         <div className="db-inner person">
           <Hero title={<>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: "/sales?view=contacts", label: t("sales.c.back") }}
             sub={<p className="mast-lead">{[c.role, c.dept, c.org].filter(Boolean).join(", ")}</p>} />

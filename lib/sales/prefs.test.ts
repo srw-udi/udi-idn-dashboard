@@ -8,7 +8,7 @@ test("hidden cards: known ones only, once each; a toggle hides or shows one", ()
   assert.deepEqual(parseHiddenCards("nope"), []);
   assert.deepEqual(parseHiddenCards(JSON.stringify(["pool.weekly", "x", "pool.weekly", "global.status"])), ["pool.weekly", "global.status"]);
   assert.deepEqual(toggleCard([], "pool.weekly", true), ["pool.weekly"]);
-  assert.deepEqual(toggleCard(["pool.weekly", "week.kpis"], "pool.weekly", false), ["week.kpis"]);
+  assert.deepEqual(toggleCard(["pool.weekly", "pool.kpis"], "pool.weekly", false), ["pool.kpis"]);
   assert.ok(SALES_CARDS.includes("pool.weekly"));
 });
 

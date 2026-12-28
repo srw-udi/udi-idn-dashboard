@@ -17,17 +17,19 @@ import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
 import { type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
-import { globalReport, lastApplied, outreachContacted, pipelineStats, planList, repliedOutreach, searchDeals, weekList, type SalesDealView } from "@/lib/sales/store";
+import { globalReport, lastApplied, outreachContacted, pipelineStats, boardLeads, planList, repliedOutreach, searchDeals, type SalesDealView } from "@/lib/sales/store";
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
 import { HqView, type HqData } from "./HqView";
-import { krwRate, salesCards, salesTabs, salesTargets, salesUploadEvery, salesWeekends } from "@/lib/settings";
+import { krwRate, salesCards, salesLeader, salesTabs, salesTargets, salesUploadEvery, salesWeekends } from "@/lib/settings";
 import { freshness } from "@/lib/sales/freshness";
 import type { SalesCard } from "@/lib/sales/prefs";
 import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
-import { WeekView } from "./WeekView";
+import { FollowupsView } from "./FollowupsView";
+import { UpdateScope } from "./UpdateScope";
+import type { BoardLead } from "@/lib/sales/board";
 import { ContactsView } from "./ContactsView";
 import { contactList } from "@/lib/sales/contact-store";
 import { picMembers } from "./shared";
@@ -52,7 +54,7 @@ const COLUMNS: Record<PipelineKind, string[]> = {
 };
 const TOP = 10;
 const TAB_KEY: Record<SalesTab, Key> = {
-  week: "sales.view.week", plan: "sales.view.plan", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+  followups: "sales.view.followups", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
 };   // rows shown in the segment and PIC counts
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -69,6 +71,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const asked = parseListQuery(sp);
   const parsed = typeof sp.view === "string" && canSeeTab(tabs, tabOf(asked), editor) ? asked : { ...asked, ...(home ? tabQuery(home) : {}) };
   const q: ListQuery = editor ? parsed : { ...parsed, archived: false };
+  if (q.view === "plan" && !editor) notFound();   // setting dates and owners is for members
   if (!home) return <NoTabs lang={lang} user={user} t={t} />;   // every tab is members-only
   const canMine = editor;   // PICs are members, so only they have "my leads"
   const mine = canMine && q.mine ? user.email : null;
@@ -80,15 +83,19 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
-  let week: Awaited<ReturnType<typeof weekList>> | null = null;
+  let board: { leads: BoardLead[]; mine: boolean } | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   const today = todayJakarta();   // YYYY-MM-DD
   if (hasDashboardDb()) {
     try {
       source = await lastApplied();   // the latest upload, shown on every tab
-      if (q.view === "week") {
-        [stats, week] = await Promise.all([pipelineStats(q.pipeline), weekList(today, mine)]);
+      if (q.view === "followups") {
+        const [s0, leads, leader] = await Promise.all([pipelineStats(q.pipeline), krwRate().then((r) => boardLeads(r.rate)), salesLeader()]);
+        stats = s0;
+        // the team lead opens on everyone's follow-ups, a sales owner on their own
+        const own = editor && user.email !== leader.email && leads.some((l) => l.picEmail === user.email && l.followUpOn);
+        board = { leads, mine: editor && (sp.mine === undefined ? own : q.mine) };
       } else if (q.view === "plan") {
         const [s0, list0, members] = await Promise.all([pipelineStats(q.pipeline), planList(q, mine, editor), picMembers()]);
         stats = s0;
@@ -141,15 +148,15 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
-        <div className="db-inner">
+      <main className="db-main fresh sx">
+        <div className="db-inner"><UpdateScope editor={editor} today={today} weekends={weekends} t={t} lang={lang}>
           {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
             : failed || !stats ? <p className="alert" role="alert">{t("sales.loadError")}</p>
             : <>
                 <nav className="subtabs" aria-label={t("sales.views")}>
                   {visibleTabs(tabs, editor).map((tab) => {
                     const to = tabQuery(tab);
-                    const here = q.view === to.view && (to.view !== "pool" || q.pipeline === to.pipeline);
+                    const here = (q.view === to.view || (q.view === "plan" && to.view === "followups")) && (to.view !== "pool" || q.pipeline === to.pipeline);
                     const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
                     return (
                       <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", due: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
@@ -157,14 +164,17 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                       </a>
                     );
                   })}
-                  {editor && <Link className="subtab-tool" href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>}
+                  {editor && <span className="subtab-tool">
+                    <Link href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>
+                    <Link className="sx-new" href="/sales/new">{t("sales.newLead")}</Link>
+                  </span>}
                 </nav>
-                {week ? <WeekView weekends={weekends} title={title} sub={asOf} note={note} q={q} week={week} today={today} editor={editor} canMine={canMine} hidden={cards} t={t} lang={lang} />
+                {board ? <FollowupsView leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
                 : contacts ? <ContactsView weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
                     saved: typeof sp.saved === "string" && /^(none|\d{4}-\d{2}-\d{2})$/.test(sp.saved) ? sp.saved : undefined,
                     err: typeof sp.err === "string" ? sp.err : undefined }} />
-                : plan ? <PlanView title={title} sub={asOf} note={note} q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
+                : plan ? <PlanView title={t("sales.view.plan")} sub={asOf} note={note} q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : hq ? <HqView title={title} note={note} q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />
                 : global ? <GlobalView title={title} sub={asOf} note={<>{note}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
@@ -174,7 +184,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <Breakdown q={q} stats={stats} hidden={cards} t={t} />
                 </>}
               </>}
-        </div>
+        </UpdateScope></div>
       </main>
     </>
   );

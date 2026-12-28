@@ -23,8 +23,8 @@ const MAX_Q = 100;
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
-/** week = who to contact this week (the first page); plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
-export const VIEWS = ["week", "plan", "contacts", "pool", "global"] as const;
+/** followups = who to contact when (the first page); plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
+export const VIEWS = ["followups", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
 export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string };
@@ -42,7 +42,7 @@ export function parseListQuery(sp: Params): ListQuery {
     sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "complete",
     page: Number.isFinite(page) && page > 1 ? page : 1,
     archived: first(sp.archived) === "1",
-    view: (VIEWS as readonly string[]).includes(first(sp.view)) ? (first(sp.view) as View) : "week",
+    view: (VIEWS as readonly string[]).includes(first(sp.view)) ? (first(sp.view) as View) : "followups",
     mine: first(sp.mine) === "1",
     per: (PER_PAGE as readonly number[]).includes(Number(first(sp.per))) ? (Number(first(sp.per)) as PerPage) : PAGE_SIZE,
     gsort: first(sp.gsort) === "followup" ? "followup" : "budget",

@@ -5,16 +5,26 @@ import { SALES_TABS, applyTranslation, canSeeTab, homeOf, moveTab, parseSalesTab
 test("the stored setting is read safely: unknown tabs dropped, missing ones added in the default order", () => {
   assert.deepEqual(parseSalesTabs(null).order, [...SALES_TABS]);
   assert.deepEqual(parseSalesTabs("not json").order, [...SALES_TABS]);
-  const c = parseSalesTabs(JSON.stringify({ order: ["global", "x", "week", "global"], names: { week: { id: "Minggu ini!", xx: "?" } } }));
-  assert.deepEqual(c.order, ["global", "week", "plan", "contacts", "clients", "partners", "rfps"]);
-  assert.deepEqual(c.names.week, { id: "Minggu ini!" });
+  const c = parseSalesTabs(JSON.stringify({ order: ["global", "x", "contacts", "global"], names: { contacts: { id: "Orang!", xx: "?" } } }));
+  assert.deepEqual([...c.order].sort(), [...SALES_TABS].sort());
+  assert.ok(c.order.indexOf("global") < c.order.indexOf("contacts"));
+  assert.deepEqual(c.names.contacts, { id: "Orang!" });
+});
+
+test("an order saved before a tab existed: the new tab takes its built-in place, so the first page is not pushed to the end", () => {
+  const c = parseSalesTabs(JSON.stringify({ order: ["week", "plan", "contacts", "clients", "partners", "rfps", "global"], membersOnly: ["plan"] }));
+  assert.deepEqual(c.order, [...SALES_TABS]);
+  assert.deepEqual(c.membersOnly, []);
+  // who could not see "Contact this week" does not see Follow-ups either
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["week", "plan"] })).membersOnly, ["followups"]);
 });
 
 test("a tab moves one place up or down; the ends stay put", () => {
   const c = parseSalesTabs(null);
-  assert.deepEqual(moveTab(c, "global", -1).order, ["week", "plan", "contacts", "clients", "partners", "global", "rfps"]);
-  assert.deepEqual(moveTab(c, "week", -1).order, c.order);
-  assert.deepEqual(moveTab(c, "global", 1).order, c.order);
+  const [first, second] = c.order, last = c.order.at(-1)!;
+  assert.deepEqual(moveTab(c, second, -1).order.slice(0, 2), [second, first]);
+  assert.deepEqual(moveTab(c, first, -1).order, c.order);
+  assert.deepEqual(moveTab(c, last, 1).order, c.order);
 });
 
 test("renaming in one language marks the other languages for translation", () => {
@@ -37,13 +47,10 @@ test("a translation fills only the languages waiting for one", () => {
   assert.equal(tabLabel(t, "clients", "ko"), "주요 고객");
 });
 
-test("the plan tab is for members; the home page is the first tab one can see", () => {
-  const c = moveTab(moveTab(parseSalesTabs(null), "plan", -1), "plan", 0);
-  assert.deepEqual(c.order.slice(0, 2), ["plan", "week"]);
-  assert.equal(homeOf(c, true), "plan");
-  assert.equal(homeOf(c, false), "week");
-  assert.ok(!visibleTabs(c, false).includes("plan"));
-  assert.deepEqual(tabQuery("partners"), { view: "pool", pipeline: "partners" });
+test("the home page is the first tab one can see", () => {
+  const c = setMembersOnly(parseSalesTabs(null), "followups", true);
+  assert.equal(homeOf(parseSalesTabs(null), true), SALES_TABS[0]);
+  assert.ok(!visibleTabs(c, false).includes("followups"));
   assert.deepEqual(tabQuery("global"), { view: "global" });
 });
 
@@ -59,32 +66,27 @@ test("an AI reply becomes names only when it has all three languages; the typed 
   assert.equal(readTranslation({ en: "x", id: "y".repeat(90), ko: "z" }, "en", "x")?.id.length, 40);
 });
 
-test("members choose which tabs HQ (viewers) sees; the plan is members-only until changed", () => {
+test("members choose which tabs HQ (viewers) sees", () => {
   const c = parseSalesTabs(null);
-  assert.deepEqual(c.membersOnly, ["plan"]);
-  // older stored settings have no membersOnly: the plan stays members-only
-  assert.deepEqual(parseSalesTabs(JSON.stringify({ order: ["global"] })).membersOnly, ["plan"]);
-  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["rfps", "x", "rfps"] })).membersOnly, ["rfps"]);
-  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: [] })).membersOnly, []);
-
-  const d = setMembersOnly(setMembersOnly(c, "partners", true), "plan", false);
-  assert.deepEqual(d.membersOnly, ["partners"]);
-  assert.deepEqual(visibleTabs(d, false), ["week", "plan", "clients", "rfps", "global"]);
+  assert.deepEqual(c.membersOnly, []);
+  assert.deepEqual(parseSalesTabs(JSON.stringify({ membersOnly: ["global", "x", "global"] })).membersOnly, ["global"]);
+  const d = setMembersOnly(c, "global", true);
+  assert.deepEqual(visibleTabs(d, false), SALES_TABS.filter((t) => t !== "global" && t !== "contacts"));
   assert.deepEqual(visibleTabs(d, true), SALES_TABS);
-  assert.equal(canSeeTab(d, "partners", false), false);
-  assert.equal(canSeeTab(d, "partners", true), true);
+  assert.equal(canSeeTab(d, "global", false), false);
+  assert.equal(canSeeTab(d, "global", true), true);
 });
 
 test("HQ with every tab members-only has no home; members always have one", () => {
   const all = SALES_TABS.reduce((c, t) => setMembersOnly(c, t, true), parseSalesTabs(null));
   assert.equal(homeOf(all, false), null);
-  assert.equal(homeOf(all, true), "week");
+  assert.equal(homeOf(all, true), SALES_TABS[0]);
 });
 
 test("the tab a list belongs to", () => {
   assert.equal(tabOf({ view: "pool", pipeline: "rfps" }), "rfps");
   assert.equal(tabOf({ view: "global", pipeline: "clients" }), "global");
-  assert.equal(tabOf({ view: "week", pipeline: "clients" }), "week");
+  assert.equal(tabOf({ view: "plan", pipeline: "clients" }), "followups");   // setting dates belongs to the follow-ups
 });
 
 test("the contacts tab is never open to viewers, even in a setting stored before it existed or edited by hand", () => {
