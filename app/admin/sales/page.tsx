@@ -5,17 +5,17 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
-import { hasDashboardDb, requireRole } from "@/lib/session";
+import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { fmtInt } from "@/lib/format";
-import { MAX_UPLOAD_MB, statusMappings } from "@/lib/sales/deals";
-import { countDeals, getImport, isGlobalImport, lastApplied, poolForGlobal } from "@/lib/sales/store";
+import { MAX_UPLOAD_MB, planImport, statusMappings } from "@/lib/sales/deals";
+import { countDeals, getImport, isGlobalImport, lastApplied, poolForGlobal, poolUpdate } from "@/lib/sales/store";
 import { planGlobalImport } from "@/lib/sales/global";
 import { SalesChecks, statusName, statusOptions } from "@/app/sales/shared";
 import { applyGlobal, applySales, uploadGlobal, uploadSales } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const ERRORS = ["no_db", "no_file", "too_big", "not_xlsx", "unreadable", "empty", "gone", "unmapped", "confirm", "global_empty", "confirm_global"];
+const ERRORS = ["no_db", "no_file", "too_big", "not_xlsx", "unreadable", "empty", "gone", "unmapped", "global_empty", "confirm_global"];
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
 export default async function SalesImportPage({ searchParams }: { searchParams: Promise<{ import?: string; err?: string }> }) {
@@ -28,6 +28,11 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
   const open = imp && !imp.appliedAt ? imp : null;
   const pending = open && !isGlobalImport(open.data) ? open : null;
   const pendingGlobal = open && isGlobalImport(open.data) ? { id: open.id, fileName: open.fileName, plan: planGlobalImport(open.data.rows, await poolForGlobal()) } : null;
+  // what the import would do, with the suggested statuses (the menus below can still change them)
+  const plan = pending && existing > 0
+    ? await poolUpdate(planImport(pending.data, Object.fromEntries(statusMappings(pending.data).map((m) => [m.key, m.suggested ?? "prospect"])), (await listMembers()).map((m) => m.email)).rows)
+    : null;
+  const changed = plan?.updates.filter((u) => u.fields.length).length ?? 0;
   const when = (d: Date) => d.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -166,10 +171,15 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
 
               <article className="db-card">
                 <h2 className="card-title">{t("imp.apply")}</h2>
-                {err === "confirm" && <p className="alert" role="alert">{t("imp.err.confirm")}</p>}
-                {existing > 0
-                  ? <label className="check"><input type="checkbox" name="confirm" value="1" /> {t("imp.replace", { n: fmtInt(existing) })}</label>
-                  : <p className="card-sub">{t("imp.first")}</p>}
+                {plan ? <>
+                  <ul className="g-facts">
+                    <li>{t("imp.plan.changed", { n: fmtInt(changed) })}</li>
+                    <li>{t("imp.plan.same", { n: fmtInt(plan.updates.length - changed) })}</li>
+                    <li>{t("imp.plan.added", { n: fmtInt(plan.added.length) })}</li>
+                    {plan.absent.length > 0 && <li>{t("imp.plan.absent", { n: fmtInt(plan.absent.length) })}</li>}
+                  </ul>
+                  <p className="card-note">{t("imp.plan.rule")} {t("imp.plan.map")}</p>
+                </> : <p className="card-sub">{t("imp.first")}</p>}
                 <button className="btn">{t("imp.applyBtn", { n: fmtInt(pending.data.pipelines.reduce((a, p) => a + p.deals.length, 0)) })}</button>
               </article>
             </form>

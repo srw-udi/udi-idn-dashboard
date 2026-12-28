@@ -4,11 +4,12 @@
 import { countSigned } from "./partners";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, stageRank, toDeal, type DealRow, type GlobalPart, type StoredDeal } from "./deals";
+import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, planPoolUpdate, stageRank, toDeal, type DealRow, type GlobalPart, type PoolRow, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
 import { summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
-import { ACTIVE, weekOf } from "./week";
+import { ACTIVE, todayJakarta, weekOf } from "./week";
+import { closing } from "./lead";
 import { globalMetrics, globalRow, type GlobalRow, type planGlobalImport } from "./global";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
@@ -105,7 +106,7 @@ export async function globalReport(q: ListQuery, withContacts: boolean, rate: nu
     ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
   };
   const [all, rows, total] = await Promise.all([
-    prisma.salesDeal.findMany({ where: GLOBAL_WHERE, select: { statusId: true, peakRank: true, budgetLocal: true, budgetKrw: true, winRate: true, followUpOn: true } }),
+    prisma.salesDeal.findMany({ where: GLOBAL_WHERE, select: { statusId: true, peakRank: true, budgetLocal: true, budgetKrw: true, krwRate: true, winRate: true, followUpOn: true } }),
     prisma.salesDeal.findMany({
       where,
       orderBy: q.gsort === "followup"
@@ -122,7 +123,7 @@ export async function globalReport(q: ListQuery, withContacts: boolean, rate: nu
   return {
     metrics: globalMetrics(all, rate, today),
     byStatus: [...byStatus].map(([statusId, n]) => ({ statusId, n })),
-    deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: false })),
+    deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), krwRate: r.krwRate, archived: false })),
     total,
   };
 }
@@ -159,10 +160,12 @@ const withoutGlobal = (r: DealRow) => { const c = { ...r }; delete c.global; ret
 const globalOf = (r: Partial<GlobalPart>): GlobalPart =>
   Object.fromEntries(GLOBAL_KEYS.map((k) => [k, r[k] ?? EMPTY_GLOBAL[k]])) as GlobalPart;
 
-export async function createDeal(input: FormDeal, by: string): Promise<string> {
+/** rate = KRW per rupiah today: kept with the budget typed today, so a later rate does not change it. */
+export async function createDeal(input: FormDeal, by: string, rate: number | null = null): Promise<string> {
   const { global, ...d } = input;
+  const g = globalOf(global ?? {});
   const deal = await prisma.salesDeal.create({
-    data: { ...d, ...globalOf(global ?? {}), peakRank: stageRank(d.statusId), completeness: completeness(d), fillTier: fillTier(d),
+    data: { ...d, ...g, ...closing(d.statusId, g, todayJakarta()), leadCreatedOn: g.leadCreatedOn ?? todayJakarta(), krwRate: g.budgetLocal !== null ? rate : null, peakRank: stageRank(d.statusId), completeness: completeness(d), fillTier: fillTier(d),
       details: json(d.details), links: json(d.links), createdBy: by, updatedBy: by,
       events: { create: { kind: "created", toStatus: d.statusId, by } } },
   });
@@ -175,16 +178,18 @@ export type UpdateResult = "ok" | "conflict" | "missing" | "unchanged";
  * Saves an edit made on a page loaded at `version` (the deal's updatedAt then).
  * "conflict" when someone saved the deal in between: nothing is overwritten.
  */
-export async function updateDeal(id: string, input: FormDeal, version: string, by: string): Promise<UpdateResult> {
+export async function updateDeal(id: string, input: FormDeal, version: string, by: string, rate: number | null = null): Promise<UpdateResult> {
   const { global, ...d } = input;
   return prisma.$transaction(async (tx) => {
     const before = await tx.salesDeal.findUnique({ where: { id } });
     if (!before) return "missing";
     if (before.updatedAt.toISOString() !== version) return "conflict";
     const prev = { ...before, global: globalOf(before) } as unknown as DealRow;
-    const fields = changedFields(prev, { ...prev, ...d, global: globalOf(global ?? {}) });
+    const typed = globalOf(global ?? {});
+    const g = d.statusId === before.statusId ? typed : { ...typed, ...closing(d.statusId, typed, todayJakarta()) };
+    const fields = changedFields(prev, { ...prev, ...d, global: g });
     if (fields.length === 0) return "unchanged";
-    await tx.salesDeal.update({ where: { id }, data: { ...d, ...globalOf(global ?? {}), peakRank: nextPeak(before.peakRank, d.statusId),
+    await tx.salesDeal.update({ where: { id }, data: { ...d, ...g, krwRate: g.budgetLocal === null ? null : g.budgetLocal !== before.budgetLocal ? rate : before.krwRate, peakRank: nextPeak(before.peakRank, d.statusId),
       completeness: completeness(d), fillTier: fillTier(d), details: json(d.details), links: json(d.links), updatedBy: by } });
     const status = fields.includes("statusId");
     await tx.salesEvent.create({ data: {
@@ -196,13 +201,14 @@ export async function updateDeal(id: string, input: FormDeal, version: string, b
   });
 }
 
-/** The quick status change in the deals table. */
-export async function setStatus(id: string, statusId: string, by: string): Promise<UpdateResult> {
+/** A stage change; a drop carries its reason (lib/sales/lead.ts closing). */
+export async function setStatus(id: string, statusId: string, by: string, dropReason = ""): Promise<UpdateResult> {
   return prisma.$transaction(async (tx) => {
     const before = await tx.salesDeal.findUnique({ where: { id } });
     if (!before) return "missing";
     if (before.statusId === statusId) return "unchanged";
-    await tx.salesDeal.update({ where: { id }, data: { statusId, peakRank: nextPeak(before.peakRank, statusId), updatedBy: by } });
+    await tx.salesDeal.update({ where: { id }, data: { statusId, ...closing(statusId, { winRate: before.winRate, endOn: before.endOn, dropReason: dropReason || before.dropReason }, todayJakarta()),
+      peakRank: nextPeak(before.peakRank, statusId), updatedBy: by } });
     await tx.salesEvent.create({ data: { dealId: id, by, kind: "status", fromStatus: before.statusId, toStatus: statusId } });
     return "ok";
   });
@@ -236,16 +242,43 @@ export async function getImport(id: string) {
 
 export const lastApplied = () => prisma.salesImport.findFirst({ where: { appliedAt: { not: null } }, orderBy: { appliedAt: "desc" } });
 
+const EDITS = ["edited", "status", "update"];
+/** The fields someone changed here, from the history: they stay when a sheet is uploaded for the first time. */
+const editedOf = (events: { kind: string; fields: string[] }[]) =>
+  [...new Set(events.filter((e) => EDITS.includes(e.kind)).flatMap((e) => [...e.fields, ...(e.kind === "status" ? ["statusId"] : [])]))];
+const withEdits = { events: { where: { kind: { in: EDITS } }, select: { kind: true, fields: true } } } as const;
+
+/** What the upload would do to the leads here (the preview in /admin/sales, and the apply below). */
+export async function poolUpdate(rows: DealRow[]) {
+  const pool = await prisma.salesDeal.findMany({ include: withEdits, orderBy: [{ sourceRow: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }] });
+  return planPoolUpdate(rows, pool.map((d): PoolRow => ({
+    id: d.id, pipeline: d.pipeline as DealRow["pipeline"], org: d.org, segment: d.segment, statusId: d.statusId as DealRow["statusId"],
+    picName: d.picName, picEmail: d.picEmail, contactName: d.contactName, contactRole: d.contactRole, contactEmail: d.contactEmail, contactWa: d.contactWa,
+    details: d.details as DealRow["details"], links: d.links as DealRow["links"], grantAmount: d.grantAmount, grantCurrency: d.grantCurrency,
+    base: d.poolBase as Record<string, unknown> | null, edited: editedOf(d.events),
+  })));
+}
+
 /**
- * Replaces every deal (and its history) with the import's rows, in one
- * transaction. The stored upload keeps only its counts afterwards.
+ * Applies an upload of the leads sheet in one transaction: leads already here are
+ * updated (lib/sales/merge.ts), new ones added, none removed. The stored upload
+ * keeps only its counts afterwards.
  */
 export async function applyImport(importId: string, rows: DealRow[], by: string) {
+  const plan = await poolUpdate(rows);
+  const today = todayJakarta();
   await prisma.$transaction(async (tx) => {
-    await tx.salesDeal.deleteMany({});
+    for (const u of plan.updates) {
+      const before = await tx.salesDeal.findUniqueOrThrow({ where: { id: u.id } });
+      const status = u.fields.includes("statusId");
+      await tx.salesDeal.update({ where: { id: u.id }, data: u.fields.length === 0 ? { poolBase: json(u.base) } : {
+        ...u.deal, ...(status ? closing(u.deal.statusId, before, today) : {}), peakRank: nextPeak(before.peakRank, u.deal.statusId),
+        completeness: completeness(u.deal), fillTier: fillTier(u.deal), details: json(u.deal.details), links: json(u.deal.links), poolBase: json(u.base), updatedBy: by } });
+      if (u.fields.length) await tx.salesEvent.create({ data: { dealId: u.id, by, kind: "imported", fromStatus: status ? u.from : null, toStatus: status ? u.deal.statusId : null, fields: u.fields.filter((f) => f !== "statusId") } });
+    }
+    // planImport rows carry no Global part; the Global import (applyGlobalImport) fills it.
     const created = await tx.salesDeal.createManyAndReturn({
-      // planImport rows carry no Global part; the Global import (applyGlobalImport) fills it.
-      data: rows.map((r) => ({ ...withoutGlobal(r), peakRank: stageRank(r.statusId), completeness: completeness(r), fillTier: fillTier(r), details: json(r.details), links: json(r.links), createdBy: by, updatedBy: by })),
+      data: plan.added.map(({ row: r, base }) => ({ ...withoutGlobal(r), peakRank: stageRank(r.statusId), completeness: completeness(r), fillTier: fillTier(r), details: json(r.details), links: json(r.links), poolBase: json(base), createdBy: by, updatedBy: by })),
       select: { id: true, statusId: true },
     });
     await tx.salesEvent.createMany({ data: created.map((d) => ({ dealId: d.id, kind: "imported", toStatus: d.statusId, by })) });
@@ -268,27 +301,32 @@ export async function saveGlobalImport(fileName: string, rows: GlobalRow[], by: 
 }
 
 /** The pool as the Global import matches it: every deal, archived included, oldest first. */
-export const poolForGlobal = () =>
-  prisma.salesDeal.findMany({
-    select: { id: true, org: true, statusId: true, peakRank: true, contactName: true, contactRole: true, contactEmail: true, contactWa: true },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+export async function poolForGlobal() {
+  const rows = await prisma.salesDeal.findMany({ include: withEdits, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  return rows.map((d) => ({
+    id: d.id, org: d.org, statusId: d.statusId, peakRank: d.peakRank, contactName: d.contactName, contactRole: d.contactRole, contactEmail: d.contactEmail, contactWa: d.contactWa,
+    current: globalOf(d) as Record<string, unknown>, base: d.hqBase as Record<string, unknown> | null, edited: editedOf(d.events),
+  }));
+}
 
 /**
- * Applies a Global import in one transaction: matched deals take the sheet's
- * status and Global fields; second projects and companies missing from the pool
+ * Applies a Global import in one transaction: matched deals take what
+ * the sheet changed; second projects and companies missing from the pool
  * are added (clients). Every deal gets a "global" event.
  */
 export async function applyGlobalImport(importId: string, plan: ReturnType<typeof planGlobalImport>, by: string) {
   await prisma.$transaction(async (tx) => {
     for (const u of plan.updates) {
-      await tx.salesDeal.update({ where: { id: u.dealId }, data: { ...u.data, statusId: u.toStatus, peakRank: u.peakRank, updatedBy: by } });
+      const before = await tx.salesDeal.findUniqueOrThrow({ where: { id: u.dealId } });
+      const end = u.fromStatus !== u.toStatus ? closing(u.toStatus, { winRate: u.data.winRate ?? before.winRate, endOn: u.data.endOn ?? before.endOn, dropReason: before.dropReason }, todayJakarta()) : {};
+      await tx.salesDeal.update({ where: { id: u.dealId }, data: { ...u.data, statusId: u.toStatus, ...end, peakRank: u.peakRank, hqBase: json(u.base), updatedBy: by } });
+      if (u.fromStatus === u.toStatus && Object.keys(u.data).length === 0) continue;   // nothing changed: no line in the history
       await tx.salesEvent.create({ data: { dealId: u.dealId, by, kind: "global",
         fromStatus: u.fromStatus !== u.toStatus ? u.fromStatus : null, toStatus: u.fromStatus !== u.toStatus ? u.toStatus : null } });
     }
     for (const c of plan.creates) {
       const deal = await tx.salesDeal.create({ data: {
-        pipeline: "clients", org: c.org, statusId: c.statusId, peakRank: c.peakRank, ...c.data,
+        pipeline: "clients", org: c.org, statusId: c.statusId, peakRank: c.peakRank, ...c.data, hqBase: json({ ...c.data, statusId: c.statusId }),
         createdBy: by, updatedBy: by,
       } });
       await tx.salesEvent.create({ data: { dealId: deal.id, by, kind: "global", toStatus: c.statusId } });

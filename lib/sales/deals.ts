@@ -7,6 +7,8 @@
 import { PIPELINES, parseMoney, type Deal, type Link, type Money, type Outcome, type PipelineKind, type SalesData, type Status, type TextField } from "./parse";
 import { summarize } from "./summary";
 import { parseDay, parseIdr, parseWinRate } from "./global";
+import { CHOICES, oneOf, type ChoiceField } from "./lead";
+import { matchPool, mergeRow } from "./merge";
 import { memberName, picMatch } from "./week";
 
 /** The largest .xlsx an admin can upload (Server Actions body limit in next.config.ts). */
@@ -89,12 +91,18 @@ export type GlobalPart = {
   followUpOn: string | null; endOn: string | null; leadCreatedOn: string | null;
   clientType: string; country: string; contactDept: string; referralSource: string; leadChannel: string;
   creatorName: string; creatorCell: string; slackLink: string;
+  // the Indonesia Sales Dashboard brief (lib/sales/lead.ts)
+  pillar: string; program: string; industry: string; leadType: string; closeOn: string | null; dropReason: string; budgetRange: string;
+  purpose: string; audience: string; duration: string; payment: string; paymentProof: string; scope: string;
 };
-export const GLOBAL_TEXT = ["projectName", "clientType", "country", "contactDept", "referralSource", "leadChannel", "creatorName", "creatorCell", "slackLink"] as const;
-export const GLOBAL_KEYS = ["projectName", "budgetLocal", "budgetKrw", "winRate", "followUpOn", "endOn", "leadCreatedOn", ...GLOBAL_TEXT.slice(1)] as const;
+export const GLOBAL_TEXT = ["projectName", "clientType", "country", "contactDept", "referralSource", "leadChannel", "creatorName", "creatorCell", "slackLink",
+  "pillar", "program", "industry", "leadType", "dropReason", "budgetRange", "purpose", "audience", "duration", "payment", "paymentProof", "scope"] as const;
+export const GLOBAL_KEYS = ["projectName", "budgetLocal", "budgetKrw", "winRate", "followUpOn", "endOn", "leadCreatedOn", "closeOn", ...GLOBAL_TEXT.slice(1)] as const;
 export const EMPTY_GLOBAL: GlobalPart = {
   projectName: "", budgetLocal: null, budgetKrw: null, winRate: null, followUpOn: null, endOn: null, leadCreatedOn: null,
   clientType: "", country: "", contactDept: "", referralSource: "", leadChannel: "", creatorName: "", creatorCell: "", slackLink: "",
+  pillar: "", program: "", industry: "", leadType: "", closeOn: null, dropReason: "", budgetRange: "",
+  purpose: "", audience: "", duration: "", payment: "", paymentProof: "", scope: "",
 };
 
 export type ImportPlan = { rows: DealRow[]; missing: string[] };
@@ -129,6 +137,38 @@ export function planImport(data: SalesData, mapping: Record<string, string>, mem
     }
   }
   return { rows, missing: [...missing] };
+}
+
+// ---- an upload updates the leads that are already here ------------------------
+
+/** A sheet row as separate values, so each one is compared on its own (lib/sales/merge.ts). */
+const flat = (r: Pick<DealRow, "statusId" | "segment" | "picName" | "picEmail" | "contactName" | "contactRole" | "contactEmail" | "contactWa" | "links" | "details">) => ({
+  statusId: r.statusId, segment: r.segment, picName: r.picName ? [r.picName, r.picEmail] : "",
+  contactName: r.contactName, contactRole: r.contactRole, contactEmail: r.contactEmail, contactWa: r.contactWa, links: r.links, ...r.details,
+}) as Record<string, unknown>;
+
+export type PoolRow = Omit<DealRow, "sourceRow" | "global"> & { id: string; base: Record<string, unknown> | null; edited: string[] };
+export type PoolUpdate = { id: string; fields: string[]; deal: Omit<DealRow, "sourceRow" | "global">; base: Record<string, unknown>; from: string };
+
+/** What an upload of the leads sheet would do: change, add, or leave alone. Nothing is ever removed. */
+export function planPoolUpdate(rows: DealRow[], pool: PoolRow[]) {
+  const m = matchPool(rows, pool);
+  const byId = new Map(pool.map((p) => [p.id, p]));
+  const updates = m.matched.map(({ id, row }): PoolUpdate => {
+    const { id: _id, base, edited, ...cur } = byId.get(id)!;
+    void _id;
+    const next = flat(row);
+    const patch = mergeRow(flat(cur), next, base, edited);
+    const deal = { ...cur, details: { ...cur.details } };
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "picName") [deal.picName, deal.picEmail] = v as [string, string];
+      else if ((ALL_TEXT as string[]).includes(k)) deal.details[k as TextField] = v as string;
+      else (deal as Record<string, unknown>)[k] = v;
+    }
+    if ("grant" in patch) { deal.grantAmount = row.grantAmount; deal.grantCurrency = row.grantCurrency; }
+    return { id, fields: Object.keys(patch), deal, base: next, from: cur.statusId };
+  });
+  return { updates, added: m.added.map((row) => ({ row, base: flat(row) })), absent: m.absent };
 }
 
 // ---- links -----------------------------------------------------------------
@@ -179,7 +219,7 @@ export const fillTier = (d: ForCompleteness): 0 | 1 | 2 =>
 const ALL_TEXT: TextField[] = ["product", "description", "leadsOn", "potential", "participants", "outcomes", "nextSteps", "mou", "grant", "timeline"];
 
 export type FormField = "pipeline" | "org" | "statusId" | "contactEmail" | "links" | "pic"
-  | "budgetLocal" | "budgetKrw" | "winRate" | "followUpOn" | "endOn" | "leadCreatedOn" | "slackLink";
+  | "budgetLocal" | "budgetKrw" | "winRate" | "followUpOn" | "endOn" | "leadCreatedOn" | "slackLink" | "closeOn" | ChoiceField;
 export type FormResult = { ok: true; deal: Omit<DealRow, "sourceRow" | "global"> & { global: GlobalPart } } | { ok: false; errors: FormField[] };
 
 const clean = (s: string | undefined) => (s ?? "").replace(/\r\n/g, "\n").trim();
@@ -218,20 +258,21 @@ export function parseDealForm(f: Record<string, string | undefined>, statusIds: 
   if (budgetLocal === undefined) errors.push("budgetLocal");
   if (budgetKrw === undefined) errors.push("budgetKrw");
   if (winRate === undefined) errors.push("winRate");
-  const day = (k: "followUpOn" | "endOn" | "leadCreatedOn") => {
+  const day = (k: "followUpOn" | "endOn" | "leadCreatedOn" | "closeOn") => {
     const v = clean(f[k]);
     const d = v ? parseDay(v) : null;
     if (v && !d) errors.push(k);
     return d;
   };
-  const followUpOn = day("followUpOn"), endOn = day("endOn"), leadCreatedOn = day("leadCreatedOn");
+  const followUpOn = day("followUpOn"), endOn = day("endOn"), leadCreatedOn = day("leadCreatedOn"), closeOn = day("closeOn");
+  for (const k of Object.keys(CHOICES) as ChoiceField[]) if (!oneOf(CHOICES[k], clean(f[k]))) errors.push(k);
   const slackLink = one(f.slackLink);
   if (slackLink && !/^https?:\/\/\S+$/i.test(slackLink)) errors.push("slackLink");
   if (errors.length) return { ok: false, errors };
   const global: GlobalPart = {
     ...EMPTY_GLOBAL,
     ...Object.fromEntries(GLOBAL_TEXT.map((k) => [k, one(f[k])])),
-    budgetLocal: budgetLocal ?? null, budgetKrw: budgetKrw ?? null, winRate: winRate ?? null, followUpOn, endOn, leadCreatedOn, slackLink,
+    budgetLocal: budgetLocal ?? null, budgetKrw: budgetKrw ?? null, winRate: winRate ?? null, followUpOn, endOn, leadCreatedOn, closeOn, slackLink,
   };
 
   const details: DealRow["details"] = {};

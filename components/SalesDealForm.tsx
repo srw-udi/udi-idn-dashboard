@@ -4,6 +4,7 @@
 import { useActionState, useState } from "react";
 import { saveDeal, type DealFormState } from "@/app/sales/actions";
 import { FORM_FIELDS } from "@/lib/sales/deals";
+import { CHOICES, type ChoiceField } from "@/lib/sales/lead";
 import { PIPELINES, type PipelineKind } from "@/lib/sales/parse";
 
 type Props = {
@@ -37,6 +38,20 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, members, L
       <textarea name={name} defaultValue={v[name] ?? ""} rows={name === "links" ? 2 : 3} aria-invalid={err(name) || undefined} />
       {hint && <span className="field-hint">{hint}</span>}
       {fieldErr(name)}
+    </label>
+  );
+
+  const choice = (name: ChoiceField, hint?: string) => (
+    <label className={err(name) ? "field is-bad" : "field"}>
+      <span className="filter-label">{L[name]}</span>
+      <span className="select-wrap">
+        <select name={name} defaultValue={v[name] ?? ""}>
+          <option value="">{L.choose}</option>
+          {CHOICES[name].map((o) => <option key={o} value={o}>{L[`o.${name}.${o}`]}</option>)}
+        </select>
+      </span>
+      {hint && <span className="field-hint">{hint}</span>}
+      {err(name) && <span className="field-err">{L["err.choice"]}</span>}
     </label>
   );
 
@@ -88,6 +103,28 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, members, L
       <div className="deal-grid">
         {FORM_FIELDS[pipeline].filter((f) => LONG.has(f)).map((f) => <div key={f} className="field-wide">{area(f)}</div>)}
         <div className="field-wide">{area("links", L.linksHint)}</div>
+      </div>
+
+      <h3 className="panel-title deal-sub">{L.briefSection}</h3>
+      <div className="deal-grid">
+        {choice("pillar")}
+        {choice("program")}
+        {choice("industry")}
+        {choice("leadType")}
+        <div>{text("closeOn", { type: "date" })}<span className="field-hint">{L.closeOnHint}</span></div>
+        {choice("budgetRange", L.budgetRangeHint)}
+        {v.dropReason || v.statusId === "drop" ? choice("dropReason") : null}
+      </div>
+
+      <h3 className="panel-title deal-sub">{L.needSection}</h3>
+      <div className="deal-grid">
+        {text("purpose")}
+        {text("audience")}
+        {!FORM_FIELDS[pipeline].includes("participants") && text("participants")}
+        {text("duration")}
+        {text("scope")}
+        {text("payment")}
+        {text("paymentProof")}
       </div>
 
       <h3 className="panel-title deal-sub">{L.contacts}</h3>

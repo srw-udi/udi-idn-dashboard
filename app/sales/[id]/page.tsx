@@ -59,8 +59,8 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
                   <span className="muted">{when(e.at)} · {e.by}</span>{" "}
                   {e.kind === "status"
                     ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
-                    : e.kind === "global"
-                      ? <>{t("sales.ev.global")}{e.fromStatus && e.toStatus && <> · {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
+                    : e.kind === "global" || (e.kind === "imported" && (e.fromStatus || !e.toStatus))
+                      ? <>{t(e.kind === "global" ? "sales.ev.global" : "sales.ev.sheet")}{e.fromStatus && e.toStatus && <> · {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
                       : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}
                   {e.fields.length > 0 && <> · {e.fields.map(fieldName).join(", ")}</>}
                 </li>

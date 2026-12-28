@@ -72,12 +72,36 @@ model SalesDeal {
   creatorName    String    @default("") @map("creator_name")
   creatorCell    String    @default("") @map("creator_cell")
   slackLink      String    @default("") @map("slack_link")
+  krwRate        Float?    @map("krw_rate")                   // KRW per rupiah on the day the budget was typed
+  // The Indonesia Sales Dashboard brief (lib/sales/lead.ts)
+  pillar         String    @default("")                       // learn | build | connect
+  program        String    @default("")
+  industry       String    @default("")
+  leadType       String    @default("") @map("lead_type")     // sales | partnership; "" = from the pipeline
+  closeOn        String?   @map("close_on")                   // expected close, YYYY-MM-DD
+  dropReason     String    @default("") @map("drop_reason")
+  budgetRange    String    @default("") @map("budget_range")  // when the client has no number yet
+  purpose        String    @default("")                       // the need, with its KPI
+  audience       String    @default("")
+  duration       String    @default("")
+  payment        String    @default("")
+  paymentProof   String    @default("") @map("payment_proof")
+  scope          String    @default("")
+  // The row as last uploaded, so an upload changes only what the sheet changed (lib/sales/merge.ts)
+  poolBase       Json?     @map("pool_base")
+  hqBase         Json?     @map("hq_base")
+  // The follow-up event in Google Calendar, as on sales_contacts
+  calEventId     String    @default("") @map("cal_event_id")
+  calEventOn     String?   @map("cal_event_on")
+  calHash        String    @default("") @map("cal_hash")
+  calFailed      Boolean   @default(false) @map("cal_failed")
   archivedAt    DateTime?    @map("archived_at")
   createdBy     String       @map("created_by")
   updatedBy     String       @map("updated_by")
   createdAt     DateTime     @default(now()) @map("created_at")
   updatedAt     DateTime     @updatedAt @map("updated_at")
   events        SalesEvent[]
+  updates       SalesUpdate[]
 
   @@index([pipeline, archivedAt])
   @@map("sales_deals")
@@ -98,6 +122,47 @@ model SalesEvent {
   @@index([dealId])
   @@index([at])
   @@map("sales_events")
+}
+
+// One line after every call, meeting or e-mail. Only ever added to.
+model SalesUpdate {
+  id       String    @id @default(cuid())
+  dealId   String    @map("deal_id")
+  deal     SalesDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  onDay    String    @map("on_day")                     // YYYY-MM-DD, Jakarta
+  channel  String    @default("")                       // lib/sales/lead.ts CHANNELS
+  text     String
+  nextStep String    @default("") @map("next_step")
+  nextOn   String?   @map("next_on")
+  winRate  Int?      @map("win_rate")
+  by       String
+  at       DateTime  @default(now())
+
+  @@index([dealId, at])
+  @@map("sales_updates")
+}
+
+// The pipeline as it stood each Thursday, 12:00 KST (10:00 WIB).
+model SalesSnapshot {
+  day          String   @id                              // YYYY-MM-DD, Jakarta
+  potentialKrw Float    @map("potential_krw")
+  totalKrw     Float    @map("total_krw")
+  active       Int
+  withBudget   Int      @map("with_budget")
+  withWinRate  Int      @map("with_win_rate")
+  takenAt      DateTime @default(now()) @map("taken_at")
+
+  @@map("sales_snapshots")
+}
+
+// One row per reminder message, claimed before it is sent, so nobody gets it twice.
+model SalesReminder {
+  id     String    @id                                   // "<day>:<kind>:<e-mail>"
+  sentAt DateTime? @map("sent_at")
+  error  String    @default("")
+  at     DateTime  @default(now())
+
+  @@map("sales_reminders")
 }
 
 // The contact directory of Sales (lib/sales/contacts.ts): people, apart from the

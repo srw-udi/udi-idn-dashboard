@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseStatus, parseWorkbook, type Sheet } from "./parse";
-import { STATUSES, statusMappings, suggestStatus, planImport, parseDealForm, parseLinks, formatLinks, changedFields, toDeal, type DealRow } from "./deals";
+import { EMPTY_GLOBAL, STATUSES, statusMappings, suggestStatus, planImport, parseDealForm, parseLinks, formatLinks, changedFields, toDeal, type DealRow } from "./deals";
 
 const ids = STATUSES.map((s) => s.id);
 
@@ -153,7 +153,7 @@ test("the form's Global part: budget in rupiah, KRW by hand, win rate, dates and
     slackLink: "https://x.slack.com/archives/A" }, ids);
   assert.equal(ok.ok, true);
   if (!ok.ok) return;
-  assert.deepEqual(ok.deal.global, { projectName: "AI Clinic", budgetLocal: 24500000, budgetKrw: null, winRate: 70,
+  assert.deepEqual(ok.deal.global, { ...EMPTY_GLOBAL, projectName: "AI Clinic", budgetLocal: 24500000, budgetKrw: null, winRate: 70,
     followUpOn: "2026-12-01", endOn: null, leadCreatedOn: "2026-06-18", clientType: "Enterprise", country: "Indonesia",
     contactDept: "HR", referralSource: "Other", leadChannel: "Connection", creatorName: "Kusuma", creatorCell: "Glocal",
     slackLink: "https://x.slack.com/archives/A" });
@@ -190,4 +190,27 @@ test("the import matches sheet PICs to members when it has the list", () => {
   const members = ["dinda@udimpact.ai", "kusuma@udimpact.ai"];
   const plan = planImport(data, { "02_sql (meeting)": "meeting", "waiting for budget": "proposal", won: "won", "03_drop": "drop" }, members);
   assert.equal(plan.rows[0].picEmail, "dinda@udimpact.ai");      // mailto chip, a member
+});
+
+test("the brief's fields: a value outside its list is refused, a close date is read", () => {
+  const f = { pipeline: "clients", org: "Acme", statusId: "meeting", pillar: "learn", industry: "finance", closeOn: "2027-01-29", purpose: "AI skills" };
+  const ok = parseDealForm(f, STATUSES.map((s) => s.id));
+  assert.ok(ok.ok && ok.deal.global.pillar === "learn" && ok.deal.global.closeOn === "2027-01-29" && ok.deal.global.purpose === "AI skills");
+  const bad = parseDealForm({ ...f, pillar: "teach", closeOn: "soon" }, STATUSES.map((s) => s.id));
+  assert.deepEqual(!bad.ok && bad.errors, ["closeOn", "pillar"]);
+});
+
+test("a second upload changes only what the sheet changed; leads missing from it stay", async () => {
+  const { planPoolUpdate } = await import("./deals");
+  const row = { pipeline: "clients", org: "Acme", segment: "NGO", statusId: "meeting", picName: "Dinda", picEmail: "", contactName: "", contactRole: "", contactEmail: "", contactWa: "",
+    details: { nextSteps: "Call" }, links: [], grantAmount: null, grantCurrency: "", sourceRow: 2 } as DealRow;
+  const first = planPoolUpdate([row], []);
+  assert.equal(first.added.length, 1);
+  const here = { ...row, id: "a", statusId: "proposal" as const, details: { nextSteps: "Send price" }, base: first.added[0].base, edited: [] };
+  const other = { ...here, id: "b", org: "Only here" };
+  const again = planPoolUpdate([row], [here, other]);
+  assert.deepEqual([again.updates[0].fields, again.added.length, again.absent], [[], 0, ["b"]]);
+  const next = planPoolUpdate([{ ...row, statusId: "won", picName: "Sandy", picEmail: "sandy@udimpact.ai" }], [here]).updates[0];
+  assert.deepEqual(next.fields.sort(), ["picName", "statusId"]);
+  assert.deepEqual([next.deal.picEmail, next.deal.details.nextSteps], ["sandy@udimpact.ai", "Send price"]);
 });

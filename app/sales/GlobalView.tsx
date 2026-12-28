@@ -143,7 +143,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
                 <tbody>
                   {report.deals.map((d) => {
                     const g = d.global;
-                    const k = krwOf(g, rate.rate);
+                    const k = krwOf({ ...g, krwRate: d.krwRate }, rate.rate);
                     const ls = leadSales(k, g.winRate);
                     const late = !!g.followUpOn && g.followUpOn < today && ["contacted", "meeting", "proposal"].includes(d.statusId);
                     return (

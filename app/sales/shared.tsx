@@ -2,6 +2,7 @@
 // and the data checks list (used by the import preview in /admin/sales).
 import type { Key, translator } from "@/lib/i18n";
 import { STATUSES, isStatusId } from "@/lib/sales/deals";
+import { CHOICES, type ChoiceField } from "@/lib/sales/lead";
 import { PIPELINES, type Issue, type PipelineKind } from "@/lib/sales/parse";
 
 type T = ReturnType<typeof translator>;
@@ -19,8 +20,16 @@ const FORM_KEYS = ["pipeline", "org", "statusId", "segment", "picName", "contact
   "pic", "picNone", "picText", "err.pic",
   "globalSection", "globalHint", "projectName", "clientType", "budgetLocal", "budgetLocalHint", "budgetKrw", "budgetKrwHint", "winRate", "winRateHint",
   "followUpOn", "leadCreatedOn", "endOn", "creatorName", "creatorCell", "referralSource", "leadChannel", "country", "contactDept", "slackLink",
-  "err.budgetLocal", "err.budgetKrw", "err.winRate", "err.followUpOn", "err.endOn", "err.leadCreatedOn", "err.slackLink"] as const;
-export const formLabels = (t: T) => Object.fromEntries(FORM_KEYS.map((k) => [k, t(`sales.f.${k}` as Key)]));
+  "err.budgetLocal", "err.budgetKrw", "err.winRate", "err.followUpOn", "err.endOn", "err.leadCreatedOn", "err.slackLink",
+  // the Indonesia Sales Dashboard brief (lib/sales/lead.ts)
+  "briefSection", "needSection", "pillar", "program", "industry", "leadType", "closeOn", "closeOnHint", "dropReason", "budgetRange", "budgetRangeHint",
+  "purpose", "audience", "duration", "payment", "paymentProof", "scope", "choose", "err.closeOn", "err.choice"] as const;
+export const formLabels = (t: T) => ({
+  ...Object.fromEntries(FORM_KEYS.map((k) => [k, t(`sales.f.${k}` as Key)])),
+  ...Object.fromEntries((Object.keys(CHOICES) as ChoiceField[]).flatMap((f) => CHOICES[f].map((o) => [`o.${f}.${o}`, choiceName(t, f, o)]))),
+});
+/** The name of a dropdown value; "" stays "". */
+export const choiceName = (t: T, f: ChoiceField, v: string) => (v && (CHOICES[f] as readonly string[]).includes(v) ? t(`sales.o.${f}.${v}` as Key) : v);
 
 function rowList(rows: number[]) {
   return rows.length > 12 ? `${rows.slice(0, 12).join(", ")} … (+${rows.length - 12})` : rows.join(", ");
