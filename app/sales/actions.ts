@@ -6,8 +6,9 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
-import { createDeal, deleteDeal, markContacted, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
-import { memberName, planDay } from "@/lib/sales/week";
+import { addUpdate, createDeal, deleteDeal, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
+import { parseUpdate, type UpdateField } from "@/lib/sales/board";
+import { memberName, planDay, todayJakarta } from "@/lib/sales/week";
 import { parseDay, parseRate } from "@/lib/sales/global";
 import { krwRate, saveKrwRate, salesWeekends } from "@/lib/settings";
 
@@ -95,12 +96,17 @@ export async function scheduleLead(fd: FormData) {
   redirect(back);
 }
 
-/** This week's list: the lead was contacted (prospect → 00_MQL), off the list until a new date is set. */
-export async function contactedLead(fd: FormData) {
+export type UpdateState = { ok: true; nextOn: string | null } | { ok: false; errors: UpdateField[]; reason?: "no_db" | "missing" };
+
+/** "Add update": what happened, the next step and the next date, from any Sales screen. */
+export async function saveUpdate(fd: FormData): Promise<UpdateState> {
   const user = await requireRole("edit");
-  const id = String(fd.get("id") ?? "");
-  if (hasDashboardDb() && id) await markContacted(id, user.email);
-  revalidatePath("/sales");
+  if (!hasDashboardDb()) return { ok: false, errors: [], reason: "no_db" };
+  const parsed = parseUpdate(strings(fd), todayJakarta(), (await salesWeekends()).on);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+  if (await addUpdate(String(fd.get("id") ?? ""), parsed.update, user.email) === "missing") return { ok: false, errors: [], reason: "missing" };
+  revalidatePath("/sales", "layout");
+  return { ok: true, nextOn: parsed.update.nextOn };
 }
 
 /** "Reload from HQ's sheet": drops the cached tab so the next view reads it again. Members only. */

@@ -8,12 +8,14 @@ import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextP
 import type { SalesData } from "./parse";
 import { summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
-import { ACTIVE, todayJakarta, weekOf } from "./week";
-import { closing } from "./lead";
-import { globalMetrics, globalRow, type GlobalRow, type planGlobalImport } from "./global";
+import { ACTIVE, todayJakarta } from "./week";
+import { ACTIVE_STAGES, closing } from "./lead";
+import type { BoardLead, UpdateInput } from "./board";
+import { globalMetrics, globalRow, krwOf, type GlobalRow, type planGlobalImport } from "./global";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
 
+const jakartaDay = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
 // ---- the list: one page of rows, cards counted in the database ---------------
@@ -340,17 +342,45 @@ export async function applyGlobalImport(importId: string, plan: ReturnType<typeo
 
 const ACTIVE_WHERE = { archivedAt: null, statusId: { in: [...ACTIVE] } } satisfies Prisma.SalesDealWhereInput;
 
-/** Leads due by Sunday (late ones included), soonest first; plus what is not scheduled. */
-export async function weekList(today: string, mine: string | null) {
-  const { end } = weekOf(today);
-  const scope = { ...ACTIVE_WHERE, ...(mine ? { picEmail: mine } : {}) };
-  const [rows, notScheduledNew, notScheduledOther, later] = await Promise.all([
-    prisma.salesDeal.findMany({ where: { ...scope, followUpOn: { not: null, lte: end } }, orderBy: [{ followUpOn: "asc" }, { org: "asc" }], take: 300 }),
-    prisma.salesDeal.count({ where: { ...scope, statusId: "prospect", followUpOn: null } }),
-    prisma.salesDeal.count({ where: { ...scope, statusId: { in: ACTIVE.filter((s) => s !== "prospect") }, followUpOn: null } }),
-    prisma.salesDeal.count({ where: { ...scope, followUpOn: { gt: end } } }),
-  ]);
-  return { leads: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: false })), notScheduledNew, notScheduledOther, later };
+/**
+ * The leads behind Home, Follow-ups and Insights, with the latest update of each:
+ * every active one, prospects and nurture leads once they have a follow-up date,
+ * and won deals (for the time to close). No contact details.
+ */
+export async function boardLeads(rate: number | null): Promise<BoardLead[]> {
+  const rows = await prisma.salesDeal.findMany({
+    where: { archivedAt: null, OR: [{ statusId: { in: [...ACTIVE_STAGES, "won"] } }, { statusId: { in: [...ACTIVE] }, followUpOn: { not: null } }] },
+    include: { updates: { orderBy: { at: "desc" }, take: 1 } },
+    orderBy: [{ org: "asc" }, { id: "asc" }],
+  });
+  return rows.map((r) => ({
+    id: r.id, org: r.org, project: r.projectName, pipeline: r.pipeline, statusId: r.statusId, pillar: r.pillar, industry: r.industry, leadType: r.leadType,
+    krw: krwOf(r, rate), local: r.budgetLocal, winRate: r.winRate, closeOn: r.closeOn, endOn: r.endOn,
+    createdOn: r.leadCreatedOn ?? jakartaDay(r.createdAt), followUpOn: r.followUpOn,
+    nextStep: ((r.details ?? {}) as Record<string, string>).nextSteps ?? "", picName: r.picName, picEmail: r.picEmail,
+    last: r.updates[0] ? { onDay: r.updates[0].onDay, channel: r.updates[0].channel, text: r.updates[0].text } : null,
+  }));
+}
+
+/** One update: a new line in the activity, the next step and date, and the win rate when given. A prospect is contacted now (00_MQL). */
+export async function addUpdate(id: string, u: UpdateInput, by: string): Promise<"ok" | "missing"> {
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.salesDeal.findUnique({ where: { id } });
+    if (!before) return "missing";
+    const details = { ...((before.details ?? {}) as Record<string, string>) };
+    const was = details.nextSteps ?? "";
+    if (u.nextStep) details.nextSteps = u.nextStep; else delete details.nextSteps;
+    const statusId = before.statusId === "prospect" ? "contacted" : before.statusId;
+    const winRate = u.winRate ?? before.winRate;
+    const fields = [...(was !== u.nextStep ? ["nextSteps"] : []), ...(before.followUpOn !== u.nextOn ? ["followUpOn"] : []), ...(before.winRate !== winRate ? ["winRate"] : [])];
+    const full = { ...before, pipeline: before.pipeline as DealRow["pipeline"], details, links: before.links as DealRow["links"] };
+    await tx.salesDeal.update({ where: { id }, data: { details, followUpOn: u.nextOn, winRate, statusId, peakRank: nextPeak(before.peakRank, statusId),
+      completeness: completeness(full), fillTier: fillTier(full), updatedBy: by } });
+    await tx.salesUpdate.create({ data: { dealId: id, onDay: todayJakarta(), channel: u.channel, text: u.text, nextStep: u.nextStep, nextOn: u.nextOn, winRate: u.winRate, by } });
+    const moved = statusId !== before.statusId;
+    if (moved || fields.length) await tx.salesEvent.create({ data: { dealId: id, by, kind: moved ? "status" : "update", fromStatus: moved ? before.statusId : null, toStatus: moved ? statusId : null, fields } });
+    return "ok";
+  });
 }
 
 /** The plan page: active leads, not scheduled first (new ones before the rest), then by date; one page. */
@@ -382,20 +412,6 @@ export async function setSchedule(id: string, followUpOn: string | null, pic: { 
     if (!fields.length) return "unchanged";
     await tx.salesDeal.update({ where: { id }, data: { followUpOn, picEmail: pic.email, picName: pic.name, updatedBy: by } });
     await tx.salesEvent.create({ data: { dealId: id, by, kind: "edited", fields } });
-    return "ok";
-  });
-}
-
-/** "Contacted": a new lead moves to 00_MQL; the contact date is cleared so it leaves this week's list. */
-export async function markContacted(id: string, by: string): Promise<UpdateResult> {
-  return prisma.$transaction(async (tx) => {
-    const before = await tx.salesDeal.findUnique({ where: { id } });
-    if (!before) return "missing";
-    const statusId = before.statusId === "prospect" ? "contacted" : before.statusId;
-    await tx.salesDeal.update({ where: { id }, data: { statusId, peakRank: nextPeak(before.peakRank, statusId), followUpOn: null, updatedBy: by } });
-    await tx.salesEvent.create({ data: statusId !== before.statusId
-      ? { dealId: id, by, kind: "status", fromStatus: before.statusId, toStatus: statusId, fields: ["followUpOn"] }
-      : { dealId: id, by, kind: "edited", fields: ["followUpOn"] } });
     return "ok";
   });
 }

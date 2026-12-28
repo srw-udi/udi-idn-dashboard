@@ -21,7 +21,7 @@ import { moveSalesTab, renameSalesTab, resetSalesTabs, setSalesCard, setSalesLea
 export const dynamic = "force-dynamic";
 
 const BUILT_IN: Record<SalesTab, Key> = {
-  week: "sales.view.week", plan: "sales.view.plan", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
+  followups: "sales.view.followups", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
 };
 const LANG_LABEL: Record<Lang, string> = { en: "EN", id: "ID", ko: "한국어" };
 const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets and upload cards show their own error
@@ -42,7 +42,7 @@ export default async function SalesSettingsPage({ searchParams }: { searchParams
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
+      <main className="db-main fresh sx">
         <div className="db-inner narrow-wide">
           <Hero title={t("sales.set.title")} sub={<p className="mast-lead">{t("sales.set.sub")}</p>} back={{ href: "/sales", label: t("sales.set.back") }} jump={[
             { href: "#tabs", label: t("sales.tabs.title") }, { href: "#cards", label: t("sales.cards.title") }, { href: "#targets", label: t("sales.tg.title") },

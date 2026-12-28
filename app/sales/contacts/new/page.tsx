@@ -21,7 +21,7 @@ export default async function NewContact() {
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
+      <main className="db-main fresh sx">
         <div className="db-inner narrow-wide">
           <Hero title={t("sales.c.newTitle")} sub={<p className="mast-lead">{t("sales.f.newSub")}</p>} back={{ href: "/sales?view=contacts", label: t("sales.c.back") }} />
           <article className="db-card">

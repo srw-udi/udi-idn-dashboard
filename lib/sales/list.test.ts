@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { PAGE_SIZE, PER_PAGE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "week", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });   // most complete first by default
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
-    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "week", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });
+    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });
   assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);
@@ -15,9 +15,9 @@ test("the list query from the URL: unknown values fall back, the page is at leas
 
 test("links keep the other filters and leave defaults out", () => {
   const q = parseListQuery({ p: "partners", q: "umn", status: "drop" });
-  assert.equal(listHref(q, { page: 2 }), "?view=week&p=partners&q=umn&status=drop&page=2");
-  assert.equal(listHref(q, { q: "", status: "", page: 1 }), "?view=week&p=partners");
-  assert.equal(listHref(parseListQuery({}), {}), "?view=week");   // the view is always named: /sales alone opens the first tab
+  assert.equal(listHref(q, { page: 2 }), "?view=followups&p=partners&q=umn&status=drop&page=2");
+  assert.equal(listHref(q, { q: "", status: "", page: 1 }), "?view=followups&p=partners");
+  assert.equal(listHref(parseListQuery({}), {}), "?view=followups");   // the view is always named: /sales alone opens the first tab
 });
 
 test("page numbers: first, last and two around the current one, with gaps", () => {
@@ -40,26 +40,26 @@ test("the cards come from grouped counts, not from every row", () => {
 });
 
 test("the completeness orders are accepted from the URL", () => {
-  assert.equal(listHref(parseListQuery({ sort: "org" }), {}), "?view=week&sort=org");
+  assert.equal(listHref(parseListQuery({ sort: "org" }), {}), "?view=followups&sort=org");
   assert.equal(parseListQuery({ sort: "incomplete" }).sort, "incomplete");
 });
 
 test("the view: this week's contacts by default; the plan, a pipeline or the Global report", () => {
-  assert.equal(parseListQuery({}).view, "week");
+  assert.equal(parseListQuery({}).view, "followups");
   for (const v of ["plan", "pool", "global"]) assert.equal(parseListQuery({ view: v }).view, v);
-  assert.equal(parseListQuery({ view: "x" }).view, "week");
+  assert.equal(parseListQuery({ view: "x" }).view, "followups");
   assert.equal(listHref(parseListQuery({ view: "global", page: "2" }), {}), "?view=global&page=2");
-  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "week" }), "?view=week");
+  assert.equal(listHref(parseListQuery({ view: "global" }), { view: "followups" }), "?view=followups");
   assert.equal(listHref(parseListQuery({}), { view: "pool", pipeline: "partners" }), "?view=pool&p=partners");
   assert.equal(parseListQuery({ mine: "1" }).mine, true);
-  assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?view=week&mine=1");
+  assert.equal(listHref(parseListQuery({ mine: "1" }), {}), "?view=followups&mine=1");
 });
 
 test("page size: 10 by default, or 25; anything else falls back", () => {
   assert.equal(parseListQuery({}).per, 10);
   assert.equal(parseListQuery({ per: "25" }).per, 25);
   assert.equal(parseListQuery({ per: "1000" }).per, 10);
-  assert.equal(listHref(parseListQuery({ per: "25" }), { page: 2 }), "?view=week&per=25&page=2");
+  assert.equal(listHref(parseListQuery({ per: "25" }), { page: 2 }), "?view=followups&per=25&page=2");
   assert.deepEqual([...PER_PAGE], [10, 25]);
 });
 

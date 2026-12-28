@@ -8,7 +8,6 @@ import { GLOBAL_TARGETS, parseIdr } from "./global";
  * since work happens there.
  */
 export const SALES_CARDS = [
-  "week.kpis",        // Contact this week: late / this week / no date / later
   "pool.kpis",        // a pipeline: leads / in progress / won / dropped
   "pool.status",      // a pipeline: by status
   "pool.segment",     // a pipeline: by segment and PIC

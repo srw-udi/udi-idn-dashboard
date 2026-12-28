@@ -42,7 +42,7 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main fresh">
+      <main className="db-main fresh sx">
         <div className="db-inner narrow-wide">
           <Hero title={<>{d.org}{d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: `/sales?p=${d.pipeline}`, label: t("sales.set.back") }}
             sub={<p className="mast-lead">{t("sales.f.editSub", { by: row.updatedBy, time: when(row.updatedAt) })}</p>}
