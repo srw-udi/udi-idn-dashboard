@@ -116,9 +116,9 @@ test("the Global import plan: fill the matched deals, add second projects and co
   assert.equal(plan.updates.length, 1);
   const u = plan.updates[0];
   assert.deepEqual([u.dealId, u.fromStatus, u.toStatus, u.peakRank], ["d1", "meeting", "won", 4]);
-  assert.equal(u.data.projectName, "");                         // "project name" is the template's placeholder
+  assert.equal(u.data.projectName, undefined);                   // "project name" is the template's placeholder
   assert.equal(u.data.budgetKrw, 1935500);
-  assert.equal(u.data.contactName, "Budi");                     // the pool's contact is kept; the sheet's placeholder is ignored
+  assert.equal(u.data.contactName, undefined);                   // the pool's contact is kept; the sheet's placeholder is ignored
   assert.equal(u.data.contactRole, "Head");                     // empty in the pool: taken from the sheet
   assert.deepEqual(plan.creates.map((c) => [c.org, c.reason, c.statusId, c.peakRank]), [
     ["Sinar Mas Land", "second_project", "meeting", 2],

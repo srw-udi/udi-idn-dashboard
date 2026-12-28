@@ -1,14 +1,14 @@
 "use server";
 // Moving the "IDN-Sales Status" sheet into the database: an admin uploads the
 // .xlsx, checks the preview and the status mapping, then applies it. Applying
-// replaces every deal, so it asks for a tick when deals already exist.
+// updates the leads already here and adds new ones; it never removes any.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { parseWorkbook } from "@/lib/sales/parse";
 import { readXlsx } from "@/lib/sales/xlsx";
 import { MAX_UPLOAD_MB, planImport } from "@/lib/sales/deals";
-import { applyGlobalImport, applyImport, countDeals, getImport, isGlobalImport, poolForGlobal, saveGlobalImport, saveImport } from "@/lib/sales/store";
+import { applyGlobalImport, applyImport, getImport, isGlobalImport, poolForGlobal, saveGlobalImport, saveImport } from "@/lib/sales/store";
 import { parseGlobalSheet, planGlobalImport } from "@/lib/sales/global";
 
 const back = (q: string) => redirect(`/admin/sales?${q}`);
@@ -43,7 +43,6 @@ export async function applySales(fd: FormData) {
     .map(([k, v]) => [k.slice(4), String(v)]));
   const plan = planImport(imp.data, mapping, (await listMembers()).map((m) => m.email));
   if (plan.missing.length) return back(`import=${id}&err=unmapped`);
-  if ((await countDeals()) > 0 && fd.get("confirm") !== "1") return back(`import=${id}&err=confirm`);
   await applyImport(id, plan.rows, user.email);
   revalidatePath("/sales");
   redirect("/sales?imported=1");

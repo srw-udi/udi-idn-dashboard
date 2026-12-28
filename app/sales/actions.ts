@@ -9,7 +9,7 @@ import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales
 import { createDeal, deleteDeal, markContacted, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
 import { memberName, planDay } from "@/lib/sales/week";
 import { parseDay, parseRate } from "@/lib/sales/global";
-import { saveKrwRate, salesWeekends } from "@/lib/settings";
+import { krwRate, saveKrwRate, salesWeekends } from "@/lib/settings";
 
 export type DealFormState = { errors: FormField[]; conflict?: boolean; noDb?: boolean; values?: Record<string, string> };
 
@@ -26,12 +26,13 @@ export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<Deal
   if (!parsed.ok) return { errors: parsed.errors, values };
 
   const id = values.id;
+  const { rate } = await krwRate();
   if (id) {
-    const r = await updateDeal(id, parsed.deal, values.version ?? "", user.email);
+    const r = await updateDeal(id, parsed.deal, values.version ?? "", user.email, rate);
     if (r === "conflict") return { errors: [], conflict: true, values };
     if (r === "missing") redirect("/sales");
   } else {
-    await createDeal(parsed.deal, user.email);
+    await createDeal(parsed.deal, user.email, rate);
   }
   revalidatePath("/sales");
   redirect(`/sales${parsed.deal.pipeline === "clients" ? "" : `?p=${parsed.deal.pipeline}`}`);

@@ -9,6 +9,7 @@
 //                  Converted = 03_Win; the pipeline weights open deals by win rate.
 //   Import/export: the sheet's own columns, matched to the pool by company name.
 import { STATUSES, isStatusId, suggestStatus, type StatusId } from "./deals";
+import { mergeRow } from "./merge";
 import { normalizeHeader, parseStatus, type Cell, type Sheet } from "./parse";
 
 // ---- numbers ---------------------------------------------------------------
@@ -50,8 +51,11 @@ export function parseDay(text: string): string | null {
   return null;
 }
 
-export const krwOf = (d: { budgetLocal: number | null; budgetKrw: number | null }, rate: number | null): number | null =>
-  d.budgetKrw ?? (d.budgetLocal !== null && rate ? Math.round(d.budgetLocal * rate) : null);
+/** KRW typed by hand, else rupiah × the rate of the day it was typed (krwRate); today's rate for older leads. */
+export const krwOf = (d: { budgetLocal: number | null; budgetKrw: number | null; krwRate?: number | null }, rate: number | null): number | null => {
+  const r = d.krwRate ?? rate;
+  return d.budgetKrw ?? (d.budgetLocal !== null && r ? Math.round(d.budgetLocal * r) : null);
+};
 
 export const leadSales = (krw: number | null, winRate: number | null): number | null =>
   krw === null || winRate === null ? null : Math.round((krw * winRate) / 100);
@@ -59,7 +63,7 @@ export const leadSales = (krw: number | null, winRate: number | null): number | 
 // ---- HQ metrics ------------------------------------------------------------
 
 export type GlobalDeal = {
-  statusId: string; peakRank: number; budgetLocal: number | null; budgetKrw: number | null; winRate: number | null; followUpOn: string | null;
+  statusId: string; peakRank: number; budgetLocal: number | null; budgetKrw: number | null; winRate: number | null; followUpOn: string | null; krwRate?: number | null;
 };
 
 /** Stage weights when a deal has no win rate yet (the HQ draft's Global Common Metrics). */
@@ -105,12 +109,13 @@ export type GlobalFields = {
 const label = (id: string) => STATUSES.find((s) => s.id === id)?.label ?? id;
 
 /** One deal as a row of HQ's sheet (win rate 0–1, as the sheet writes it). */
-export function globalRow(d: GlobalFields, rate: number | null): (string | number)[] {
+export function globalRow(d: GlobalFields & { krwRate?: number | null }, rate: number | null): (string | number)[] {
   const krw = krwOf(d, rate);
+  const win = d.statusId === "won" ? 100 : d.winRate;   // a contract is 100%, also when an older win rate is stored
   return [
     d.creatorName, d.creatorCell, d.org, d.clientType, d.country, d.contactName, d.contactDept, d.contactRole, d.contactEmail, d.contactWa,
     d.referralSource, d.leadChannel, d.projectName, krw ?? "", d.budgetLocal ?? "", label(d.statusId),
-    d.winRate === null ? "" : d.winRate / 100, d.followUpOn ?? "", d.endOn ?? "", leadSales(krw, d.winRate) ?? "", d.leadCreatedOn ?? "", d.slackLink,
+    win === null ? "" : win / 100, d.followUpOn ?? "", d.endOn ?? "", leadSales(krw, win) ?? "", d.leadCreatedOn ?? "", d.slackLink,
   ];
 }
 
@@ -210,9 +215,10 @@ export function matchGlobalRows(rows: GlobalRow[], pool: { id: string; org: stri
 
 // ---- the import plan -------------------------------------------------------
 
-export type PoolDeal = { id: string; org: string; statusId: string; peakRank: number; contactName: string; contactRole: string; contactEmail: string; contactWa: string };
+export type PoolDeal = { id: string; org: string; statusId: string; peakRank: number; contactName: string; contactRole: string; contactEmail: string; contactWa: string;
+  current?: Record<string, unknown>; base?: Record<string, unknown> | null; edited?: string[] };   // what is stored, the row as last uploaded, fields edited here
 type GlobalData = Omit<GlobalFields, "org" | "statusId">;
-export type GlobalUpdate = { dealId: string; fromStatus: string; toStatus: string; peakRank: number; data: GlobalData };
+export type GlobalUpdate = { dealId: string; fromStatus: string; toStatus: string; peakRank: number; data: Partial<GlobalData>; base: Record<string, unknown> };
 export type GlobalCreate = { org: string; statusId: string; peakRank: number; reason: "second_project" | "not_in_pool"; sheetRow: number; data: GlobalData };
 
 const RANKS: Record<string, number> = { contacted: 1, meeting: 2, proposal: 3, won: 4 };
@@ -223,20 +229,21 @@ const DATA_KEYS = Object.values(COLUMN).filter((k) => k !== "org" && k !== "stat
 const dataOf = (r: GlobalRow): GlobalData => Object.fromEntries(DATA_KEYS.map((k) => [k, r[k]])) as GlobalData;
 
 /**
- * HQ's sheet is what was reported: its status and Global fields win on matched
- * deals; the pool's contact stays, the sheet only fills what is empty.
+ * What HQ's sheet changed since its last upload wins on matched deals; what was
+ * edited here in the meantime stays, and an empty cell erases nothing
+ * (lib/sales/merge.ts). The pool's contact stays, the sheet only fills it in.
  */
 export function planGlobalImport(rows: GlobalRow[], pool: PoolDeal[]) {
   const byId = new Map(pool.map((p) => [p.id, p]));
   const m = matchGlobalRows(rows, pool);
   const updates: GlobalUpdate[] = m.matched.map(({ dealId, row }) => {
     const p = byId.get(dealId)!;
-    const d = dataOf(row);
-    return {
-      dealId, fromStatus: p.statusId, toStatus: row.statusId, peakRank: peakFor(p.peakRank, row.statusId),
-      data: { ...d, contactName: p.contactName || d.contactName, contactRole: p.contactRole || d.contactRole,
-        contactEmail: p.contactEmail || d.contactEmail, contactWa: p.contactWa || d.contactWa },
-    };
+    const base = { ...dataOf(row), statusId: row.statusId };
+    const incoming: Record<string, unknown> = { ...base };
+    for (const k of ["contactName", "contactRole", "contactEmail", "contactWa"] as const) if (p[k]) delete incoming[k];
+    const { statusId, ...data } = mergeRow({ ...p.current, ...p }, incoming, p.base ?? null, p.edited ?? []);
+    const toStatus = (statusId as StatusId | undefined) ?? p.statusId;
+    return { dealId, fromStatus: p.statusId, toStatus, peakRank: peakFor(p.peakRank, toStatus), data: data as Partial<GlobalData>, base };
   });
   const creates: GlobalCreate[] = [
     // a second project keeps the pool's spelling of the company
