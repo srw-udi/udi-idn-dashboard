@@ -47,7 +47,7 @@ export function WeekView({ q, week, today, editor, canMine, hidden, weekends, ti
   return (
     <>
       <Hero title={title} note={note} sub={<>
-        <p className="hero-lead"><span>{t("sales.w.range", { from: day(start, { day: "numeric", month: "short" }), to: day(end, { day: "numeric", month: "short", year: "numeric" }) })}</span>
+        <p className="mast-lead"><span>{t("sales.w.range", { from: day(start, { day: "numeric", month: "short" }), to: day(end, { day: "numeric", month: "short", year: "numeric" }) })}</span>
           {!hidden.includes("week.kpis") && <Link href={to("week")} scroll={false} aria-current={due === "week" ? "true" : undefined}>{t("sales.w.thisWeek")}: {count(week.leads.length - late)}</Link>}</p>
         {sub}
       </>} tools={<>
