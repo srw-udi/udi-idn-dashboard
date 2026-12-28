@@ -15,7 +15,7 @@ import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
 import { setKrwRate } from "./actions";
-import { Cols, Hero } from "./Hero";
+import { Cols, Hero } from "@/components/Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 

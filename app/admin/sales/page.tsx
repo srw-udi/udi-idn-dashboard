@@ -3,6 +3,7 @@
 // Nothing is written to the deals until "Import" is pressed.
 import Link from "next/link";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { fmtInt } from "@/lib/format";
@@ -32,11 +33,11 @@ export default async function SalesImportPage({ searchParams }: { searchParams: 
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner narrow-wide">
+          <Hero title={t("imp.title")} sub={<p className="mast-lead">{t("imp.sub")}</p>} back={{ href: "/admin", label: t("admin.title") }} />
           <article className="db-card">
             <h2 className="card-title">{t("imp.step1")} · {t("imp.title")}</h2>
-            <p className="card-sub">{t("imp.sub")}</p>
             {existing > 0 && <p className="alert" role="note">{t("imp.reimportWarn", { n: fmtInt(existing) })}</p>}
             {err && ERRORS.includes(err) && <p className="alert" role="alert">{t(`imp.err.${err}` as Key, { mb: MAX_UPLOAD_MB })}</p>}
             {!db && <p className="card-note">{t("sales.noDb")}</p>}

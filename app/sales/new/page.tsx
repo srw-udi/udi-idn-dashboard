@@ -2,6 +2,7 @@
 import { notFound } from "next/navigation";
 import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { SalesDealForm } from "@/components/SalesDealForm";
 import { getLang, translator } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
@@ -24,11 +25,10 @@ export default async function NewDeal({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner narrow-wide">
+          <Hero title={t("sales.f.newTitle")} sub={<p className="mast-lead">{t("sales.f.newSub")}</p>} back={{ href: `/sales?p=${pipeline}`, label: t("sales.set.back") }} />
           <article className="db-card">
-            <h2 className="card-title">{t("sales.f.newTitle")}</h2>
-            <p className="card-sub">{t("sales.f.newSub")}</p>
             <SalesDealForm values={{ pipeline, country: "Indonesia", pic: me }} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} members={members} L={formLabels(t)} />
           </article>
         </div>

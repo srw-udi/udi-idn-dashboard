@@ -2,6 +2,7 @@
 // learner funnel + platform split, trend, next actions) with real
 // figures under the Data Labs definitions (Started, Completed with certificate).
 import { Header } from "@/components/Header";
+import { Cols, Hero } from "@/components/Hero";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { redirect } from "next/navigation";
 import { hasDashboardDb, listMembers, requireRole, type Viewer } from "@/lib/session";
@@ -28,7 +29,7 @@ import { regenerateAdvice } from "@/app/advice-actions";
 import { PendingButton } from "@/components/PendingButton";
 import { dayWord } from "@/lib/kpi/snapshots";
 import { FunnelBars, SessionBars } from "@/components/Charts";
-import { biggestMove, lastTwoFull } from "@/lib/kpi/insight";
+import { lastTwoFull } from "@/lib/kpi/insight";
 import { COHORT_STAGES, cohortMatches, cohortSince, toWeeks, type CohortRow } from "@/lib/kpi/cohort";
 import type { Combined, Issue } from "@/lib/kpi/combine";
 import type { Action } from "@/lib/kpi/actions";
@@ -71,7 +72,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
+      <main className="db-main fresh">
         <div className="db-inner">
           {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
             : !run ? <p className="card-sub">{t("kpi.noData")}</p>
@@ -185,6 +186,8 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
   ];
   const startGap = Math.abs(pf[1].a - pf[1].b);
 
+  const asOf = `${t("app.scope")} · ${t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}`;
+
   return (
     <>
       <nav className="subtabs" aria-label={t("view.label")}>
@@ -197,34 +200,22 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
 
       {view === "overview" && <>
       {/* 1. Are we on track? */}
-      <section className="hero" aria-live="polite">
-        <p className="scope">{t("app.scope")} · {t(run.source === "live" ? "kpi.asOf" : "kpi.asOfDatalabs", { kst: utcToKst(run.t) })}</p>
-        <h2 className="verdict">{campJoin === null ? t("hero.campaignNone") : t("hero.campaign", { date: campDate, n: fmtInt(campJoin) })}</h2>
-        <p className="lead">
-          {campJoin !== null && t("hero.campaignLead", { s: fmtInt(campStart), c: fmtInt(campDone) })}{" "}
-          {actions.length > 0 && <a href="?view=actions">{t("hero.actionsLink", { n: actions.length })}</a>}
-        </p>
-        <p className="card-note">
-          {campJoin !== null && <>{t("hero.campaignNote", { date: campDate, day: dayLabel(day, lang) })} </>}
-          {t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}
-        </p>
-      </section>
-
+      <Hero title={campJoin === null ? t("hero.campaignNone") : t("hero.campaign", { date: campDate, n: fmtInt(campJoin) })} sub={<>
+        {campJoin !== null && <p className="mast-lead"><span>{t("hero.campaignLead", { s: fmtInt(campStart), c: fmtInt(campDone) })}</span></p>}
+        <p className="mast-lead is-small">{asOf}</p>
+      </>} tools={actions.length > 0 && <a className="btn btn-inline" href="?view=actions">{t("hero.actionsLink", { n: actions.length })}</a>}>
+        <p className="mast-cap">{t("hero.allCap")}</p>
+        <Cols kind="stages" label={t("hero.allCap")} items={stageDefs.map((d, i) => ({
+          id: d.st, value: funnelStages[i].count, label: funnelStages[i].name, fill: funnelStages[i].per100 / 100, tip: d.tip,
+          foot: d.st === "signups" ? <>{t("card.foot.signups", { lp: fmtInt(c.signups.launchpad), lg: fmtInt(c.signups.legacy) })}<br />{delta("join")}</>
+            : d.st === "starters" ? <>{t("card.foot.started", { n: fmtInt(R - (c.starters.total ?? 0)) })}<br />{delta("start")}</>
+            : d.st === "completers" ? <>{t("kpi.completionRate", { p: fmtPct(k.completionRate), q: fmtPct(k.completionOfStarters) })}<br />{delta("complete")}</>
+            : t("hero.ofSignups", { p: `${funnelStages[i].per100}%` }),
+        }))} />
+      </Hero>
 
       {trend && <WeekProgress part="summary" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} />}
 
-
-      {/* 2. Headline cards */}
-      <section className="db-section kpis" aria-label={t("kpi.headline")}>
-        <div className="stat-grid is-3">
-          <Card label={t("kpi.signups")} def={t("kpi.def.signups")} value={fmtInt(c.signups.total)} delta={delta("join")}
-                foot={t("card.foot.signups", { lp: fmtInt(c.signups.launchpad), lg: fmtInt(c.signups.legacy) })} />
-          <Card label={t("kpi.starters")} def={t("kpi.def.starters")} value={fmtInt(c.starters.total)} delta={delta("start")}
-                foot={t("card.foot.started", { n: fmtInt(R - (c.starters.total ?? 0)) })} />
-          <Card label={t("kpi.completers")} def={t("kpi.def.completers")} value={fmtInt(c.completers.total)} delta={delta("complete")}
-                foot={t("kpi.completionRate", { p: fmtPct(k.completionRate), q: fmtPct(k.completionOfStarters) })} />
-        </div>
-      </section>
 
       <section className="db-section db-grid">
         <article className="db-card col-6">
@@ -278,17 +269,16 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       </>}
 
       {view === "detail" && <>
+      <Hero title={t("view.detail")} sub={<p className="mast-lead">{asOf}</p>}>
+        <Cols kind="targets" label={t("kpi.headline")} items={([
+          ["g1", k.startRate, t("card.of", { a: fmtInt(c.starters.total), b: fmtInt(c.signups.total) })],
+          ["k1", k.session1Completion, t("card.of", { a: fmtInt(c.reachedS2.total), b: fmtInt(c.starters.total) })],
+          ["k4", k.workingLinkRate, t("card.of", { a: fmtInt(c.validCompleters.total), b: fmtInt(c.completers.total) })],
+          ["k3", k3, t("card.paired", { n: fmtInt(c.paired.total) })],
+        ] as const).map(([id, v, of]) => ({ id, value: fmtPct(v), label: t(`k.${id}` as Key), fill: v ?? 0, foot: <>{of}<br />{t(`def.k.${id}` as Key)}</> }))} />
+      </Hero>
       {run.source === "live" && <Snapshots run={run} t={t} />}
 
-
-      <section className="db-section kpis" aria-label={t("kpi.headline")}>
-        <div className="stat-grid">
-          <Card label={t("k.g1")} def={t("def.k.g1")} value={fmtPct(k.startRate)} delta={t("card.of", { a: fmtInt(c.starters.total), b: fmtInt(c.signups.total) })} foot={t("def.k.g1")} />
-          <Card label={t("k.k1")} def={t("def.k.k1")} value={fmtPct(k.session1Completion)} delta={t("card.of", { a: fmtInt(c.reachedS2.total), b: fmtInt(c.starters.total) })} foot={t("def.k.k1")} />
-          <Card label={t("k.k4")} def={t("def.k.k4")} value={fmtPct(k.workingLinkRate)} delta={t("card.of", { a: fmtInt(c.validCompleters.total), b: fmtInt(c.completers.total) })} foot={t("def.k.k4")} />
-          <Card label={t("k.k3")} def={t("def.k.k3")} value={fmtPct(k3)} delta={t("card.paired", { n: fmtInt(c.paired.total) })} foot={t("def.k.k3")} />
-        </div>
-      </section>
 
       {trend && <WeekProgress part="table" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} />}
 
@@ -442,6 +432,7 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       </>}
 
       {view === "actions" && <>
+      <Hero title={t("actions.title")} sub={<><p className="mast-lead">{t("actions.sub")}</p><p className="mast-lead is-small">{asOf}</p></>} />
       {/* 6. Next actions: the AI read, all time and the internship campaign, the campaign links chosen in /admin, then the team's tasks */}
       {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} admin={team.isAdmin} outcome={team.aiOutcome ?? null} t={t} lang={lang} />}
       <section className="db-section db-grid">
@@ -463,6 +454,10 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       </>}
 
       <footer className="foot">
+        {view === "overview" && <p>
+          {campJoin !== null && <>{t("hero.campaignNote", { date: campDate, day: dayLabel(day, lang) })} </>}
+          {t(run.source === "live" ? "kpi.sourceLive" : "kpi.sourceDatalabs")}
+        </p>}
         <p>{t("foot.source", { at: utcToKst(run.computedAt.replace("T", " ").slice(0, 19)) + " KST" })}</p>
       </footer>
     </>
@@ -490,7 +485,6 @@ function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[];
   const lastFull = new Date(Date.parse(day + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
   const w = weekToDate(rows, lastFull);
   const weeks = weeksSince(rows, CAMPAIGN_START, day);
-  const big = biggestMove(w.n);
   const [lw, pw] = lastTwoFull(weeks);
   const [cw, cp] = cohorts.slice(-2).reverse();
   const rate = (r: CohortRow, s: "starters") => r[s] / r.signups;
@@ -504,22 +498,24 @@ function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[];
     </section>
   );
   return (
-    <section className="db-section kpis" aria-label={t("week.title")}>
-      <div className="card-head"><div>
+    <section className="db-section">
+      <article className="db-card">
         <h2 className="card-title">{t("week.title")}</h2>
         <p className="card-sub">{t("week.sub", { now: spanLabel(w.now.from, w.now.to, lang), prev: spanLabel(w.prev.from, w.prev.to, lang) })}</p>
-      </div></div>
-      <article className="db-card insight">
-        <h3 className="card-title">{t("insight.title")}</h3>
+        <div className="week-nums">
+          {KINDS.map(([k, label]) => {
+            const ch = change(w.n[k].now, w.n[k].prev);
+            return (
+              <div key={k}>
+                <span className="stat-label">{t(label)}</span>
+                <p className="stat-num">{fmtInt(w.n[k].now)}</p>
+                <p className={`stat-delta ${ch?.cls ?? ""}`}>{ch ? t("week.change", { d: ch.text }) : t("week.flat")}</p>
+                <p className="stat-foot">{t("week.lastWeek", { n: fmtInt(w.n[k].prev) })}</p>
+              </div>
+            );
+          })}
+        </div>
         <ul className="insight-list">
-          <li>
-            {t("insight.weekLead")}{" "}
-            {KINDS.map(([k, label], i) => {
-              const ch = change(w.n[k].now, w.n[k].prev);
-              const item = <>{t(label)} <span className={ch?.cls}>{ch ? ch.text : t("insight.same")}</span></>;
-              return <span key={k}>{i > 0 && " · "}{k === big ? <b>{item}</b> : item}</span>;
-            })}
-          </li>
           {lw && pw && (() => {
             const ch = change(lw.join, pw.join);
             return <li>{t("insight.lastWeek", { n: fmtInt(lw.join), chg: ch ? ch.text : t("insight.same") })}</li>;
@@ -529,19 +525,6 @@ function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[];
           )}
         </ul>
       </article>
-      <div className="stat-grid is-3">
-        {KINDS.map(([k, label]) => {
-          const ch = change(w.n[k].now, w.n[k].prev);
-          return (
-            <article className="stat-card" key={k}>
-              <div className="stat-top"><span className="stat-label">{t(label)}</span></div>
-              <p className="stat-num">{fmtInt(w.n[k].now)}</p>
-              <p className={`stat-delta ${ch?.cls ?? ""}`}>{ch ? t("week.change", { d: ch.text }) : t("week.flat")}</p>
-              <p className="stat-foot">{t("week.lastWeek", { n: fmtInt(w.n[k].prev) })}</p>
-            </article>
-          );
-        })}
-      </div>
     </section>
   );
 }
@@ -826,16 +809,5 @@ function TaskList({ team, t, lang }: { team: Team; t: T; lang: Lang }) {
         )}
       </article>
     </section>
-  );
-}
-
-function Card({ label, def, value, delta, foot }: { label: string; def: string; value: string; delta: string; foot: string }) {
-  return (
-    <article className="stat-card">
-      <div className="stat-top"><span className="stat-label" title={def}>{label}</span></div>
-      <p className="stat-num">{value}</p>
-      <p className="stat-delta">{delta}</p>
-      <p className="stat-foot">{foot}</p>
-    </article>
   );
 }

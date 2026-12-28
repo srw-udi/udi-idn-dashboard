@@ -1,4 +1,4 @@
-// The top of every Sales tab: the title, what can be done, and one row of
+// The top of every page: the title, what can be done, and where it helps one row of
 // columns whose fill follows the count. A column that is a link filters the
 // list under it; pressing it again shows everything.
 import Link from "next/link";
@@ -9,17 +9,19 @@ import { stripDays } from "@/lib/sales/week";
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
-export function Hero({ title, sub, tools, facts, note, children }: {
-  title: string; sub?: React.ReactNode; tools?: React.ReactNode; facts?: { label: string; value: string }[]; note?: React.ReactNode; children?: React.ReactNode;
+export function Hero({ title, sub, tools, facts, note, back, jump, children }: {
+  title: React.ReactNode; back?: { href: string; label: string }; jump?: { href: string; label: string }[]; sub?: React.ReactNode; tools?: React.ReactNode; facts?: { label: string; value: string }[]; note?: React.ReactNode; children?: React.ReactNode;
 }) {
   return (
     <>
       <header className="mast">
+        {back && <Link className="mast-back" href={back.href}>{back.label}</Link>}
         <div className="mast-top">
           <div className="mast-head"><h2>{title}</h2>{sub}</div>
           {tools && <div className="mast-tools">{tools}</div>}
         </div>
         {!!facts?.length && <dl className="mast-facts">{facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
+        {!!jump?.length && <nav className="mast-jump" aria-label={typeof title === "string" ? title : undefined}>{jump.map((j) => <a key={j.href} href={j.href}>{j.label}</a>)}</nav>}
         {children}
       </header>
       {note && <div className="mast-note">{note}</div>}
@@ -27,7 +29,7 @@ export function Hero({ title, sub, tools, facts, note, children }: {
   );
 }
 
-export type Col = { id: string; value: string; label: string; foot?: string; fill: number; href?: string; on?: boolean; tone?: "late" | "today" | "past" | "won"; aria?: string };
+export type Col = { id: string; value: string; label: string; foot?: React.ReactNode; fill: number; href?: string; on?: boolean; tone?: "late" | "today" | "past" | "won"; aria?: string; tip?: string };
 
 export function Cols({ items, label, kind }: { items: Col[]; label: string; kind: "week" | "stages" | "targets" }) {
   const days = items.length - 3;   // the week strip: its columns besides late, later and no date
@@ -41,7 +43,7 @@ export function Cols({ items, label, kind }: { items: Col[]; label: string; kind
         </>;
         return c.href
           ? <Link key={c.id} href={c.href} scroll={false} className={cls} aria-current={c.on ? "true" : undefined} aria-label={c.aria}>{body}</Link>
-          : <div key={c.id} className={cls}>{body}</div>;
+          : <div key={c.id} className={cls} title={c.tip}>{body}</div>;
       })}
     </nav>
   );

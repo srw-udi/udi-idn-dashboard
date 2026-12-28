@@ -18,7 +18,7 @@ import { CHECKS, type CheckId, type hqChecks, type hqMetrics } from "@/lib/sales
 import type { Outcome } from "@/lib/sales/parse";
 import { reloadHq } from "./actions";
 import { RateCard } from "./GlobalView";
-import { Cols, Hero } from "./Hero";
+import { Cols, Hero } from "@/components/Hero";
 import { Pager } from "./Pager";
 import { statusName, statusOptions } from "./shared";
 

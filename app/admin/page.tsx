@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Header } from "@/components/Header";
+import { Hero } from "@/components/Hero";
 import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { aiPrices, chatCaps, hiddenTabs, topTabs, trackedCampaignCodes } from "@/lib/settings";
@@ -52,11 +53,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <Header lang={lang} user={user} />
-      <main className="db-main">
-        <div className="db-inner narrow">
-          <article className="db-card">
-            <h2 className="card-title">{t("admin.title")}</h2>
-            <p className="card-sub">{t("admin.sub")}</p>
+      <main className="db-main fresh">
+        <div className="db-inner narrow-wide">
+          <Hero title={t("admin.title")} sub={<p className="mast-lead">{t("admin.sub")}</p>} jump={[
+            { href: "#import", label: t("imp.title") }, { href: "#chat-caps", label: t("caps.title") }, { href: "#ai-usage", label: t("usage.title") },
+            { href: "#campaigns", label: t("camp.pick.title") }, ...(canToggleTabs(user.email) ? [{ href: "#tabs", label: t("tabs.title") }] : []),
+          ]} />
+          <article className="db-card" id="members">
             {err && ERRORS.includes(err) && <p className="alert" role="alert">{t(`admin.err.${err}` as Key)}</p>}
             {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
             {!hasDashboardDb() && <p className="card-note">{t("admin.noDb")}</p>}
@@ -105,7 +108,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </form>
           </article>
 
-          <article className="db-card">
+          <article className="db-card" id="import">
             <h2 className="card-title">{t("imp.title")}</h2>
             <p className="card-sub">{t("imp.adminCard")}</p>
             <p><Link href="/admin/sales">{t("imp.open")}</Link></p>

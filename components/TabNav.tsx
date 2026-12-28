@@ -11,7 +11,7 @@ export function TabNav({ tabs, label }: { tabs: { href: string; label: string }[
       <div className="db-inner tabs-row">
         <div className="tabs">
           {tabs.map((t) => (
-            <Link key={t.href} className="tab" href={t.href} aria-current={path === t.href ? "page" : undefined}>{t.label}</Link>
+            <Link key={t.href} className="tab" href={t.href} aria-current={path === t.href || (t.href !== "/" && path.startsWith(`${t.href}/`)) ? "page" : undefined}>{t.label}</Link>
           ))}
         </div>
       </div>
