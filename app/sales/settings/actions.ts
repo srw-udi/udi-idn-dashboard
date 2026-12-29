@@ -2,7 +2,7 @@
 // The Sales settings: members move and rename the tabs (an admin translates a
 // new name with AI, lib/sales/translate.ts), hide cards and set HQ's targets.
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { translator, type Key } from "@/lib/i18n";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { salesCards, salesTabs, saveSalesCards, saveSalesLeader, saveSalesTabs, saveSalesTargets, saveSalesUploadEvery, saveSalesWeekends } from "@/lib/settings";
@@ -11,7 +11,7 @@ import { SALES_CARDS, parseTargetsForm, toggleCard, type SalesCard } from "@/lib
 import { SALES_TABS, TAB_LANGS, applyTranslation, moveTab, parseSalesTabs, renameTab, setMembersOnly, type SalesTab, type TabLang } from "@/lib/sales/tabs";
 import { canTranslate, translateTabName } from "@/lib/sales/translate";
 
-const back = (q = "") => { revalidatePath("/sales", "layout"); redirect(`/sales/settings${q}`); };
+const back = (q = "") => { refresh(); redirect(`/sales/settings${q}`); };
 const tabOf = (fd: FormData) => { const t = String(fd.get("tab") ?? ""); return (SALES_TABS as readonly string[]).includes(t) ? (t as SalesTab) : null; };
 
 export async function moveSalesTab(fd: FormData) {

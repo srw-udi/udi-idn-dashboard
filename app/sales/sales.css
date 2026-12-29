@@ -29,15 +29,13 @@
 .hz :focus-visible { outline-color: #FFFFFF; }
 
 /* ---- Home: what to do ---- */
-.hm-two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 56px; margin-top: 44px; align-items: start; }
-.hm-block > header { margin-bottom: 12px; } .hm-block h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.018em; } .hm-block header p { margin: 3px 0 0; color: var(--muted); font-size: 14px; } .is-late { color: var(--late); }
+.is-late { color: var(--late); }
 .hm-hot { width: 100%; border-collapse: collapse; font-size: 14.5px; } .hm-hot th { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 500; text-align: left; } .hm-hot td { padding: 15px 12px 15px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--soft-ink); } .hm-hot .num { padding-right: 0; padding-left: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .hm-hot .num b { color: var(--ink); font-size: 16px; } .hm-hot .num b a { font-size: 14px; color: var(--teal-ink); }
 .hm-date { white-space: nowrap; }
 .hm-org { min-width: 150px; } .hm-org :is(a, span), .hm-due :is(div > a, div > span:first-child) { color: var(--ink); font-size: 15.5px; font-weight: 700; text-decoration: none; } .hm-org a:hover, .hm-due div > a:hover { color: var(--teal-ink); text-decoration: underline; text-underline-offset: 3px; } .hm-org small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
 .hm-due { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); } .hm-due li { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); } .hm-due p { margin: 2px 0 6px; color: var(--soft-ink); font-size: 14.5px; overflow-wrap: anywhere; } .hm-due .btn { align-self: start; }
 .hm-when { color: var(--muted); font-size: 13.5px; font-weight: 600; line-height: 1.6; } .hm-when.is-overdue { color: var(--late); font-weight: 700; } .hm-when.is-today { color: var(--teal-ink); font-weight: 700; }
 .hm-due .pic-tag { font-size: 13px; font-weight: 500; color: var(--muted); } .hm-due .pic-tag-dot { width: 20px; height: 20px; font-size: 9px; }
-.hm-all { display: inline-block; margin-top: 14px; color: var(--teal-ink); font-size: 14.5px; font-weight: 600; text-underline-offset: 3px; }
 @media (max-width: 1200px) { .hz-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; } .hz-cols > section:nth-child(4) { padding-left: 0; border-left: 0; } .hm-two { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- Follow-ups ---- */

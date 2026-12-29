@@ -71,8 +71,7 @@ export async function Header({ lang, user }: Props) {
   // Signed out (sign-in, preview of an error): one plain line, no menu
   if (tabs.length === 0) return <header className="topline"><div className="db-inner">{brand}<div className="band-meta">{settings}</div></div></header>;
   return (
-    <>
-      <Shell brand={brand} menu={t("nav.menu")}>
+      <Shell brand={brand} menu={t("nav.menu")} ask={chatKeep !== null && <AiChat lang={lang} keep={chatKeep} s={chatStrings(t, chatKeep)} />}>
         <TabNav tabs={tabs} label={t("nav.tabsLabel")} />
         <div className="shell-foot">
           {user && !user.anonymous && <p className="who"><b>{user.email}</b><span>{t(`role.${user.role}`)}</span></p>}
@@ -81,14 +80,12 @@ export async function Header({ lang, user }: Props) {
           {user && !user.anonymous && <form action={signOutAction}><button className="shell-out">{t("user.signOut")}</button></form>}
         </div>
       </Shell>
-      {chatKeep !== null && <AiChat lang={lang} keep={chatKeep} s={chatStrings(t, chatKeep)} />}
-    </>
   );
 }
 
 function chatStrings(t: ReturnType<typeof translator>, keep: number): ChatStrings {
   return {
-    open: t("chat.open"), close: t("chat.close"), title: t("chat.title"), sub: t("chat.sub"), newChat: t("chat.new"),
+    open: t("chat.open"), hello: t("chat.hello"), close: t("chat.close"), title: t("chat.title"), sub: t("chat.sub"), newChat: t("chat.new"),
     placeholder: t("chat.placeholder"), send: t("chat.send"), stop: t("chat.stop"), thinking: t("chat.thinking"),
     suggestions: [t("chat.q1"), t("chat.q2"), t("chat.q3"), t("chat.q4")], error: t("chat.error"), off: t("chat.off"), you: t("chat.you"),
     costAnswer: t("chat.costAnswer"), costNoPrice: t("chat.costNoPrice"), spend: t("chat.spend"), spendNoRate: t("chat.spendNoRate"),

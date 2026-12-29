@@ -1,15 +1,16 @@
 "use client";
-// The dashboard chat: a round button at the bottom right for members (editors
-// and admins), a panel that asks /api/chat about the dashboard's data, answers
+// The dashboard chat: a button in the sidebar (on a phone, in the top line),
+// a drawer on the right that asks /api/chat about the dashboard's data, answers
 // streamed and shown as Markdown (lib/ai/markdown.ts, React elements only), and
 // what each answer and the person's use cost in rupiah, against their daily
 // limit (admins have none). The person's newest 5 chats are kept on the server
 // (History); the open one is also kept in this tab (sessionStorage).
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { parseInline, parseMarkdown } from "@/lib/ai/markdown";
 
 export type ChatStrings = {
-  open: string; close: string; title: string; sub: string; newChat: string; placeholder: string; send: string; stop: string;
+  open: string; hello: string; close: string; title: string; sub: string; newChat: string; placeholder: string; send: string; stop: string;
   thinking: string; suggestions: string[]; error: string; off: string; you: string;
   costAnswer: string; costNoPrice: string; spend: string; spendNoRate: string; spendUnpriced: string; stopped: string;
   history: string; historyNote: string; privacy: string; historyEmpty: string; del: string; back: string;
@@ -163,18 +164,14 @@ export function AiChat({ lang, keep, s }: { lang: string; keep: number; s: ChatS
 
   return (
     <>
-      {!open && (
-        <button type="button" className="chat-fab" onClick={() => setOpen(true)} aria-label={s.open} title={s.open}>
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z" /><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
-          </svg>
-          <span>AI</span>
-        </button>
-      )}
-      {open && (
+      <button type="button" className="ask" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M11 2l2.3 6.2L19.5 10.500l-6.200 2.300L11 19l-2.300-6.200L2.500 10.500l6.200-2.300z" /><path d="M19 15.500l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z" /></svg>
+        <span>{s.open}</span>
+      </button>
+      {open && createPortal(
         <section className="chat-panel" role="dialog" aria-label={s.title}>
           <header className="chat-head">
-            <div><h2>{s.title}</h2><p>{s.sub}</p></div>
+            <h2>{s.title}</h2>
             <div className="chat-head-btns">
               <button type="button" className="chat-link" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>{showHistory ? s.back : `${s.history} (${threads.length}/${keep})`}</button>
               {msgs.length > 0 && !showHistory && <button type="button" className="chat-link" onClick={newChat}>{s.newChat}</button>}
@@ -203,6 +200,8 @@ export function AiChat({ lang, keep, s }: { lang: string; keep: number; s: ChatS
           <div className="chat-list" ref={list} aria-live="polite">
             {msgs.length === 0 && (
               <div className="chat-empty">
+                <h3>{s.hello}</h3>
+                <p>{s.sub}</p>
                 {!on && <p className="chat-error">{s.off}</p>}
                 {s.suggestions.map((q) => <button key={q} type="button" className="chat-suggest" onClick={() => ask(q)} disabled={!on || blocked}>{q}</button>)}
                 <p className="chat-note">{s.privacy}</p>
@@ -228,12 +227,11 @@ export function AiChat({ lang, keep, s }: { lang: string; keep: number; s: ChatS
             <textarea ref={box} value={input} onChange={(e) => setInput(e.target.value)} placeholder={s.placeholder} rows={2} disabled={!on || blocked}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); } }} aria-label={s.placeholder} />
             {busy
-              ? <button type="button" className="btn btn-inline btn-quiet" onClick={() => abort.current?.abort()}>{s.stop}</button>
-              : <button type="submit" className="btn btn-inline" disabled={!input.trim() || !on || blocked}>{s.send}</button>}
+              ? <button type="button" className="btn btn-inline btn-quiet chat-send" onClick={() => abort.current?.abort()}>{s.stop}</button>
+              : <button type="submit" className="btn btn-inline chat-send" disabled={!input.trim() || !on || blocked}>{s.send}</button>}
           </form>
           {(spendLine || capLine) && <p className="chat-spend">{[spendLine, capLine].filter(Boolean).join(" · ")}</p>}
-        </section>
-      )}
+        </section>, document.body)}
     </>
   );
 }
