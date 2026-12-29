@@ -7,6 +7,7 @@ import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
 import { addUpdate, createDeal, deleteDeal, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
+import { DROP_REASONS } from "@/lib/sales/lead";
 import { parseUpdate, type UpdateField } from "@/lib/sales/board";
 import { memberName, planDay, todayJakarta } from "@/lib/sales/week";
 import { parseDay, parseRate } from "@/lib/sales/global";
@@ -26,17 +27,19 @@ export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<Deal
   const parsed = parseDealForm(values, STATUS_IDS, (await listMembers()).map((m) => m.email));
   if (!parsed.ok) return { errors: parsed.errors, values };
 
-  const id = values.id;
+  const { global: g } = parsed.deal;
+  if (g.followUpOn) g.followUpOn = planDay(g.followUpOn, (await salesWeekends()).on);
+  let id = values.id;
   const { rate } = await krwRate();
   if (id) {
     const r = await updateDeal(id, parsed.deal, values.version ?? "", user.email, rate);
     if (r === "conflict") return { errors: [], conflict: true, values };
     if (r === "missing") redirect("/sales");
   } else {
-    await createDeal(parsed.deal, user.email, rate);
+    id = await createDeal(parsed.deal, user.email, rate);
   }
   refresh();
-  redirect(`/sales${parsed.deal.pipeline === "clients" ? "" : `?p=${parsed.deal.pipeline}`}`);
+  redirect(`/sales/${id}`);
 }
 
 /** The status menu in the deals table. */
@@ -44,8 +47,20 @@ export async function changeStatus(fd: FormData) {
   const user = await requireRole("edit");
   const id = String(fd.get("id") ?? "");
   const statusId = String(fd.get("statusId") ?? "");
+  if (id && statusId === "drop") redirect(`/sales/${id}?ask=drop`);   // a drop needs its reason: the account page asks
   if (hasDashboardDb() && id && isStatusId(statusId)) await setStatus(id, statusId, user.email);
   refresh();
+}
+
+/** The stage bar and the "More" menu of the account page. A drop needs a reason. */
+export async function moveStage(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? ""), statusId = String(fd.get("statusId") ?? ""), reason = String(fd.get("reason") ?? "");
+  if (!hasDashboardDb() || !id || !isStatusId(statusId)) redirect("/sales");
+  if (statusId === "drop" && !(DROP_REASONS as readonly string[]).includes(reason)) redirect(`/sales/${id}?ask=drop&err=reason`);
+  await setStatus(id, statusId, user.email, reason);
+  refresh();
+  redirect(`/sales/${id}`);
 }
 
 export async function archiveDeal(fd: FormData) {
@@ -64,7 +79,7 @@ export async function removeDeal(fd: FormData) {
     refresh();
     redirect("/sales");
   }
-  redirect(`/sales/${id}?err=confirm`);
+  redirect(`/sales/${id}/edit?err=confirm`);
 }
 
 /** The rupiah → KRW rate of the Global report: any member (editor or admin) may set it. */

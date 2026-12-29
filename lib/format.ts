@@ -11,6 +11,10 @@ export const fmtInt = (n: number | null | undefined) => (n === null || n === und
 export const fmtPct = (x: number | null | undefined, digits = 1) =>
   x === null || x === undefined ? "–" : (x * 100).toFixed(digits) + "%";
 
+/** Won in millions, one decimal, as the Indonesia Sales brief writes it: ₩22.9M. Small amounts in thousands. */
+export const fmtWon = (n: number) =>
+  Math.abs(n) >= 50_000 ? `₩${(n / 1e6).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M` : n === 0 ? "₩0" : `₩${(n / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}K`;
+
 /** The figures' cutoff T: the start of the current hour, as the UTC literal the LMS stores. */
 export function hourCutoff(now: Date): string {
   return now.toISOString().slice(0, 13).replace("T", " ") + ":00:00";

@@ -579,16 +579,18 @@ th[aria-sort="ascending"] .sort, th[aria-sort="descending"] .sort { color: var(-
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* Inside the app shell (/map, /projects, …): the app draws the header and the tab row */
 html.embedded body::before, html.embedded header.band, html.embedded nav.filters { display: none; }
-/* …and the title sits on the app's teal block (app/globals.css .mast) */
-html.embedded { --hero: #1F687C; --hero-deep: #18566A; }
-html.embedded[data-theme="dark"] { --hero: #174E5E; --hero-deep: #113E4B; }
-@media (prefers-color-scheme: dark) { html.embedded:not([data-theme="light"]) { --hero: #174E5E; --hero-deep: #113E4B; } }
+/* …and it takes the app's colors and plain titles (app/fresh.css) */
+html.embedded { --accent: #006781; --accent-10: #E3F0F1; --canvas: #FFFFFF; --surface: #FFFFFF; --ink: #0D2A31; --soft-ink: #35525A; --muted: #55707A; --line: #D9E5E6; --control: #EDF4F4; --hover: #F4F8F8; --active: #DDECED; --track: #DDE8E9; --th-band: transparent; --focus: #006781; --shadow-card: none; }
+html.embedded[data-theme="dark"] { --canvas: #0F2328; --surface: #0F2328; --ink: #EDF5F5; --soft-ink: #C3D5D8; --muted: #98B0B5; --line: #244047; --control: #18323A; --hover: #142B31; --active: #1C3E47; --track: #24404A; --th-band: transparent; --focus: #8AD3DC; --shadow-card: none; }
+@media (prefers-color-scheme: dark) { html.embedded:not([data-theme="light"]) { --canvas: #0F2328; --surface: #0F2328; --ink: #EDF5F5; --soft-ink: #C3D5D8; --muted: #98B0B5; --line: #244047; --control: #18323A; --hover: #142B31; --active: #1C3E47; --track: #24404A; --th-band: transparent; --focus: #8AD3DC; --shadow-card: none; } }
+html.embedded .notice { background: var(--control); color: var(--ink); } html.embedded .notice a { color: var(--focus); }
 html.embedded .db-main { padding-top: 0; }
-html.embedded .view-head { margin-bottom: var(--s-7); padding: var(--s-6) 0 var(--s-7); background: var(--hero); box-shadow: 0 0 0 100vmax var(--hero); clip-path: inset(0 -100vmax); }
-html.embedded .view-head :is(.view-title, .scope, .lead, .lead a) { color: #FFFFFF; }
-html.embedded .view-title { font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+html.embedded .view-head { margin-bottom: 24px; padding: 32px 0 0; }
+html.embedded .view-title { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+html.embedded :is(.db-card, .prog-chip, .stat-card, .board-card, .line-card, .ghost) { border: 1px solid var(--line); }
 html.embedded .card-title { font-size: 18px; letter-spacing: -0.01em; }
-@media (max-width: 768px) { html.embedded .view-title { font-size: 28px; } }
+@media (min-width: 900px) { html.embedded .db-inner { max-width: 1320px; padding-left: 40px; padding-right: 40px; } }
+@media (max-width: 768px) { html.embedded .view-title { font-size: 26px; } }
 </style>
 </head>
 <body>

@@ -13,7 +13,7 @@ import { ACTIVE_STAGES, closing } from "./lead";
 import type { BoardLead, UpdateInput } from "./board";
 import { globalMetrics, globalRow, krwOf, type GlobalRow, type planGlobalImport } from "./global";
 
-export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean };
+export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean; krwRate?: number | null };
 
 const jakartaDay = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const json = (v: unknown) => v as Prisma.InputJsonValue;
@@ -30,11 +30,15 @@ const ORDER: Record<ListQuery["sort"], Prisma.SalesDealOrderByWithRelationInput[
 const TEXT_SEARCH = ["org", "segment", "picName"] as const;
 const CONTACT_SEARCH = ["contactName", "contactEmail"] as const;
 
+/** Active leads that still need a budget or a win rate. */
+const MISSING = { statusId: { in: [...ACTIVE_STAGES] }, AND: [{ OR: [{ winRate: null }, { budgetLocal: null, budgetKrw: null }] }] } satisfies Prisma.SalesDealWhereInput;
+export const countMissing = () => prisma.salesDeal.count({ where: { ...MISSING, archivedAt: null } });
+
 /** Contacts are searched only for editors: a viewer could otherwise probe who a deal's contact is. */
 function listWhere(q: ListQuery, withContacts: boolean): Prisma.SalesDealWhereInput {
   const fields = withContacts ? [...TEXT_SEARCH, ...CONTACT_SEARCH] : TEXT_SEARCH;
   return {
-    pipeline: q.pipeline,
+    ...(q.miss ? MISSING : { pipeline: q.pipeline }),
     ...(q.archived ? {} : { archivedAt: null }),
     ...(q.status ? { statusId: q.status } : {}),
     ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
@@ -52,7 +56,7 @@ export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<
     }),
     prisma.salesDeal.count({ where }),
   ]);
-  return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), archived: !!r.archivedAt })), total };
+  return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), krwRate: r.krwRate, archived: !!r.archivedAt })), total };
 }
 
 /**
@@ -148,8 +152,8 @@ export async function suggestionValues() {
 }
 
 export async function getDeal(id: string) {
-  const r = await prisma.salesDeal.findUnique({ where: { id }, include: { events: { orderBy: { at: "desc" }, take: 50 } } });
-  return r && { deal: { ...toDeal(r as StoredDeal), archived: !!r.archivedAt }, row: r, events: r.events };
+  const r = await prisma.salesDeal.findUnique({ where: { id }, include: { events: { orderBy: { at: "desc" }, take: 50 }, updates: { orderBy: { at: "desc" } } } });
+  return r && { deal: { ...toDeal(r as StoredDeal), archived: !!r.archivedAt }, row: r, events: r.events, updates: r.updates };
 }
 
 export const countDeals = () => prisma.salesDeal.count();
@@ -188,7 +192,7 @@ export async function updateDeal(id: string, input: FormDeal, version: string, b
     if (before.updatedAt.toISOString() !== version) return "conflict";
     const prev = { ...before, global: globalOf(before) } as unknown as DealRow;
     const typed = globalOf(global ?? {});
-    const g = d.statusId === before.statusId ? typed : { ...typed, ...closing(d.statusId, typed, todayJakarta()) };
+    const g = d.statusId === before.statusId ? typed : { ...typed, ...closing(d.statusId, typed, todayJakarta(), before.statusId) };
     const fields = changedFields(prev, { ...prev, ...d, global: g });
     if (fields.length === 0) return "unchanged";
     await tx.salesDeal.update({ where: { id }, data: { ...d, ...g, krwRate: g.budgetLocal === null ? null : g.budgetLocal !== before.budgetLocal ? rate : before.krwRate, peakRank: nextPeak(before.peakRank, d.statusId),
@@ -209,7 +213,7 @@ export async function setStatus(id: string, statusId: string, by: string, dropRe
     const before = await tx.salesDeal.findUnique({ where: { id } });
     if (!before) return "missing";
     if (before.statusId === statusId) return "unchanged";
-    await tx.salesDeal.update({ where: { id }, data: { statusId, ...closing(statusId, { winRate: before.winRate, endOn: before.endOn, dropReason: dropReason || before.dropReason }, todayJakarta()),
+    await tx.salesDeal.update({ where: { id }, data: { statusId, ...closing(statusId, { winRate: before.winRate, endOn: before.endOn, dropReason: dropReason || before.dropReason }, todayJakarta(), before.statusId),
       peakRank: nextPeak(before.peakRank, statusId), updatedBy: by } });
     await tx.salesEvent.create({ data: { dealId: id, by, kind: "status", fromStatus: before.statusId, toStatus: statusId } });
     return "ok";
@@ -274,7 +278,7 @@ export async function applyImport(importId: string, rows: DealRow[], by: string)
       const before = await tx.salesDeal.findUniqueOrThrow({ where: { id: u.id } });
       const status = u.fields.includes("statusId");
       await tx.salesDeal.update({ where: { id: u.id }, data: u.fields.length === 0 ? { poolBase: json(u.base) } : {
-        ...u.deal, ...(status ? closing(u.deal.statusId, before, today) : {}), peakRank: nextPeak(before.peakRank, u.deal.statusId),
+        ...u.deal, ...(status ? closing(u.deal.statusId, before, today, u.from) : {}), peakRank: nextPeak(before.peakRank, u.deal.statusId),
         completeness: completeness(u.deal), fillTier: fillTier(u.deal), details: json(u.deal.details), links: json(u.deal.links), poolBase: json(u.base), updatedBy: by } });
       if (u.fields.length) await tx.salesEvent.create({ data: { dealId: u.id, by, kind: "imported", fromStatus: status ? u.from : null, toStatus: status ? u.deal.statusId : null, fields: u.fields.filter((f) => f !== "statusId") } });
     }
@@ -320,7 +324,7 @@ export async function applyGlobalImport(importId: string, plan: ReturnType<typeo
   await prisma.$transaction(async (tx) => {
     for (const u of plan.updates) {
       const before = await tx.salesDeal.findUniqueOrThrow({ where: { id: u.dealId } });
-      const end = u.fromStatus !== u.toStatus ? closing(u.toStatus, { winRate: u.data.winRate ?? before.winRate, endOn: u.data.endOn ?? before.endOn, dropReason: before.dropReason }, todayJakarta()) : {};
+      const end = u.fromStatus !== u.toStatus ? closing(u.toStatus, { winRate: u.data.winRate ?? before.winRate, endOn: u.data.endOn ?? before.endOn, dropReason: before.dropReason }, todayJakarta(), u.fromStatus) : {};
       await tx.salesDeal.update({ where: { id: u.dealId }, data: { ...u.data, statusId: u.toStatus, ...end, peakRank: u.peakRank, hqBase: json(u.base), updatedBy: by } });
       if (u.fromStatus === u.toStatus && Object.keys(u.data).length === 0) continue;   // nothing changed: no line in the history
       await tx.salesEvent.create({ data: { dealId: u.dealId, by, kind: "global",
@@ -361,6 +365,9 @@ export async function boardLeads(rate: number | null): Promise<BoardLead[]> {
     last: r.updates[0] ? { onDay: r.updates[0].onDay, channel: r.updates[0].channel, text: r.updates[0].text } : null,
   }));
 }
+
+/** The weekly save before today, for "since last week" on Home. */
+export const lastSnapshot = (today: string) => prisma.salesSnapshot.findFirst({ where: { day: { lt: today } }, orderBy: { day: "desc" } });
 
 /** One update: a new line in the activity, the next step and date, and the win rate when given. A prospect is contacted now (00_MQL). */
 export async function addUpdate(id: string, u: UpdateInput, by: string): Promise<"ok" | "missing"> {

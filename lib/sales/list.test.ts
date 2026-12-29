@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { PAGE_SIZE, PER_PAGE, listHref, pageItems, parseListQuery, summaryFromGroups } from "./list";
 
 test("the list query from the URL: unknown values fall back, the page is at least 1", () => {
-  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });   // most complete first by default
+  assert.deepEqual(parseListQuery({}), { pipeline: "clients", q: "", status: "", sort: "complete", page: 1, archived: false, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "", miss: false });   // most complete first by default
   assert.deepEqual(parseListQuery({ p: "rfps", q: "  Bank   Contoh ", status: "won", sort: "recent", page: "3", archived: "1" }),
-    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "" });
+    { pipeline: "rfps", q: "Bank Contoh", status: "won", sort: "recent", page: 3, archived: true, view: "followups", mine: false, per: 10, gsort: "budget", period: "year", kind: "", due: "", miss: false });
   assert.equal(parseListQuery({ sort: "org" }).sort, "org");
   assert.deepEqual(parseListQuery({ p: "x", status: "nope", sort: "?", page: "-2" }), parseListQuery({}));
   assert.equal(parseListQuery({ page: "abc" }).page, 1);

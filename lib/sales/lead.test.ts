@@ -28,3 +28,7 @@ test("closing a lead: won is 100%, an end date is set once, a drop reason only s
   assert.deepEqual(closing("drop", { winRate: 30, endOn: "2026-12-01", dropReason: "budget" }, "2026-12-28"), { winRate: 30, endOn: "2026-12-01", dropReason: "budget" });
   assert.deepEqual(closing("meeting", { winRate: 30, endOn: null, dropReason: "budget" }, "2026-12-28"), { winRate: 30, endOn: null, dropReason: "" });
 });
+test("reopening a closed lead takes back what closing set", () => {
+  assert.deepEqual(closing("proposal", { winRate: 100, endOn: "2026-12-20", dropReason: "" }, "2026-12-28", "won"), { winRate: null, endOn: null, dropReason: "" });
+  assert.deepEqual(closing("meeting", { winRate: 30, endOn: "2026-12-20", dropReason: "budget" }, "2026-12-28", "drop"), { winRate: 30, endOn: null, dropReason: "" });
+});

@@ -6,6 +6,7 @@
 // Search, filter and page live in the URL (lib/sales/list.ts): the database
 // returns one page of rows, and the cards are counted there (GROUP BY).
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { hiddenTabs } from "@/lib/settings";
 import { Header } from "@/components/Header";
@@ -15,18 +16,19 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
-import { type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
+import { PIPELINES, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
 import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
-import { globalReport, lastApplied, outreachContacted, pipelineStats, boardLeads, planList, repliedOutreach, searchDeals, type SalesDealView } from "@/lib/sales/store";
+import { globalReport, lastApplied, outreachContacted, pipelineStats, boardLeads, countMissing, lastSnapshot, planList, repliedOutreach, searchDeals, type SalesDealView } from "@/lib/sales/store";
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
 import { HqView, type HqData } from "./HqView";
 import { krwRate, salesCards, salesLeader, salesTabs, salesTargets, salesUploadEvery, salesWeekends } from "@/lib/settings";
 import { freshness } from "@/lib/sales/freshness";
 import type { SalesCard } from "@/lib/sales/prefs";
-import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, visibleTabs, type SalesTab } from "@/lib/sales/tabs";
+import { canSeeTab, homeOf, tabLabel, tabOf, tabQuery, navTabs, type SalesTab } from "@/lib/sales/tabs";
 import { GlobalView } from "./GlobalView";
 import { PlanView } from "./PlanView";
+import { HomeView } from "./HomeView";
 import { FollowupsView } from "./FollowupsView";
 import { UpdateScope } from "./UpdateScope";
 import type { BoardLead } from "@/lib/sales/board";
@@ -37,7 +39,7 @@ import { todayJakarta } from "@/lib/sales/week";
 import { STATUSES, completenessTotal } from "@/lib/sales/deals";
 import { Cols, Hero, Person, Reach } from "@/components/Hero";
 import { Pager } from "./Pager";
-import { statusName, statusOptions } from "./shared";
+import { pipelineNames, statusName, statusOptions } from "./shared";
 
 export const dynamic = "force-dynamic";
 
@@ -52,10 +54,11 @@ const COLUMNS: Record<PipelineKind, string[]> = {
   partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
   rfps: ["segment", "grant", "timeline", "nextSteps", "proposal"],
 };
-const TOP = 10;
+const TOP = 10;   // rows shown in the segment and PIC counts
+const CLEAR = { q: "", status: "", kind: "", due: "", miss: false, page: 1, archived: false } as const;   // another list starts without the filters of this one
 const TAB_KEY: Record<SalesTab, Key> = {
-  followups: "sales.view.followups", contacts: "sales.view.contacts", clients: "sales.p.clients", partners: "sales.p.partners", rfps: "sales.p.rfps", global: "sales.view.global",
-};   // rows shown in the segment and PIC counts
+  home: "sales.view.home", followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
+};
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -67,10 +70,12 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const [{ tabs }, cards, { targets }, every, { on: weekends }] = await Promise.all([salesTabs(), salesCards(), salesTargets(), salesUploadEvery(), salesWeekends()]);
   // /sales with no view opens the first tab this person may see (members order
   // them in /sales/settings and choose which ones HQ's viewers see)
-  const home = homeOf(tabs, editor);
+  // on a phone that is Follow-ups: who to call matters more there than the figures
+  const phone = /Mobile|Android|iPhone/i.test((await headers()).get("user-agent") ?? "");
+  const home = phone && canSeeTab(tabs, "followups", editor) ? "followups" : homeOf(tabs, editor);
   const asked = parseListQuery(sp);
   const parsed = typeof sp.view === "string" && canSeeTab(tabs, tabOf(asked), editor) ? asked : { ...asked, ...(home ? tabQuery(home) : {}) };
-  const q: ListQuery = editor ? parsed : { ...parsed, archived: false };
+  const q: ListQuery = editor ? parsed : { ...parsed, archived: false, miss: false };
   if (q.view === "plan" && !editor) notFound();   // setting dates and owners is for members
   if (!home) return <NoTabs lang={lang} user={user} t={t} />;   // every tab is members-only
   const canMine = editor;   // PICs are members, so only they have "my leads"
@@ -79,10 +84,12 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   let stats: Stats | null = null;
   let list: { deals: SalesDealView[]; total: number } = { deals: [], total: 0 };
   let failed = false;
+  let missing = 0;   // active leads without a budget or a win rate
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
   let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
+  let figures: { leads: BoardLead[]; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
   let board: { leads: BoardLead[]; mine: boolean } | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
@@ -90,7 +97,12 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   if (hasDashboardDb()) {
     try {
       source = await lastApplied();   // the latest upload, shown on every tab
-      if (q.view === "followups") {
+      if (editor && (q.view === "pool" || q.view === "global")) missing = await countMissing();
+      if (q.view === "home") {
+        const [s0, leads, before] = await Promise.all([pipelineStats(q.pipeline), krwRate().then((r) => boardLeads(r.rate)), lastSnapshot(today)]);
+        stats = s0;
+        figures = { leads, before };
+      } else if (q.view === "followups") {
         const [s0, leads, leader] = await Promise.all([pipelineStats(q.pipeline), krwRate().then((r) => boardLeads(r.rate)), salesLeader()]);
         stats = s0;
         // the team lead opens on everyone's follow-ups, a sales owner on their own
@@ -153,23 +165,36 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           {!hasDashboardDb() ? <p className="card-sub">{t("sales.noDb")}</p>
             : failed || !stats ? <p className="alert" role="alert">{t("sales.loadError")}</p>
             : <>
-                <nav className="subtabs" aria-label={t("sales.views")}>
-                  {visibleTabs(tabs, editor).map((tab) => {
+                <div className="sx-top"><nav className="subtabs" aria-label={t("sales.views")}>
+                  {navTabs(tabs, editor).map((tab) => {
                     const to = tabQuery(tab);
-                    const here = (q.view === to.view || (q.view === "plan" && to.view === "followups")) && (to.view !== "pool" || q.pipeline === to.pipeline);
+                    // the plan belongs to Follow-ups, and the Global report to Accounts when it has no tab of its own
+                    const here = q.view === to.view || (q.view === "plan" && to.view === "followups") || (q.view === "global" && tab === "accounts" && !navTabs(tabs, editor).includes("global"));
                     const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
                     return (
-                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", due: "", page: 1, archived: false })} aria-current={here ? "page" : undefined}>
-                        {label}{to.pipeline && <> <span className="muted">{fmtInt(stats!.perPipeline[to.pipeline] ?? 0)}</span></>}
+                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", due: "", miss: false, page: 1, archived: false })} aria-current={here ? "page" : undefined}>
+                        {label}
                       </a>
                     );
                   })}
-                  {editor && <span className="subtab-tool">
+                  </nav>
+                  {editor && <span className="sx-tools">
                     <Link href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>
-                    <Link className="sx-new" href="/sales/new">{t("sales.newLead")}</Link>
+                    <Link className="sx-new" href={`/sales/new${q.view === "pool" && !q.miss ? `?p=${q.pipeline}` : ""}`}>{t("sales.newLead")}</Link>
                   </span>}
-                </nav>
-                {board ? <FollowupsView leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
+                </div>
+                {(q.view === "pool" || q.view === "global") && canSeeTab(tabs, "accounts", editor) && (
+                  <nav className="sx-filters sx-lists" aria-label={t("sales.acc.lists")}>
+                    {PIPELINES.map((p) => (
+                      <Link key={p} href={listHref(q, { ...CLEAR, view: "pool", pipeline: p })} aria-current={q.view === "pool" && !q.miss && q.pipeline === p ? "page" : undefined}>
+                        {pipelineNames(t)[p]} {fmtInt(stats.perPipeline[p] ?? 0)}</Link>
+                    ))}
+                    {editor && <Link href={listHref(q, { ...CLEAR, view: "pool", miss: true })} aria-current={q.miss ? "page" : undefined}>{t("sales.acc.need")} {fmtInt(missing)}</Link>}
+                    {canSeeTab(tabs, "global", editor) && <Link href={listHref(q, { ...CLEAR, view: "global" })} aria-current={q.view === "global" ? "page" : undefined}>{tabLabel(tabs, "global", lang) ?? t("sales.view.global")}</Link>}
+                  </nav>
+                )}
+                {figures ? <HomeView leads={figures.leads} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
+                : board ? <FollowupsView leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
                 : contacts ? <ContactsView weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
                     saved: typeof sp.saved === "string" && /^(none|\d{4}-\d{2}-\d{2})$/.test(sp.saved) ? sp.saved : undefined,
@@ -179,9 +204,10 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />
                 : global ? <GlobalView title={title} sub={asOf} note={<>{note}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
-                <PipelineHero q={q} stats={stats} hidden={cards} editor={editor} title={title} sub={asOf} note={note} t={t} lang={lang} />
+                {q.miss ? <Hero title={t("sales.acc.need")} sub={<p className="card-sub">{t(missing > 0 ? "sales.acc.needSub" : "sales.acc.needNone")}</p>} note={note} />
+                  : <PipelineHero q={q} stats={stats} hidden={cards} editor={editor} title={pipelineNames(t)[q.pipeline]} sub={asOf} note={note} t={t} lang={lang} />}
                 <DealsCard q={q} list={list} editor={editor} t={t} lang={lang} />
-                <Breakdown q={q} stats={stats} hidden={cards} t={t} />
+                {!q.miss && <Breakdown q={q} stats={stats} hidden={cards} t={t} />}
                 </>}
               </>}
         </UpdateScope></div>
@@ -235,7 +261,6 @@ function PipelineHero({ q, stats, hidden, editor, title, sub, note, t, lang }: {
   return (
     <Hero title={title} sub={sub} note={note} facts={on("pool.kpis") ? facts : undefined} tools={editor && <>
       <Link className="chip-link" href={listHref(q, { archived: !q.archived, page: 1 })}>{t(q.archived ? "sales.hideArchived" : "sales.showArchived")}</Link>
-      <Link className="btn btn-inline" href={`/sales/new?p=${q.pipeline}`}>{t("sales.add")}</Link>
     </>}>
       {on("pool.status") && <Cols kind="stages" label={t("sales.byStatus")} items={stages.map((x) => ({
         id: x.id, value: fmtInt(n(x.id)), label: statusName(t, x.id), fill: n(x.id) / max, tone: x.outcome === "won" ? "won" as const : undefined,
@@ -291,6 +316,8 @@ function DealsCard({ q, list, editor, t, lang }: { q: ListQuery; list: { deals: 
         </div></div>
 
         <form className="sales-search" role="search" method="get">
+          <input type="hidden" name="view" value="pool" />
+          {q.miss && <input type="hidden" name="miss" value="1" />}
           {q.pipeline !== "clients" && <input type="hidden" name="p" value={q.pipeline} />}
           {q.archived && <input type="hidden" name="archived" value="1" />}
           <label className="field sales-q">

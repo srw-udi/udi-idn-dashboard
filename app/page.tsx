@@ -28,7 +28,12 @@ import { addTask, markTask } from "@/app/task-actions";
 import { regenerateAdvice } from "@/app/advice-actions";
 import { PendingButton } from "@/components/PendingButton";
 import { dayWord } from "@/lib/kpi/snapshots";
-import { FunnelBars, SessionBars } from "@/components/Charts";
+import { SessionBars } from "@/components/Charts";
+import { LearnerFlow } from "@/components/LearnerFlow";
+import { Switch, type SwitchItem } from "@/components/Switch";
+import { LinkWait } from "@/components/PendingLink";
+import { Suspense } from "react";
+import Link from "next/link";
 import { lastTwoFull } from "@/lib/kpi/insight";
 import { COHORT_STAGES, cohortMatches, cohortSince, toWeeks, type CohortRow } from "@/lib/kpi/cohort";
 import type { Combined, Issue } from "@/lib/kpi/combine";
@@ -55,33 +60,36 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
   const aiOutcome = (AI_OUTCOMES as readonly string[]).includes(ai ?? "") ? (ai as AiOutcome) : null;
   const view: View = VIEWS.includes(v as View) ? (v as View) : "overview";
   const user = await requireRole("view");
-  const hidden = await hiddenTabs();
+  const [hidden, lang] = await Promise.all([hiddenTabs(), getLang()]);
   if (hidden.includes("kpi")) redirect(homeHref(hidden, (await topTabs()).order));   // Action AI hidden in /admin
-  const lang = await getLang();
   const t = translator(lang);
-
-  let run: Run | null = null;
-  let failed = false;
-  try {
-    run = await latestRun();
-  } catch (e) {
-    console.error("kpi: load failed", e);
-    failed = true;
-  }
-
   return (
     <>
       <Header lang={lang} user={user} />
       <main className="db-main fresh">
         <div className="db-inner">
-          {failed ? <p className="alert" role="alert">{t("kpi.loadError")}</p>
-            : !run ? <p className="card-sub">{t("kpi.noData")}</p>
-            : <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run, user)), aiOutcome } : null}
-                links={view === "overview" ? await campaignLinks() : null} tracked={view === "overview" ? (await trackedCampaignCodes()).codes : []} />}
+          <Suspense fallback={<Waiting t={t} />}><Loaded user={user} view={view} aiOutcome={aiOutcome} t={t} lang={lang} /></Suspense>
         </div>
       </main>
     </>
   );
+}
+
+/** The frame while the figures load. The line shows after a second: only the first view after a new Slack post waits that long. */
+function Waiting({ t }: { t: T }) {
+  return <div className="wait" role="status"><i /><i /><i /><p>{t("kpi.waiting")}</p></div>;
+}
+
+async function Loaded({ user, view, aiOutcome, t, lang }: { user: Viewer; view: View; aiOutcome: AiOutcome | null; t: T; lang: Lang }) {
+  const overview = view === "overview";
+  const [run, links, tracked] = await Promise.all([
+    latestRun().catch((e) => { console.error("kpi: load failed", e); return "failed" as const; }),
+    overview ? campaignLinks() : null,
+    overview ? trackedCampaignCodes().then((r) => r.codes) : [],
+  ]);
+  if (run === "failed") return <p className="alert" role="alert">{t("kpi.loadError")}</p>;
+  if (!run) return <p className="card-sub">{t("kpi.noData")}</p>;
+  return <Figures run={run} t={t} lang={lang} view={view} team={view === "actions" ? { ...(await teamData(run, user)), aiOutcome } : null} links={links} tracked={tracked} />;
 }
 
 /** The AI suggestions and team tasks, read only for the Next actions view. Either failing leaves the rest of the page. */
@@ -176,6 +184,28 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       })
     : null;
 
+  // The stream per group: the internship campaign first (the team's headline), everyone, then each tracked link.
+  type Funnel = ReturnType<typeof funnelOf>;
+  const flow = (id: string, label: string, f: Funnel, note: string | null, opts: { code?: string; feet?: (string | undefined)[] } = {}) => {
+    const done = f.stages[4];
+    return { id, label, f, code: opts.code, node: (
+      <LearnerFlow title={t("flow.title", { c: done.count, n: f.stages[0].count, p: `${done.per100}%` })} note={note}
+        stages={f.stages.map((s, i) => ({ ...s, foot: opts.feet?.[i] }))} steps={f.steps} bigLabel={t("flag.big")} />
+    ) };
+  };
+  const flows = view !== "overview" ? [] : [
+    ...(campFunnel ? [flow("camp", t("flow.camp"), campFunnel,
+      `${t("flow.campNote", { date: campDate })} ${campJoin !== null ? t("flow.campPeriod", { s: fmtInt(campStart), c: fmtInt(campDone) }) : ""}`)] : []),
+    flow("all", t("flow.all"), { stages: funnelStages, steps: funnelSteps }, t("flow.allNote", { lp: fmtInt(c.signups.launchpad), lg: fmtInt(c.signups.legacy) }),
+      { feet: [delta("join"), delta("start"), undefined, undefined, delta("complete"), undefined] }),
+    ...(linkFunnels ?? []).flatMap(({ code, link, funnel }) => link && funnel
+      ? [flow(`link:${code}`, link.label ?? code, funnel, t("link.totals", { opens: fmtInt(link.totals.opens), accounts: fmtInt(link.totals.accounts), joined: fmtInt(link.totals.joined) }), { code })] : []),
+  ];
+  // Why a campaign is not in the table
+  const linkNotes = !links || (links.state === "ok" && tracked.length === 0) ? []
+    : !linkFunnels ? [t(links.state === "off" ? "link.off" : links.state === "failed" ? "link.failed" : "funnel.campNone", { date: campDate })]
+    : linkFunnels.filter((x) => !x.funnel).map(({ code, link }) => (link ? `${link.label ?? code}: ${t("link.empty")}` : t("link.unknown", { code })));
+
   // Platform split: Launchpad live vs Legacy LMS (fixed, people only on Legacy).
   const lp = q.launchpad, lg = LEGACY.quality;
   const pf = [
@@ -192,78 +222,53 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
     <>
       <nav className="subtabs" aria-label={t("view.label")}>
         {VIEWS.map((v) => (
-          <a key={v} href={v === "overview" ? "?" : `?view=${v}`} aria-current={view === v ? "page" : undefined}>
-            {t(`view.${v}` as Key)}{v === "actions" && actions.length > 0 && <span className="count">{actions.length}</span>}
-          </a>
+          <Link key={v} href={v === "overview" ? "/" : `/?view=${v}`} aria-current={view === v ? "page" : undefined}>
+            {t(`view.${v}` as Key)}{v === "actions" && actions.length > 0 && <span className="count">{actions.length}</span>}<LinkWait />
+          </Link>
         ))}
       </nav>
 
       {view === "overview" && <>
-      {/* 1. Are we on track? */}
-      <Hero title={campJoin === null ? t("hero.campaignNone") : t("hero.campaign", { date: campDate, n: fmtInt(campJoin) })} sub={<>
-        {campJoin !== null && <p className="mast-lead"><span>{t("hero.campaignLead", { s: fmtInt(campStart), c: fmtInt(campDone) })}</span></p>}
-        <p className="mast-lead is-small">{asOf}</p>
-      </>} tools={actions.length > 0 && <a className="btn btn-inline" href="?view=actions">{t("hero.actionsLink", { n: actions.length })}</a>}>
-        <p className="mast-cap">{t("hero.allCap")}</p>
-        <Cols kind="stages" label={t("hero.allCap")} items={stageDefs.map((d, i) => ({
-          id: d.st, value: funnelStages[i].count, label: funnelStages[i].name, fill: funnelStages[i].per100 / 100, tip: d.tip,
-          foot: d.st === "signups" ? <>{t("card.foot.signups", { lp: fmtInt(c.signups.launchpad), lg: fmtInt(c.signups.legacy) })}<br />{delta("join")}</>
-            : d.st === "starters" ? <>{t("card.foot.started", { n: fmtInt(R - (c.starters.total ?? 0)) })}<br />{delta("start")}</>
-            : d.st === "completers" ? <>{t("kpi.completionRate", { p: fmtPct(k.completionRate), q: fmtPct(k.completionOfStarters) })}<br />{delta("complete")}</>
-            : t("hero.ofSignups", { p: `${funnelStages[i].per100}%` }),
-        }))} />
-      </Hero>
+      {/* 1. Where the learners are, and where they stop: one stream, for everyone or one campaign */}
+      <Switch label={t("flow.pick")} className="flow-switch" items={flows.map((f): SwitchItem => ({ id: f.id, label: f.label, node: f.node }))} />
+      <p className="flow-asof">{asOf}</p>
 
-      {trend && <WeekProgress part="summary" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} />}
+      <div className="hm-two ov-two">
+        {trend ? <WeekProgress part="summary" rows={trend} cohorts={fullWeeks} day={day} t={t} lang={lang} /> : <div />}
+        {actions.length > 0 && <section className="hm-block">
+          <header><h2>{t("actions.title")}</h2><p>{t("ov.nextSub")}</p></header>
+          <ol className="ov-next">{actions.slice(0, 3).map((a) => (
+            <li key={a.id}><b>{fmtInt(a.n)}</b><div><h3>{t(`act.${a.id}.title` as Key)}</h3><p>{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div></li>
+          ))}</ol>
+          <Link className="hm-all" href="/?view=actions">{t("hero.actionsLink", { n: actions.length })}<LinkWait /></Link>
+        </section>}
+      </div>
 
-
-      <section className="db-section db-grid">
-        <article className="db-card col-6">
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("chart.funnel.title")} · {t("funnel.all")}</h2>
-            <p className="card-sub">{t("chart.funnel.sub")}</p>
-          </div></div>
-          <FunnelBars stages={funnelStages} steps={funnelSteps} bigLabel={t("flag.big")} />
-        </article>
-        <article className="db-card col-6">
-          <div className="card-head"><div>
-            <h2 className="card-title">{t("chart.funnel.title")} · {t("funnel.camp", { date: campDate })}</h2>
-            <p className="card-sub">{t(campFunnel ? "funnel.campSub" : "funnel.campNone", { date: campDate })}</p>
-          </div></div>
-          {campFunnel && <FunnelBars stages={campFunnel.stages} steps={campFunnel.steps} bigLabel={t("flag.big")} />}
-        </article>
-      </section>
-
-      {links && (links.state !== "ok" || tracked.length > 0) && (
-        <section className="db-section db-grid">
-          {linkFunnels ? linkFunnels.map(({ code, link, funnel }) => (
-            <article className="db-card col-6" key={code}>
-              <div className="card-head"><div>
-                <h2 className="card-title">{t("chart.funnel.title")} · {link?.label ?? code} <span className="chip plain">{code}</span>{link && link.programs.length > 1 && <> <span className="chip plain">{t("camp.pick.multi", { n: link.programs.length })}</span></>}</h2>
-                <p className="card-sub">{!link ? t("link.unknown", { code }) : t("link.sub", { code })}</p>
-                {link && <p className="card-note">{t("link.totals", { opens: fmtInt(link.totals.opens), accounts: fmtInt(link.totals.accounts), joined: fmtInt(link.totals.joined) })}</p>}
-              </div></div>
-              {link && (funnel ? <FunnelBars stages={funnel.stages} steps={funnel.steps} bigLabel={t("flag.big")} />
-                : <p className="card-sub">{t("link.empty")}</p>)}
-            </article>
-          )) : (
-            <article className="db-card col-12">
-              <h2 className="card-title">{t("link.title")}</h2>
-              <p className="card-sub">{t(links.state === "off" ? "link.off" : links.state === "failed" ? "link.failed" : "funnel.campNone", { date: campDate })}</p>
-            </article>
-          )}
+      {/* 2. The campaigns beside each other */}
+      {flows.length > 1 && (
+        <section className="ov-block">
+          <header><h2>{t("cmp.title")}</h2><p>{t("cmp.sub")}</p></header>
+          <div className="table-wrap">
+            <table className="cmp">
+              <thead><tr><th>{t("cmp.group")}</th>{flows[0].f.stages.slice(0, 5).map((s) => <th key={s.name}>{s.name}</th>)}</tr></thead>
+              <tbody>{flows.map((x) => (
+                <tr key={x.id}>
+                  <th scope="row">{x.label}{x.code && <small>{x.code}</small>}</th>
+                  {x.f.stages.slice(0, 5).map((s, i) => (
+                    <td key={s.name} data-label={s.name}>{i === 0 ? <b>{s.count}</b> : <><b>{s.per100}%</b><small>{s.count}</small><span className="cmp-bar" aria-hidden="true"><i style={{ width: `${s.per100}%` }} /></span></>}</td>
+                  ))}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
         </section>
       )}
+      {linkNotes.length > 0 && <ul className="link-notes">{linkNotes.map((x) => <li key={x}>{x}</li>)}</ul>}
 
       {fullWeeks.length > 1 && (
-        <section className="db-section">
-          <article className="db-card">
-            <div className="card-head"><div>
-              <h2 className="card-title">{t("ftrend.title")}</h2>
-              <p className="card-sub">{t("ftrend.sub", { n: fullWeeks.length })}</p>
-            </div></div>
-            <FunnelTrend panels={ftPanels} weekOf={t("trend.weekOf")} />
-          </article>
+        <section className="ov-block">
+          <header><h2>{t("ftrend.title")}</h2><p>{t("ftrend.sub", { n: fullWeeks.length })}</p></header>
+          <FunnelTrend panels={ftPanels} weekOf={t("trend.weekOf")} />
         </section>
       )}
       </>}
@@ -432,23 +437,17 @@ function Figures({ run, t, lang, view, team, links, tracked }: { run: Run; t: T;
       </>}
 
       {view === "actions" && <>
-      <Hero title={t("actions.title")} sub={<><p className="mast-lead">{t("actions.sub")}</p><p className="mast-lead is-small">{asOf}</p></>} />
+      <Hero title={t("actions.title")} sub={<p className="mast-lead is-small">{asOf}</p>} />
       {/* 6. Next actions: the AI read, all time and the internship campaign, the campaign links chosen in /admin, then the team's tasks */}
       {team && <AiSummary advice={team.advice} state={!team.aiOn ? "off" : run.source === "live" ? "waiting" : "datalabs"} admin={team.isAdmin} outcome={team.aiOutcome ?? null} t={t} lang={lang} />}
-      <section className="db-section db-grid">
-        <ActionList scope="all" title={`${t("actions.title")} · ${t("funnel.all")}`} sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} lang={lang} team={team} />
-        {campIssues
-          ? <ActionList scope="camp" title={`${t("actions.title")} · ${t("funnel.camp", { date: campDate })}`} sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} lang={lang} team={team} />
-          : <article className="db-card col-6"><h2 className="card-title">{t("funnel.camp", { date: campDate })}</h2><p className="card-sub">{t("funnel.campNone", { date: campDate })}</p></article>}
-      </section>
-      {team && team.links.length > 0 && (
-        <section className="db-section db-grid">
-          {team.links.map((l) => (
-            <ActionList key={l.code} scope={`link:${l.code}`} title={`${t("actions.title")} · ${l.label ?? l.code}`} sub={t("actions.linkSub", { code: l.code })}
-              actions={l.scope.actions} cert={l.scope.issues.cert} t={t} lang={lang} team={team} />
-          ))}
-        </section>
-      )}
+      <Switch label={t("flow.pick")} className="act-switch" items={[
+        { id: "all", label: t("flow.all"), count: actions.length, node: <ActionList scope="all" sub={t("actions.sub")} actions={actions} cert={issues.cert} t={t} lang={lang} team={team} /> },
+        campIssues
+          ? { id: "camp", label: t("flow.camp"), count: campActions.length, node: <ActionList scope="camp" sub={t("actions.campSub", { date: campDate })} actions={campActions} cert={campIssues.cert} t={t} lang={lang} team={team} /> }
+          : { id: "camp", label: t("flow.camp"), node: <p className="card-sub">{t("funnel.campNone", { date: campDate })}</p> },
+        ...(team?.links ?? []).map((l) => ({ id: `link:${l.code}`, label: l.label ?? l.code, count: l.scope.actions.length,
+          node: <ActionList scope={`link:${l.code}`} sub={t("actions.linkSub", { code: l.code })} actions={l.scope.actions} cert={l.scope.issues.cert} t={t} lang={lang} team={team} /> })),
+      ]} />
       {team && <TaskList team={team} t={t} lang={lang} />}
 
       </>}
@@ -498,10 +497,9 @@ function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[];
     </section>
   );
   return (
-    <section className="db-section">
-      <article className="db-card">
-        <h2 className="card-title">{t("week.title")}</h2>
-        <p className="card-sub">{t("week.sub", { now: spanLabel(w.now.from, w.now.to, lang), prev: spanLabel(w.prev.from, w.prev.to, lang) })}</p>
+    <section className="hm-block">
+        <header><h2>{t("week.title")}</h2>
+        <p>{t("week.sub", { now: spanLabel(w.now.from, w.now.to, lang), prev: spanLabel(w.prev.from, w.prev.to, lang) })}</p></header>
         <div className="week-nums">
           {KINDS.map(([k, label]) => {
             const ch = change(w.n[k].now, w.n[k].prev);
@@ -524,7 +522,6 @@ function WeekProgress({ rows, cohorts, day, t, lang, part }: { rows: DailyRow[];
             <li>{t("insight.cohort", { s: fmtPct(rate(cw, "starters")), c1: pp(rate(cw, "starters"), rate(cp, "starters")) })}</li>
           )}
         </ul>
-      </article>
     </section>
   );
 }
@@ -686,10 +683,10 @@ function Snapshots({ run, t }: { run: Run; t: T }) {
 /** The AI read of this Slack post's figures; without one, says the standard suggestions are shown. */
 function AiSummary({ advice, state, admin, outcome, t, lang }: { advice: StoredAdvice | null; state: "off" | "waiting" | "datalabs"; admin: boolean; outcome: AiOutcome | null; t: T; lang: Lang }) {
   return (
-    <section className="db-section">
-      <article className="db-card ai-card">
-        <div className="card-head">
-          <div><h2 className="card-title">{t("ai.title")} <span className="chip plain ai-chip">{t("ai.badge")}</span></h2></div>
+    <section className={advice ? "ai-read has-text" : "ai-read"}>
+        <div className="ai-top">
+          {advice && <h2>{t("ai.title")}</h2>}
+          {!advice && <p>{t(state === "off" ? "ai.off" : state === "waiting" ? "ai.none" : "ai.noneDatalabs")}</p>}
           {admin && state === "waiting" && (
             <form action={regenerateAdvice}>
               <PendingButton label={t(advice ? "ai.regenerate" : "ai.generate")} pendingLabel={t("ai.generating")} title={t("ai.regenerateHint")} />
@@ -697,44 +694,36 @@ function AiSummary({ advice, state, admin, outcome, t, lang }: { advice: StoredA
           )}
         </div>
         {outcome && <p className={outcome === "ready" ? "empty-ok" : "alert"} role="status">{t(`ai.outcome.${outcome}` as Key)}</p>}
-        {advice ? <>
-          <p className="ai-summary">{advice.advice.summary[lang as AdviceLang]}</p>
-          <p className="card-note">{t("ai.note", { model: advice.model, kst: utcToKst(advice.t) })}</p>
-        </> : <p className="card-sub">{t(state === "off" ? "ai.off" : state === "waiting" ? "ai.none" : "ai.noneDatalabs")}</p>}
-      </article>
+        {advice && <>
+          <p className="ai-text">{advice.advice.summary[lang as AdviceLang]}</p>
+          <p className="ai-by">{t("ai.note", { model: advice.model, kst: utcToKst(advice.t) })}</p>
+        </>}
     </section>
   );
 }
 
-function ActionList({ scope, title, sub, actions, cert, t, lang, team }: { scope: Scope; title: string; sub: string; actions: Action[]; cert: Issue; t: T; lang: Lang; team: Team | null }) {
+function ActionList({ scope, sub, actions, cert, t, lang, team }: { scope: Scope; sub: string; actions: Action[]; cert: Issue; t: T; lang: Lang; team: Team | null }) {
   return (
-    <article className="db-card col-6">
-      <div className="card-head">
-        <div><h2 className="card-title">{title}</h2><p className="card-sub">{sub}</p></div>
-        {actions.length > 0 && <p className="card-sub">{t("actions.count", { n: actions.length })}</p>}
-      </div>
+    <section className="nx">
+      <p className="nx-sub">{sub}</p>
       {actions.length === 0 ? <p className="empty-ok">{t("actions.empty")}</p> : (
-        <ol className="actions">
-          {actions.map((a, i) => {
+        <ol className="nx-list">
+          {actions.map((a) => {
             const ai = adviceText(team?.advice?.advice ?? null, scope, a.id, lang as AdviceLang);
             const todo = ai ?? t(`act.${a.id}.action` as Key);
             const task = team?.tasks ? openTaskFor(team.tasks, scope, a.id) : null;
             return (
-              <li className="act" key={a.id}>
-                <span className="act-num" aria-hidden="true">{i + 1}</span>
-                <div className="act-body">
-                  <div className="act-meta">
-                    <span className="act-subject">{t(`act.${a.id}.title` as Key)}</span>
-                    <span className={`chip st-${a.priority === "High" ? "bad" : "warn"}`}>{t(`prio.${a.priority}` as Key)}</span>
-                    <span className="chip plain">{t(`owner.${a.owner}` as Key)}</span>
-                  </div>
-                  <div className="act-cols">
-                    <div><p className="act-k">{t("act.happening")}</p><p className="act-v">{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p></div>
-                    <div className="do">
-                      <p className="act-k">{t(ai ? "act.aiSuggests" : "act.recommended")}{ai && <span className="chip plain ai-chip">{t("ai.badge")}</span>}</p>
-                      <p className="act-v">{todo}</p>
-                    </div>
-                  </div>
+              <li key={a.id}>
+                <div className="nx-num"><b>{fmtInt(a.n)}</b><span>{t("nx.stopped", { p: fmtPct(a.rate) })}</span>
+                  <span className="nx-bar" aria-hidden="true"><i style={{ width: `${Math.round(a.rate * 100)}%` }} /></span></div>
+                <div className="nx-what">
+                  <h3>{t(`act.${a.id}.title` as Key)}</h3>
+                  <p>{t(`act.${a.id}.finding` as Key, { n: fmtInt(a.n), p: fmtPct(a.rate), base: fmtInt(a.base) })}</p>
+                  <p className="nx-who"><b className={a.priority === "High" ? "is-high" : undefined}>{t(`prio.${a.priority}` as Key)}</b><span>{t(`owner.${a.owner}` as Key)}</span></p>
+                </div>
+                <div className="nx-do">
+                  <h4>{t(ai ? "act.aiSuggests" : "act.recommended")}</h4>
+                  <p>{todo}</p>
                   {task ? <p className="act-task"><span className="chip st-ok">{t("task.taken", { pic: picName(task.pic) })}</span></p>
                     : team?.canEdit && (
                     <details className="task-new">
@@ -764,7 +753,7 @@ function ActionList({ scope, title, sub, actions, cert, t, lang, team }: { scope
         </ol>
       )}
       <p className="card-note">{t("issues.cert", { n: fmtInt(cert.n), p: fmtPct(cert.rate) })}</p>
-    </article>
+    </section>
   );
 }
 

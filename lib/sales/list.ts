@@ -23,11 +23,11 @@ const MAX_Q = 100;
 export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
-/** followups = who to contact when (the first page); plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
-export const VIEWS = ["followups", "plan", "contacts", "pool", "global"] as const;
+/** home = the figures (the first page); followups = who to contact when; plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
+export const VIEWS = ["home", "followups", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string };
+export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string; miss: boolean };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -49,6 +49,7 @@ export function parseListQuery(sp: Params): ListQuery {
     period: (PERIODS as readonly string[]).includes(first(sp.period)) ? (first(sp.period) as PeriodKind) : "year",
     kind: isContactKind(first(sp.kind)) ? (first(sp.kind) as ContactKind) : "",
     due: isDue(first(sp.due)) ? first(sp.due) : "",
+    miss: first(sp.miss) === "1",
   };
 }
 
@@ -68,6 +69,7 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   if (v.period !== "year") u.set("period", v.period);
   if (v.kind) u.set("kind", v.kind);
   if (v.due) u.set("due", v.due);
+  if (v.miss) u.set("miss", "1");   // active leads without a budget or a win rate, from every list
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }

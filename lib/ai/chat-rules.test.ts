@@ -84,11 +84,10 @@ test("history kept: 5 for members and 3 for guests by default; an admin may set 
 });
 
 test("a guest's chat gets only the Sales pipelines whose list is open to guests", () => {
-  const tabs = parseSalesTabs(null);   // plan is members-only by default
+  const tabs = parseSalesTabs(null);
   assert.equal(salesScope([], tabs, false), null);
   assert.equal(salesScope(["sales"], tabs, false), null);
   assert.deepEqual(salesScope([], tabs, true), ["clients", "partners", "rfps"]);
   assert.deepEqual(salesScope(["sales"], tabs, true), []);
-  assert.deepEqual(salesScope([], { ...tabs, membersOnly: ["clients", "partners"] }, true), ["rfps"]);
-  assert.deepEqual(salesScope([], { ...tabs, membersOnly: ["clients", "partners", "rfps"] }, true), []);
+  assert.deepEqual(salesScope([], { ...tabs, membersOnly: ["accounts"] }, true), []);
 });

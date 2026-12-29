@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,   // its badge covers the sidebar's sign-out while developing
   poweredByHeader: false,
   // forbidden() in lib/session.ts renders app/forbidden.tsx with a 403.
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: "11mb" } },   // sales .xlsx upload (MAX_UPLOAD_MB)
