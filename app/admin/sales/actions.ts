@@ -3,7 +3,7 @@
 // .xlsx, checks the preview and the status mapping, then applies it. Applying
 // updates the leads already here and adds new ones; it never removes any.
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { parseWorkbook } from "@/lib/sales/parse";
 import { readXlsx } from "@/lib/sales/xlsx";
@@ -44,7 +44,7 @@ export async function applySales(fd: FormData) {
   const plan = planImport(imp.data, mapping, (await listMembers()).map((m) => m.email));
   if (plan.missing.length) return back(`import=${id}&err=unmapped`);
   await applyImport(id, plan.rows, user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect("/sales?imported=1");
 }
 
@@ -77,6 +77,6 @@ export async function applyGlobal(fd: FormData) {
   const plan = planGlobalImport(imp.data.rows, await poolForGlobal());
   if (plan.statusChanges.length && fd.get("confirm") !== "1") return back(`import=${id}&err=confirm_global`);
   await applyGlobalImport(id, plan, user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect("/sales?view=global&imported=1");
 }

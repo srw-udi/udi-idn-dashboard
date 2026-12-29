@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { prisma } from "@/lib/db";
 import { checkMemberChange, normalizeEmail } from "@/lib/access";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
@@ -15,7 +15,7 @@ import { canTranslate, translateTabName } from "@/lib/sales/translate";
 import { translator, type Key } from "@/lib/i18n";
 
 const done = (q: string) => {
-  revalidatePath("/admin");
+  refresh();
   redirect(`/admin?${q}`);
 };
 
@@ -59,13 +59,13 @@ export async function setTabHidden(formData: FormData) {
   const err = checkTabChange(hidden, tab, hide);
   if (err) return done(`err=${err}`);
   await saveHiddenTabs(toggleTab(hidden, tab, hide), actor.email);
-  revalidatePath("/", "layout");   // tab row and the draft
+  refresh();   // tab row and the draft
   done("ok=1");
 }
 
 // ---- the tab bar's order and names (sandy@ only, like showing and hiding) ----
 
-const tabsDone = (q: string) => { revalidatePath("/", "layout"); redirect(`/admin?${q}#tabs`); };
+const tabsDone = (q: string) => { refresh(); redirect(`/admin?${q}#tabs`); };
 
 async function tabOwner() {
   const actor = await requireRole("admin");
@@ -131,7 +131,7 @@ export async function saveTrackedCampaigns(formData: FormData) {
   if (links.state !== "ok") return done("err=no_links");
   const ticked = formData.getAll("code").filter((v): v is string => typeof v === "string");
   await saveTrackedCampaignCodes(pickTracked(ticked, links.list), actor.email);
-  revalidatePath("/");
+  refresh();
   done("ok=campaigns#campaigns");
 }
 

@@ -23,8 +23,7 @@ function pool(): Pool {
 export async function readOnly<T>(sql: string, params: unknown[] = []): Promise<T[]> {
   const c = await pool().connect();
   try {
-    await c.query("BEGIN TRANSACTION READ ONLY");
-    await c.query("SET LOCAL statement_timeout = '120s'");
+    await c.query("BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = '120s'");   // one round trip
     const r = await c.query(sql, params);
     await c.query("ROLLBACK");
     return r.rows as T[];

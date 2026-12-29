@@ -2,7 +2,7 @@
 // Editing deals on /sales: editors and admins (lib/access.ts). Deleting is
 // admin-only; editors archive instead. Every change lands in sales_events.
 import { redirect } from "next/navigation";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { refresh, revalidateTag } from "next/cache";
 import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
@@ -35,7 +35,7 @@ export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<Deal
   } else {
     await createDeal(parsed.deal, user.email, rate);
   }
-  revalidatePath("/sales");
+  refresh();
   redirect(`/sales${parsed.deal.pipeline === "clients" ? "" : `?p=${parsed.deal.pipeline}`}`);
 }
 
@@ -45,14 +45,14 @@ export async function changeStatus(fd: FormData) {
   const id = String(fd.get("id") ?? "");
   const statusId = String(fd.get("statusId") ?? "");
   if (hasDashboardDb() && id && isStatusId(statusId)) await setStatus(id, statusId, user.email);
-  revalidatePath("/sales");
+  refresh();
 }
 
 export async function archiveDeal(fd: FormData) {
   const user = await requireRole("edit");
   const id = String(fd.get("id") ?? "");
   if (hasDashboardDb() && id) await setArchived(id, fd.get("restore") !== "1", user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect(`/sales/${id}`);
 }
 
@@ -61,7 +61,7 @@ export async function removeDeal(fd: FormData) {
   const id = String(fd.get("id") ?? "");
   if (hasDashboardDb() && id && fd.get("confirm") === "1") {
     await deleteDeal(id);
-    revalidatePath("/sales");
+    refresh();
     redirect("/sales");
   }
   redirect(`/sales/${id}?err=confirm`);
@@ -74,7 +74,7 @@ export async function setKrwRate(fd: FormData) {
   if (!hasDashboardDb()) redirect("/sales?view=global&err=no_db");
   if (rate === null) redirect("/sales?view=global&err=rate");
   await saveKrwRate(rate, user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect("/sales?view=global&ok=rate");
 }
 
@@ -92,7 +92,7 @@ export async function scheduleLead(fd: FormData) {
   const keep = pic.startsWith("text:") ? { email: "", name: pic.slice(5) } : null;
   if (!hasDashboardDb() || !id || (day && !followUpOn) || (pic && !keep && !members.includes(pic))) redirect(`${back}${back.includes("?") ? "&" : "?"}err=schedule`);
   await setSchedule(id, followUpOn, keep ?? (pic ? { email: pic, name: memberName(pic) } : { email: "", name: "" }), user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect(back);
 }
 
@@ -105,7 +105,7 @@ export async function saveUpdate(fd: FormData): Promise<UpdateState> {
   const parsed = parseUpdate(strings(fd), todayJakarta(), (await salesWeekends()).on);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
   if (await addUpdate(String(fd.get("id") ?? ""), parsed.update, user.email) === "missing") return { ok: false, errors: [], reason: "missing" };
-  revalidatePath("/sales", "layout");
+  refresh();
   return { ok: true, nextOn: parsed.update.nextOn };
 }
 
@@ -113,6 +113,6 @@ export async function saveUpdate(fd: FormData): Promise<UpdateState> {
 export async function reloadHq() {
   await requireRole("edit");
   revalidateTag(HQ_TAG, { expire: 0 });
-  revalidatePath("/sales");
+  refresh();
   redirect("/sales?view=global&ok=reloaded");
 }
