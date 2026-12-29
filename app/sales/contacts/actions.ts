@@ -2,7 +2,7 @@
 // The contact directory: editors and admins add, edit, follow up and archive;
 // deleting for good is admin-only (lib/access.ts).
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { salesWeekends } from "@/lib/settings";
 import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
@@ -32,7 +32,7 @@ export async function saveContact(_prev: ContactFormState, fd: FormData): Promis
     id = await createContact(parsed.contact, user.email);
   }
   await syncContactEvent(id);   // after the save: a calendar error never loses it
-  revalidatePath("/sales");
+  refresh();
   redirect(`/sales/contacts/${id}?ok=1`);
 }
 
@@ -49,7 +49,7 @@ export async function followUpContact(fd: FormData) {
   if (!f.ok) redirect(list ? `${list}&err=${f.error}` : `${page}?err=${f.error}`);
   if (!(await logFollowUp(id, f.text, f.nextOn, user.email))) redirect(LIST);
   await syncContactEvent(id);
-  revalidatePath("/sales");
+  refresh();
   redirect(list ? `${list}&saved=${f.nextOn ?? "none"}` : `${page}?ok=1`);
 }
 
@@ -59,7 +59,7 @@ export async function assignOwner(fd: FormData) {
   const { id = "", owner = "", back } = strings(fd);
   const list = listOf(back) ?? LIST;
   if (hasDashboardDb() && id && (await memberEmails()).includes(owner) && (await setOwner(id, owner, user.email))) await syncContactEvent(id);
-  revalidatePath("/sales");
+  refresh();
   redirect(list);
 }
 
@@ -70,7 +70,7 @@ export async function archiveContact(fd: FormData) {
     await setContactArchived(id, fd.get("restore") !== "1", user.email);
     await syncContactEvent(id);
   }
-  revalidatePath("/sales");
+  refresh();
   redirect(`/sales/contacts/${encodeURIComponent(id)}`);
 }
 
@@ -81,7 +81,7 @@ export async function removeContact(fd: FormData) {
   // the event first: once the contact is gone nobody could take it off the calendars
   if ((await syncContactEvent(id, true)) === "failed") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=calendar`);
   await deleteContact(id);
-  revalidatePath("/sales");
+  refresh();
   redirect(LIST);
 }
 
@@ -90,7 +90,7 @@ export async function takeContacts() {
   const user = await requireRole("edit");
   if (!hasDashboardDb()) redirect(LIST);
   const n = await takeFromDeals(await memberEmails(), user.email);
-  revalidatePath("/sales");
+  refresh();
   redirect(`${LIST}&taken=${n}`);
 }
 
@@ -100,6 +100,6 @@ export async function retryContactEvent(fd: FormData) {
   const id = String(fd.get("id") ?? "");
   if (!hasDashboardDb() || !id) redirect(LIST);
   await syncContactEvent(id);
-  revalidatePath("/sales");
+  refresh();
   redirect(`/sales/contacts/${encodeURIComponent(id)}`);
 }
