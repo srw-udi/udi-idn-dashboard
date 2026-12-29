@@ -13,8 +13,8 @@ import { parseNamedTabs, type NamedTabs } from "./tab-names";
 export const DUMMY_VIEWS = ["priorities", "map", "projects", "sales", "sprint", "definitions"] as const;
 export type DummyView = (typeof DUMMY_VIEWS)[number];
 
-/** Every tab in the bar, in its order; "kpi" is the Action AI page at "/". */
-export const ALL_TABS = ["kpi", ...DUMMY_VIEWS] as const;
+/** Every tab in the bar, in its order; "kpi" is the Action AI page at "/", "non-sales" the live page next to Sales (not in the draft). */
+export const ALL_TABS = ["kpi", "priorities", "map", "projects", "sales", "non-sales", "sprint", "definitions"] as const satisfies readonly ("kpi" | "non-sales" | DummyView)[];
 export const TOGGLEABLE_TABS = ALL_TABS;
 export type ToggleableTab = (typeof ALL_TABS)[number];
 export const DEFAULT_HIDDEN: ToggleableTab[] = ["priorities", "sprint"];
@@ -49,7 +49,9 @@ export type TopTabs = NamedTabs<ToggleableTab>;
 export function parseTopTabs(raw: string | null): TopTabs {
   let j: { order?: unknown; names?: unknown; stale?: unknown } = {};
   try { j = raw ? JSON.parse(raw) : {}; } catch { j = {}; }
-  return parseNamedTabs(j, ALL_TABS);
+  // an order saved before Non-Sales existed: it goes next to Sales, not to the end
+  const order = Array.isArray(j.order) && !j.order.includes("non-sales") ? j.order.flatMap((t) => (t === "sales" ? [t, "non-sales"] : [t])) : j.order;
+  return parseNamedTabs({ ...j, order }, ALL_TABS);
 }
 
 /** The shown tabs, in the stored order (the built-in one by default). */

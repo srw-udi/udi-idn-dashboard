@@ -15,7 +15,8 @@ import { statusName } from "./shared";
 type T = ReturnType<typeof translator>;
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
-export function FollowupsView({ leads: all, today, editor, me, mine, quiet, note, t, lang }: {
+export function FollowupsView({ leads: all, empty, today, editor, me, mine, quiet, note, t, lang }: {
+  empty?: string;   // what a missing PIC or next step says (Non-Sales)
   leads: BoardLead[]; today: string; editor: boolean; me: string; mine: boolean; quiet: boolean; note: React.ReactNode; t: T; lang: Lang;
 }) {
   const open = all.filter((l) => l.statusId !== "won");
@@ -36,11 +37,11 @@ export function FollowupsView({ leads: all, today, editor, me, mine, quiet, note
       <p className="sx-due">{l.followUpOn ? <><b>{num(l.followUpOn)}</b><span>{late ? t("sales.fu.late", { n: fmtInt(daysBetween(l.followUpOn, today)) }) : wday(l.followUpOn)}</span></> : <span>{t("sales.c.noDateYet")}</span>}</p>
       <div className="sx-who">
         {editor ? <Link href={`/sales/${l.id}`}>{l.org}</Link> : <b>{l.org}</b>}
-        {!mine && <Person name={l.picName} none={t("sales.w.noPic")} />}
+        {!mine && <Person name={l.picName} none={empty ?? t("sales.w.noPic")} />}
       </div>
       <div className="sx-what">
         {editor && <p>{l.last ? t("sales.fu.last", { text: l.last.text, date: day(l.last.onDay) }) : t("sales.fu.noLast")}</p>}
-        <p className="is-next">{l.nextStep ? t("sales.fu.next", { text: l.nextStep }) : t("sales.fu.noNext")}</p>
+        <p className="is-next">{l.nextStep ? t("sales.fu.next", { text: l.nextStep }) : empty ? t("sales.fu.next", { text: empty }) : t("sales.fu.noNext")}</p>
         {!(ACTIVE_STAGES as readonly string[]).includes(l.statusId) && <span className="sx-tag is-cool">{statusName(t, l.statusId)}</span>}
       </div>
       {editor && <UpdateButton lead={updateLead(l)} label={t("sales.fu.update")} className={late || l.followUpOn === today ? "btn btn-inline" : "btn btn-inline sx-ghost"} />}

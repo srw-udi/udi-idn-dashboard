@@ -6,7 +6,8 @@ import { refresh, revalidateTag } from "next/cache";
 import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
-import { addUpdate, createDeal, deleteDeal, setArchived, setSchedule, setStatus, updateDeal } from "@/lib/sales/store";
+import { addUpdate, createDeal, deleteDeal, setArchived, setSchedule, setStatus, setTrack, trackLeads, updateDeal } from "@/lib/sales/store";
+import { isTrack, listOf, trackHref, tracksOf } from "@/lib/sales/track";
 import { DROP_REASONS } from "@/lib/sales/lead";
 import { parseUpdate, type UpdateField } from "@/lib/sales/board";
 import { memberName, planDay, todayJakarta } from "@/lib/sales/week";
@@ -37,6 +38,7 @@ export async function saveDeal(_prev: DealFormState, fd: FormData): Promise<Deal
     if (r === "missing") redirect("/sales");
   } else {
     id = await createDeal(parsed.deal, user.email, rate);
+    if (values.track === "sales") await setTrack(id, "sales", user.email);   // added on the Sales menu, so it stays there
   }
   refresh();
   redirect(`/sales/${id}`);
@@ -75,11 +77,25 @@ export async function removeDeal(fd: FormData) {
   await requireRole("admin");
   const id = String(fd.get("id") ?? "");
   if (hasDashboardDb() && id && fd.get("confirm") === "1") {
+    const list = trackHref(tracksOf(await trackLeads()).get(id) ?? "sales");
     await deleteDeal(id);
     refresh();
-    redirect("/sales");
+    redirect(list);
   }
   redirect(`/sales/${id}/edit?err=confirm`);
+}
+
+/** Moves a company to the other menu, from a list (back) or from its own page. */
+export async function convertTrack(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? ""), track = String(fd.get("track") ?? "");
+  const back = listOf(String(fd.get("back") ?? ""));
+  if (!hasDashboardDb() || !id || !isTrack(track)) redirect(back ?? "/sales");
+  await setTrack(id, track, user.email);
+  refresh();
+  if (!back) redirect(`/sales/${id}`);
+  // the list it left says what moved; moved back to the list it is shown on, there is nothing to say
+  redirect(back.split("?")[0] === trackHref(track) ? back : `${back}${back.includes("?") ? "&" : "?"}moved=${id}`);
 }
 
 /** The rupiah → KRW rate of the Global report: any member (editor or admin) may set it. */
@@ -102,7 +118,7 @@ export async function scheduleLead(fd: FormData) {
   const followUpOn = picked ? planDay(picked, (await salesWeekends()).on) : picked;
   const pic = String(fd.get("pic") ?? "").trim().toLowerCase();
   const raw = String(fd.get("back") ?? "");
-  const back = raw.startsWith("/sales") && !raw.startsWith("//") ? raw : "/sales?view=plan";   // only back to this tab
+  const back = listOf(raw) ?? "/sales?view=plan";
   const members = (await listMembers()).map((m) => m.email);
   const keep = pic.startsWith("text:") ? { email: "", name: pic.slice(5) } : null;
   if (!hasDashboardDb() || !id || (day && !followUpOn) || (pic && !keep && !members.includes(pic))) redirect(`${back}${back.includes("?") ? "&" : "?"}err=schedule`);

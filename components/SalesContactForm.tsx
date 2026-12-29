@@ -40,6 +40,7 @@ export function SalesContactForm({ values, kinds, members, L, cancel }: Props) {
           <span className="select-wrap">
             <select name="kind" defaultValue={v.kind || "revenue"}>{kinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select>
           </span>
+          <span className="field-hint">{L.kindHint}</span>
           {fieldErr("kind")}
         </label>
         <label className={cls("owner")}>

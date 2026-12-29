@@ -6,7 +6,8 @@ import { refresh } from "next/cache";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { salesWeekends } from "@/lib/settings";
 import { parseContactForm, parseFollowUp, type ContactField } from "@/lib/sales/contacts";
-import { createContact, deleteContact, logFollowUp, setContactArchived, setOwner, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
+import { listOf as trackList, trackHref } from "@/lib/sales/track";
+import { contactTrack, createContact, deleteContact, logFollowUp, setContactArchived, setOwner, takeFromDeals, updateContact } from "@/lib/sales/contact-store";
 import { syncContactEvent } from "@/lib/sales/contact-calendar";
 import { todayJakarta } from "@/lib/sales/week";
 
@@ -37,7 +38,7 @@ export async function saveContact(_prev: ContactFormState, fd: FormData): Promis
 }
 
 /** Only back to the contacts list, never to another address. */
-const listOf = (raw: string | undefined) => (raw?.startsWith("/sales?") && new URLSearchParams(raw.slice(7)).get("view") === "contacts" ? raw : null);
+const listOf = (raw: string | undefined) => { const to = trackList(raw); return to && new URLSearchParams(to.split("?")[1]).get("view") === "contacts" ? to : null; };
 
 /** From the list (back = that list) or from the contact's page. */
 export async function followUpContact(fd: FormData) {
@@ -80,18 +81,19 @@ export async function removeContact(fd: FormData) {
   if (!hasDashboardDb() || !id || fd.get("confirm") !== "1") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=confirm`);
   // the event first: once the contact is gone nobody could take it off the calendars
   if ((await syncContactEvent(id, true)) === "failed") redirect(`/sales/contacts/${encodeURIComponent(id)}?err=calendar`);
+  const list = `${trackHref(await contactTrack(id))}?view=contacts`;
   await deleteContact(id);
   refresh();
-  redirect(LIST);
+  redirect(list);
 }
 
 /** Copies the leads' contacts the directory does not have yet. Leads stay as they are. */
-export async function takeContacts() {
+export async function takeContacts(fd: FormData) {
   const user = await requireRole("edit");
   if (!hasDashboardDb()) redirect(LIST);
   const n = await takeFromDeals(await memberEmails(), user.email);
   refresh();
-  redirect(`${LIST}&taken=${n}`);
+  redirect(`${trackList(String(fd.get("back") ?? "")) === "/non-sales" ? "/non-sales?view=contacts" : LIST}&taken=${n}`);
 }
 
 /** "Put it on the calendars": after a calendar error, or for a date set before the calendar was connected. */

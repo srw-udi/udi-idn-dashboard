@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALL_TABS, DEFAULT_HIDDEN, canToggleTabs, checkTabChange, draftLang, dummyViewOf, hiddenFromEnv, homeHref, injectHiddenTabs, parseHidden, parseTopTabs, tabHref, toggleTab, visibleDummyViews, visibleTabs } from "./tabs";
+import { translator, type Key } from "./i18n";
 import { moveTab, renameTab, tabLabel } from "./tab-names";
 
 test("priorities and sprint start hidden", () => {
@@ -63,11 +64,13 @@ test("embedding adds the embed flag next to the hidden list", () => {
 });
 
 test("every tab can be shown or hidden, Action AI included", () => {
-  assert.deepEqual(ALL_TABS, ["kpi", "priorities", "map", "projects", "sales", "sprint", "definitions"]);
-  assert.deepEqual(visibleTabs(["priorities", "sprint"]), ["kpi", "map", "projects", "sales", "definitions"]);
-  assert.deepEqual(visibleTabs(["kpi", "sales"]), ["priorities", "map", "projects", "sprint", "definitions"]);
+  assert.deepEqual(ALL_TABS, ["kpi", "priorities", "map", "projects", "sales", "non-sales", "sprint", "definitions"]);
+  assert.deepEqual(visibleTabs(["priorities", "sprint"]), ["kpi", "map", "projects", "sales", "non-sales", "definitions"]);
+  assert.deepEqual(visibleTabs(["kpi", "sales"]), ["priorities", "map", "projects", "non-sales", "sprint", "definitions"]);
   assert.equal(tabHref("kpi"), "/");
   assert.equal(tabHref("sales"), "/sales");
+  assert.equal(tabHref("non-sales"), "/non-sales");
+  assert.equal(dummyViewOf("non-sales", []), null);   // a live page, not one of the draft's
 });
 
 test("hiding the last shown tab is refused; showing is always fine", () => {
@@ -89,7 +92,8 @@ test("the tab bar's order and names: stored safely, built-in until changed", () 
   assert.deepEqual(c.order, [...ALL_TABS]);
   assert.deepEqual(parseTopTabs("{oops").order, [...ALL_TABS]);
   const stored = parseTopTabs(JSON.stringify({ order: ["sales", "nope", "kpi", "sales"], names: { sales: { id: "Penjualan" } } }));
-  assert.deepEqual(stored.order, ["sales", "kpi", "priorities", "map", "projects", "sprint", "definitions"]);
+  assert.deepEqual(stored.order, ["sales", "non-sales", "kpi", "priorities", "map", "projects", "sprint", "definitions"]);   // Non-Sales joins next to Sales
+  assert.deepEqual(parseTopTabs(JSON.stringify({ order: ["non-sales", "kpi", "sales"] })).order.slice(0, 3), ["non-sales", "kpi", "sales"]);
   assert.equal(tabLabel(stored, "sales", "id"), "Penjualan");
   const moved = moveTab(c, "sales", -1);
   assert.deepEqual(moved.order.slice(2, 5), ["map", "sales", "projects"]);
@@ -101,7 +105,13 @@ test("the tab bar's order and names: stored safely, built-in until changed", () 
 test("shown tabs and home follow the stored order", () => {
   const order = moveTab(moveTab(moveTab(parseTopTabs(null), "sales", -1), "sales", -1), "sales", -1).order;   // three steps up: right after Action AI
   assert.deepEqual(order.slice(0, 4), ["kpi", "sales", "priorities", "map"]);
-  assert.deepEqual(visibleTabs(["priorities", "sprint"], order), ["kpi", "sales", "map", "projects", "definitions"]);
+  assert.deepEqual(visibleTabs(["priorities", "sprint"], order), ["kpi", "sales", "map", "projects", "non-sales", "definitions"]);
   assert.equal(homeHref(["kpi"], order), "/sales");
   assert.equal(homeHref([], ["map", ...ALL_TABS.filter((t) => t !== "map")]), "/map");
+});
+
+test("every tab has its name in the sidebar and in /admin, in all three languages", () => {
+  for (const lang of ["en", "id", "ko"] as const) for (const tab of ALL_TABS) for (const key of [tab === "kpi" ? "nav.kpi" : `tab.${tab}`, `tabs.name.${tab}`]) {
+    assert.ok(translator(lang)(key as Key), `${lang} ${key}`);
+  }
 });

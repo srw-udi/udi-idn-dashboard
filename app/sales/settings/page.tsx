@@ -28,7 +28,8 @@ const TAB_ERRORS = ["save", "no_ai", "translate"];   // the targets and upload c
 
 export default async function SalesSettingsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; bad?: string }> }) {
   const user = await requireRole("edit");
-  if ((await hiddenTabs()).includes("sales")) notFound();
+  const off = await hiddenTabs();
+  if (off.includes("sales") && off.includes("non-sales")) notFound();   // the settings are for both menus
   const lang = await getLang();
   const t = translator(lang);
   const { ok, err, bad } = await searchParams;

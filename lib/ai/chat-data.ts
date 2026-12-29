@@ -17,6 +17,8 @@ import { trendMatches, weekToDate } from "@/lib/kpi/trend";
 import { campaignLinks } from "@/lib/launchpad/api";
 import { utcToKst } from "@/lib/format";
 import { salesForAi } from "./chat-context";
+import { trackLeads } from "@/lib/sales/store";
+import { tracksOf, type Track } from "@/lib/sales/track";
 
 const funnel = (s: ActionScope) => ({
   signups: s.combined.signups.total, started: s.combined.starters.total, reachedSession2: s.combined.reachedS2.total,
@@ -29,18 +31,21 @@ const actions = (s: ActionScope) => s.actions.map((a) => ({ loss: a.id, lost: a.
  * is put in the data. `scope.pipelines` limits Sales to those pipelines (a
  * guest: the lists open to guests; none leaves Sales out); null = all.
  */
-export async function chatData(asker: string | null = null, scope: { pipelines: string[] | null } = { pipelines: null }): Promise<Record<string, unknown>> {
+export async function chatData(asker: string | null = null, scope: { pipelines: string[] | null; tracks: Track[] | null } = { pipelines: null, tracks: null }): Promise<Record<string, unknown>> {
   const missing: string[] = [];
   const quiet = <T,>(what: string) => (e: unknown): T | null => { console.error(`chat: ${what} failed`, e); missing.push(what); return null; };
 
-  const [run, links, tasks, deals] = await Promise.all([
+  const [run, links, tasks, rows] = await Promise.all([
     latestRun().catch(quiet<Awaited<ReturnType<typeof latestRun>>>("Action AI figures")),
     campaignLinks(),
     hasDashboardDb() ? listTasks().catch(quiet<Awaited<ReturnType<typeof listTasks>>>("team tasks")) : null,
     hasDashboardDb() && scope.pipelines?.length !== 0 ? prisma.salesDeal.findMany({
       where: { archivedAt: null, ...(scope.pipelines ? { pipeline: { in: scope.pipelines } } : {}) },
-      select: { pipeline: true, org: true, segment: true, statusId: true, picName: true, details: true, projectName: true, budgetLocal: true, winRate: true,
+      select: { id: true, pipeline: true, org: true, segment: true, statusId: true, picName: true, details: true, projectName: true, budgetLocal: true, winRate: true,
         followUpOn: true, endOn: true, leadCreatedOn: true, clientType: true, country: true, leadChannel: true, grantAmount: true, grantCurrency: true, peakRank: true, updatedAt: true, picEmail: true },
+    }).then(async (all) => {
+      const on = tracksOf(await trackLeads());
+      return all.flatMap(({ id, ...d }) => { const track = on.get(id); return track && (!scope.tracks || scope.tracks.includes(track)) ? [{ ...d, track }] : []; });
     }).catch(quiet<never[]>("Sales deals")) : null,
   ]);
 
@@ -70,7 +75,7 @@ export async function chatData(asker: string | null = null, scope: { pipelines: 
   }
   if (links.state === "ok") out.allCampaignLinks = links.list.map((c) => ({ code: c.code, label: c.label, active: c.active, programs: c.programs.map((p) => p.name), ...c.totals }));
   if (tasks) out.teamTasks = tasks.filter((x) => x.status === "open").map((x) => ({ title: x.title, detail: x.detail.slice(0, 300) || undefined, pic: x.pic.split("@")[0], mine: asker !== null && x.pic === asker ? true : undefined, from: x.scope ? `${x.scope}:${x.issueId ?? ""}` : null, since: x.createdAt.toISOString().slice(0, 10) }));
-  if (deals) out.sales = salesForAi(deals, asker);
+  if (rows) out.sales = salesForAi(rows, asker);
   if (missing.length) out.notAvailableNow = missing;
   out.owners = { dinda: "Marketing", kusuma: "Education & Content", sandy: "Operations & Partnerships" };
   return out;

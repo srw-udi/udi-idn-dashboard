@@ -14,7 +14,7 @@ import { currentUser, hasDashboardDb } from "@/lib/session";
 import { aiConfig, chatStream } from "@/lib/ai/chat";
 import { chatSystemPrompt, cleanHistory } from "@/lib/ai/chat-context";
 import { chatData } from "@/lib/ai/chat-data";
-import { capCheck, capFor, chatAllowed, keepFor, salesScope, nameFromEmail, type Caps } from "@/lib/ai/chat-rules";
+import { capCheck, capFor, chatAllowed, keepFor, salesScope, tracksFor, nameFromEmail, type Caps } from "@/lib/ai/chat-rules";
 import { deleteThread, getThread, listThreads, saveThread, type StoredMsg } from "@/lib/ai/chat-threads";
 import { usageRecorder, userUsageThisMonth } from "@/lib/ai/usage-store";
 import { estimateUsd, priceFor, userSpend } from "@/lib/ai/usage";
@@ -50,9 +50,9 @@ const threadsOf = (user: { email: string; keep: number }) => (hasDashboardDb() ?
 
 /** A guest's chat gets only the Sales pipelines a guest can open (lib/ai/chat-rules.ts salesScope). */
 async function scopeOf(guest: boolean) {
-  if (!guest) return { pipelines: null };
+  if (!guest) return { pipelines: null, tracks: null };
   const [hidden, { tabs }] = await Promise.all([hiddenTabs(), salesTabs()]);
-  return { pipelines: salesScope(hidden, tabs, true) };
+  return { pipelines: salesScope(hidden, tabs, true), tracks: tracksFor(hidden, true) };
 }
 
 export async function GET(req: Request) {

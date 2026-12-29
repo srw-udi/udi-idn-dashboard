@@ -6,7 +6,7 @@ import { FollowUpForm } from "@/components/FollowUpForm";
 import { OwnerSelect } from "@/components/OwnerSelect";
 import type { Key, Lang, translator } from "@/lib/i18n";
 import { fmtInt } from "@/lib/format";
-import { CONTACT_KINDS, agendaGroup } from "@/lib/sales/contacts";
+import { agendaGroup } from "@/lib/sales/contacts";
 import type { contactList } from "@/lib/sales/contact-store";
 import { listHref, type ListQuery } from "@/lib/sales/list";
 import { memberName } from "@/lib/sales/week";
@@ -21,8 +21,8 @@ type Row = Contacts["rows"][number];
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
-export function ContactsView({ q, list, today, members, notice, weekends, title, note, t, lang }: {
-  weekends: boolean;
+export function ContactsView({ base, q, list, today, members, notice, weekends, title, note, t, lang }: {
+  base: string; weekends: boolean;
   title: string; note: React.ReactNode;
   q: ListQuery; list: Contacts; today: string; members: { email: string; name: string }[];
   notice: { taken?: number; saved?: string; err?: string }; t: T; lang: Lang;
@@ -38,10 +38,10 @@ export function ContactsView({ q, list, today, members, notice, weekends, title,
     const g = agendaGroup(r.followUpOn, today);
     if (groups.at(-1)?.[0] === g) groups.at(-1)![1].push(r); else groups.push([g, [r]]);
   }
-  const back = "/sales" + listHref(q, {});
+  const back = base + listHref(q, {});
   const quick = followUpQuick(t, today, lang, weekends);
   const labels = followUpLabels(t);
-  const nothing = list.all === 0 && !q.archived && !q.mine && !q.kind;
+  const nothing = list.all === 0 && !q.archived && !q.mine;
 
   return (
     <div className="agenda">
@@ -52,7 +52,7 @@ export function ContactsView({ q, list, today, members, notice, weekends, title,
             <Link href={listHref(q, { mine: false, page: 1 })} aria-current={!q.mine ? "page" : undefined}>{t("sales.c.everyone")}</Link>
             <Link href={listHref(q, { mine: true, page: 1 })} aria-current={q.mine ? "page" : undefined}>{t("sales.c.mine")}</Link>
           </span>
-          <Link className="btn btn-inline" href="/sales/contacts/new">{t("sales.c.add")}</Link>
+          <Link className="btn btn-inline" href={`/sales/contacts/new?track=${base === "/sales" ? "sales" : "non_sales"}`}>{t("sales.c.add")}</Link>
         </>}>
         {!nothing && <Cols kind="week" label={t("sales.c.strip")} items={weekCols({
           today, weekends, due: q.due, late: list.late, byDay: list.byDay, later: list.later, noDate: list.noDate,
@@ -67,7 +67,7 @@ export function ContactsView({ q, list, today, members, notice, weekends, title,
         <article className="db-card agenda-start">
           <h2>{t("sales.c.startTitle")}</h2>
           <p>{t("sales.c.startSub")}</p>
-          <form action={takeContacts}><button className="btn btn-inline">{t("sales.c.take")}</button></form>
+          <form action={takeContacts}><input type="hidden" name="back" value={base} /><button className="btn btn-inline">{t("sales.c.take")}</button></form>
         </article>
       ) : <>
         {list.noOwner > 0 && q.due !== "noowner" && (
@@ -79,13 +79,8 @@ export function ContactsView({ q, list, today, members, notice, weekends, title,
           {q.mine && <input type="hidden" name="mine" value="1" />}
           {q.archived && <input type="hidden" name="archived" value="1" />}
           {q.due && <input type="hidden" name="due" value={q.due} />}
-          {q.kind && <input type="hidden" name="kind" value={q.kind} />}
           <input type="search" name="q" defaultValue={q.q} maxLength={100} placeholder={t("sales.c.hint")} aria-label={t("sales.search.label")} />
           <button className="btn btn-inline btn-quiet">{t("sales.search.go")}</button>
-          <span className="seg seg-sm" role="group" aria-label={t("sales.c.kind")}>
-            <Link href={listHref(q, { kind: "", page: 1 })} aria-current={!q.kind ? "page" : undefined}>{t("sales.c.all")}</Link>
-            {CONTACT_KINDS.map((k) => <Link key={k} href={listHref(q, { kind: k, page: 1 })} aria-current={q.kind === k ? "page" : undefined}>{t(`sales.c.kind.${k}` as Key)}</Link>)}
-          </span>
         </form>
 
         {(q.due || q.q || q.archived) && (
@@ -131,7 +126,7 @@ export function ContactsView({ q, list, today, members, notice, weekends, title,
 
         <div className="agenda-foot">
           <Link className="chip-link" href={listHref(q, { archived: !q.archived, due: "", page: 1 })}>{t(q.archived ? "sales.hideArchived" : "sales.showArchived")}</Link>
-          <form action={takeContacts}><button className="chip-link">{t("sales.c.take")}</button></form>
+          <form action={takeContacts}><input type="hidden" name="back" value={base} /><button className="chip-link">{t("sales.c.take")}</button></form>
         </div>
       </>}
     </div>

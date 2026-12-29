@@ -78,6 +78,7 @@ model SalesDeal {
   program        String    @default("")
   industry       String    @default("")
   leadType       String    @default("") @map("lead_type")     // sales | partnership; "" = from the pipeline
+  track          String    @default("")                       // sales | non_sales, chosen by hand; "" = by the rule (lib/sales/track.ts). Uploads never write it
   closeOn        String?   @map("close_on")                   // expected close, YYYY-MM-DD
   dropReason     String    @default("") @map("drop_reason")
   budgetRange    String    @default("") @map("budget_range")  // when the client has no number yet

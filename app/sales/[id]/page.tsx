@@ -13,8 +13,10 @@ import { fmtWon } from "@/lib/format";
 import { krwOf, leadSales } from "@/lib/sales/global";
 import { DROP_REASONS, leadTypeOf, tempOf } from "@/lib/sales/lead";
 import { dueGroup } from "@/lib/sales/board";
-import { getDeal } from "@/lib/sales/store";
+import { TRACK_TAB, companyKey, trackHref, tracksOf } from "@/lib/sales/track";
+import { getDeal, trackLeads } from "@/lib/sales/store";
 import { todayJakarta } from "@/lib/sales/week";
+import { MoveTrack } from "../MoveTrack";
 import { moveStage } from "../actions";
 import { UpdateScope } from "../UpdateScope";
 import { choiceName, pipelineNames, statusName } from "../shared";
@@ -26,15 +28,17 @@ const STAGES = ["contacted", "meeting", "proposal", "won"] as const;
 
 export default async function Account({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ask?: string; err?: string }> }) {
   const user = await requireRole("edit");
-  if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
   const { ask, err } = await searchParams;
-  const [found, { rate }, { on: weekends }] = await Promise.all([getDeal(id), krwRate(), salesWeekends()]);
+  const [leads, hidden, found, { rate }, { on: weekends }] = await Promise.all([trackLeads(), hiddenTabs(), getDeal(id), krwRate(), salesWeekends()]);
   if (!found) notFound();
   const { deal: d, row, events, updates } = found;
+  const track = tracksOf(leads).get(id) ?? "non_sales", sales = track === "sales";
+  if (hidden.includes(TRACK_TAB[track])) notFound();   // menu hidden in /admin
+  const others = leads.filter((l) => companyKey(l.org) === companyKey(d.org)).length - 1;   // they move with this one
   const g = d.global, today = todayJakarta();
 
   const day = (s: string, year = false) => new Date(s + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", day: "numeric", month: "short", ...((year || s.slice(0, 4) !== today.slice(0, 4)) && { year: "numeric" }) });
@@ -57,7 +61,7 @@ export default async function Account({ params, searchParams }: { params: Promis
     ["sales.f.projectName", g.projectName],
     ["sales.f.program", choiceName(t, "program", g.program)],
     ["sales.f.industry", choiceName(t, "industry", g.industry)],
-    ["sales.f.leadType", choiceName(t, "leadType", leadTypeOf({ leadType: g.leadType, pipeline: d.pipeline }))],
+    ["sales.f.leadType", choiceName(t, "leadType", sales ? leadTypeOf({ leadType: g.leadType, pipeline: d.pipeline }) : g.leadType)],
     ["sales.f.purpose", g.purpose || d.fields.description],
     ["sales.f.audience", g.audience],
     ["sales.a.size", size],
@@ -71,23 +75,26 @@ export default async function Account({ params, searchParams }: { params: Promis
 
   return (
     <>
-      <Header lang={lang} user={user} />
+      <Header lang={lang} user={user} at={trackHref(track)} />
       <main className="db-main fresh sx">
         <div className="db-inner"><UpdateScope editor today={today} weekends={weekends} t={t} lang={lang}>
-          <Link className="sx-back" href={`/sales?view=pool${d.pipeline === "clients" ? "" : `&p=${d.pipeline}`}`}>‹ {t("sales.a.toList")}</Link>
+          <Link className="sx-back" href={`${trackHref(track)}?view=pool${d.pipeline === "clients" ? "" : `&p=${d.pipeline}`}`}>‹ {t("sales.a.toList")}</Link>
           <header className="sx-head">
             <div className="sx-name">
               <h1>{d.org}</h1>
-              {temp && <span className={`sx-tag is-${temp}`}>{t(`sales.temp.${temp}` as Key)}</span>}
+              {sales && temp && <span className={`sx-tag is-${temp}`}>{t(`sales.temp.${temp}` as Key)}</span>}
               {g.pillar && <span className="sx-tag is-pillar">{choiceName(t, "pillar", g.pillar)}</span>}
               {d.archived && <span className="sx-tag is-cool">{t("sales.archived")}</span>}
             </div>
             <div className="sx-acts">
               {g.slackLink && <a className="btn btn-inline sx-ghost" href={g.slackLink} target="_blank" rel="noopener noreferrer">{t("sales.a.slack")}</a>}
+              <MoveTrack id={d.id} from={track} t={t} />
               <Link className="btn btn-inline sx-ghost" href={edit()}>{t("sales.a.edit")}</Link>
               {!d.archived && <UpdateButton className="btn btn-inline" label={t("sales.u.title")} lead={{ id: d.id, org: d.org, nextStep: next, followUpOn: g.followUpOn, winRate: g.winRate }} />}
             </div>
           </header>
+
+          {others > 0 && <p className="sx-with">{t("sales.move.with", { n: String(others) })}</p>}
 
           <div className="sx-stage-row">
             <form action={moveStage} className={off ? "sx-stages is-off" : "sx-stages"} aria-label={t("sales.a.stage")}>
@@ -115,7 +122,7 @@ export default async function Account({ params, searchParams }: { params: Promis
           {off && <p className="sx-calm">{statusName(t, d.statusId)}{g.dropReason && `: ${choiceName(t, "dropReason", g.dropReason)}`}{g.endOn && `, ${day(g.endOn, true)}`}. {t("sales.a.reopen")}</p>}
           {d.statusId === "prospect" && <p className="sx-calm">{t("sales.a.prospect")}</p>}
 
-          <section className="sx-band"><dl className="sx-nums">
+          {sales ? <section className="sx-band"><dl className="sx-nums">
             <div><dt>{t("sales.a.value")}</dt><dd>{krw !== null ? fmtWon(krw) : g.budgetLocal !== null ? rp(g.budgetLocal) : add("sales.a.addBudget", "#money")}</dd>
               {krw !== null && g.budgetLocal !== null ? <small>{rp(g.budgetLocal)}</small> : krw === null && g.budgetRange && <small>{choiceName(t, "budgetRange", g.budgetRange)}</small>}</div>
             <div><dt>{t("sales.u.win")}</dt><dd>{g.winRate !== null ? `${g.winRate}%` : add("sales.a.addWin", "#money")}</dd></div>
@@ -123,7 +130,11 @@ export default async function Account({ params, searchParams }: { params: Promis
             <div><dt>{t("sales.f.closeOn")}</dt><dd>{g.closeOn ? day(g.closeOn, true) : add("sales.a.addClose", "#money")}</dd></div>
           </dl>
             {krw !== null && <div className="hz-bar is-big" role="img" aria-label={t("sales.h.key")}><i style={{ width: `${g.winRate ?? 0}%` }} /></div>}
-          </section>
+          </section> : <section className="sx-band"><dl className="sx-nums is-three">
+            <div className="is-key"><dt>{t("sales.ns.when")}</dt><dd>{g.followUpOn ? day(g.followUpOn) : t("sales.ns.empty")}</dd>{due === "overdue" && <small>{t("sales.fu.g.overdue")}</small>}</div>
+            <div><dt>{t("sales.f.pic")}</dt><dd>{d.pic?.name || t("sales.ns.empty")}</dd></div>
+            <div><dt>{t("sales.ns.lastNews")}</dt><dd>{updates[0] ? day(updates[0].onDay) : "–"}</dd>{!updates[0] && <small>{t("sales.fu.noLast")}</small>}</div>
+          </dl></section>}
 
           <div className="sx-two">
             <section className="sx-card">
@@ -145,7 +156,8 @@ export default async function Account({ params, searchParams }: { params: Promis
               <details className="sx-hist"><summary>{t("sales.a.changes")}</summary>
                 <ul className="history">{events.map((e) => (
                   <li key={e.id}><span className="muted">{when(e.at)}, {e.by}</span>{" "}
-                    {e.kind === "status" ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
+                    {e.kind === "track" ? t(`sales.ev.track.${e.toStatus}` as Key)
+                      : e.kind === "status" ? t("sales.ev.status", { from: statusName(t, e.fromStatus ?? ""), to: statusName(t, e.toStatus ?? "") })
                       : e.kind === "global" || (e.kind === "imported" && (e.fromStatus || !e.toStatus))
                         ? <>{t(e.kind === "global" ? "sales.ev.global" : "sales.ev.sheet")}{e.fromStatus && e.toStatus && <>, {t("sales.ev.status", { from: statusName(t, e.fromStatus), to: statusName(t, e.toStatus) })}</>}</>
                         : t(`sales.ev.${e.kind}` as Key, { status: statusName(t, e.toStatus ?? "") })}

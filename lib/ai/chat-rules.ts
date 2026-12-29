@@ -7,6 +7,7 @@
 //
 // Pure: no Prisma, no fetch.
 import { canSeeTab, type SalesTabs } from "@/lib/sales/tabs";
+import { TRACKS, TRACK_TAB, type Track } from "@/lib/sales/track";
 import { PIPELINES, type PipelineKind } from "@/lib/sales/parse";
 
 export const MAX_THREADS = 5;
@@ -78,14 +79,19 @@ export function parseKeepForm(v: string): { ok: true; n: number | null } | { ok:
   return okKeep(n) ? { ok: true, n } : { ok: false };
 }
 
+/** The menus whose leads a guest's chat may use; null = both, for members. */
+export function tracksFor(hiddenTop: readonly string[], guest: boolean): Track[] | null {
+  return guest ? TRACKS.filter((t) => !hiddenTop.includes(TRACK_TAB[t])) : null;
+}
+
 /**
  * A guest's chat answers from what a guest can open: the Sales pipelines whose
- * list (clients, partners, RFPs) is not members-only, none when the Sales tab
- * is hidden. Members get every pipeline (null = no filter).
+ * list (clients, partners, RFPs) is not members-only, none when the Sales
+ * and Non-Sales menus are both hidden. Members get every pipeline (null = no filter).
  */
 export function salesScope(hiddenTop: readonly string[], tabs: SalesTabs, guest: boolean): PipelineKind[] | null {
   if (!guest) return null;
-  if (hiddenTop.includes("sales")) return [];
+  if (tracksFor(hiddenTop, guest)?.length === 0) return [];
   return canSeeTab(tabs, "accounts", false) ? [...PIPELINES] : [];
 }
 
