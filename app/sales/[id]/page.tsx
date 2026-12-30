@@ -11,6 +11,9 @@ import { hasDashboardDb, requireRole } from "@/lib/session";
 import { hiddenTabs, krwRate, salesWeekends } from "@/lib/settings";
 import { fmtWon } from "@/lib/format";
 import { krwOf, leadSales } from "@/lib/sales/global";
+import { idrOf } from "@/lib/sales/rupiah";
+import { rupiahRate } from "@/lib/sales/rupiah-rate";
+import { RateLine, Rp } from "../HomeParts";
 import { DROP_REASONS, leadTypeOf, tempOf } from "@/lib/sales/lead";
 import { dueGroup } from "@/lib/sales/board";
 import { TRACK_TAB, companyKey, trackHref, tracksOf } from "@/lib/sales/track";
@@ -33,7 +36,7 @@ export default async function Account({ params, searchParams }: { params: Promis
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
   const { ask, err } = await searchParams;
-  const [leads, hidden, found, { rate }, { on: weekends }] = await Promise.all([trackLeads(), hiddenTabs(), getDeal(id), krwRate(), salesWeekends()]);
+  const [leads, hidden, found, { rate }, { on: weekends }, fx] = await Promise.all([trackLeads(), hiddenTabs(), getDeal(id), krwRate(), salesWeekends(), rupiahRate()]);
   if (!found) notFound();
   const { deal: d, row, events, updates } = found;
   const track = tracksOf(leads).get(id) ?? "non_sales", sales = track === "sales";
@@ -48,6 +51,7 @@ export default async function Account({ params, searchParams }: { params: Promis
   const add = (label: Key, hash: string) => <Link className="sx-add" href={edit(hash)}>{t(label)}</Link>;
 
   const krw = krwOf({ ...g, krwRate: row.krwRate }, rate), potential = leadSales(krw, g.winRate);
+  const inRp = { krw, local: g.budgetLocal }, typed = g.budgetLocal !== null;   // rupiah next to the won
   const temp = tempOf({ statusId: d.statusId, winRate: g.winRate });
   const at = STAGES.indexOf(d.statusId as (typeof STAGES)[number]);
   const off = ["lose", "drop", "nurture"].includes(d.statusId);
@@ -123,13 +127,14 @@ export default async function Account({ params, searchParams }: { params: Promis
           {d.statusId === "prospect" && <p className="sx-calm">{t("sales.a.prospect")}</p>}
 
           {sales ? <section className="sx-band"><dl className="sx-nums">
-            <div><dt>{t("sales.a.value")}</dt><dd>{krw !== null ? fmtWon(krw) : g.budgetLocal !== null ? rp(g.budgetLocal) : add("sales.a.addBudget", "#money")}</dd>
+            <div><dt>{t("sales.a.value")}</dt><dd>{krw !== null ? <>{fmtWon(krw)}{!typed && <Rp n={idrOf(inRp, fx.rate)} lang={lang} />}</> : g.budgetLocal !== null ? rp(g.budgetLocal) : add("sales.a.addBudget", "#money")}</dd>
               {krw !== null && g.budgetLocal !== null ? <small>{rp(g.budgetLocal)}</small> : krw === null && g.budgetRange && <small>{choiceName(t, "budgetRange", g.budgetRange)}</small>}</div>
             <div><dt>{t("sales.u.win")}</dt><dd>{g.winRate !== null ? `${g.winRate}%` : add("sales.a.addWin", "#money")}</dd></div>
-            <div className="is-key"><dt>{t("sales.a.potential")}</dt><dd>{potential !== null ? fmtWon(potential) : "–"}</dd><small>{t("sales.a.potentialHint")}</small></div>
+            <div className="is-key"><dt>{t("sales.a.potential")}</dt><dd>{potential !== null ? <>{fmtWon(potential)}<Rp n={leadSales(idrOf(inRp, fx.rate), g.winRate)} typed={typed} lang={lang} /></> : "–"}</dd><small>{t("sales.a.potentialHint")}</small></div>
             <div><dt>{t("sales.f.closeOn")}</dt><dd>{g.closeOn ? day(g.closeOn, true) : add("sales.a.addClose", "#money")}</dd></div>
           </dl>
             {krw !== null && <div className="hz-bar is-big" role="img" aria-label={t("sales.h.key")}><i style={{ width: `${g.winRate ?? 0}%` }} /></div>}
+            {krw !== null && !typed && <p className="sx-rate"><RateLine fx={fx} t={t} lang={lang} /></p>}
           </section> : <section className="sx-band"><dl className="sx-nums is-three">
             <div className="is-key"><dt>{t("sales.ns.when")}</dt><dd>{g.followUpOn ? day(g.followUpOn) : t("sales.ns.empty")}</dd>{due === "overdue" && <small>{t("sales.fu.g.overdue")}</small>}</div>
             <div><dt>{t("sales.f.pic")}</dt><dd>{d.pic?.name || t("sales.ns.empty")}</dd></div>

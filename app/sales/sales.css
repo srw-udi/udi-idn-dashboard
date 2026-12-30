@@ -26,6 +26,11 @@
 .hz-name { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; line-height: 1.35; } .hz-name > :first-child { min-width: 0; color: #FFFFFF; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .hz-name > a:hover { text-decoration: underline; text-underline-offset: 3px; } .hz-name > span:last-child { flex: none; color: var(--on-deep-2); font-size: 13px; max-width: 50%; text-align: right; }
 .hz-cols small { color: var(--on-deep-2); font-size: 12.5px; } .hz-cols small b { color: #FFB899; font-weight: 600; }
 .hz-cols details { margin-top: 14px; font-size: 13px; } .hz-cols summary { color: var(--on-deep-2); cursor: pointer; } .hz-cols details ul { margin-top: 14px; }
+/* rupiah next to a won amount: the won leads */
+.sx-rp { display: inline-block; font-size: max(.42em, 12.5px); font-weight: 500; letter-spacing: 0; white-space: nowrap; opacity: .8; }
+.sx-rate { margin: 12px 0 0; color: var(--on-deep-2); font-size: 13px; }
+.hz-num .sx-rp { font-size: .36em; } .hz-facts dd .sx-rp, .sx-nums dd .sx-rp { font-size: .55em; }
+.hm-hot .num .sx-rp { display: block; margin-top: 2px; color: var(--muted); opacity: 1; font-size: 13px; }
 .hz :focus-visible { outline-color: #FFFFFF; }
 
 /* ---- Home: what to do ---- */

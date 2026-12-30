@@ -14,6 +14,9 @@ import type { SalesCard, Targets } from "@/lib/sales/prefs";
 import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
+import { idrOf, type RpRate } from "@/lib/sales/rupiah";
+import { fmtIdr } from "@/lib/format";
+import { RateLine, Rp } from "./HomeParts";
 import { setKrwRate } from "./actions";
 import { Cols, Hero } from "@/components/Hero";
 import { Pager } from "./Pager";
@@ -30,9 +33,9 @@ const krw = (n: number, lang: Lang, compact = false) =>
   new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "KRW", maximumFractionDigits: compact ? 1 : 0, ...(compact ? { notation: "compact" } : {}) }).format(n);
 const idr = (n: number, lang: Lang) => new Intl.NumberFormat(LOCALE[lang], { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 
-export function GlobalView({ q, report, rate, editor, today, msg, hidden, targets, title, sub, note, t, lang }: {
+export function GlobalView({ q, report, rate, fx, editor, today, msg, hidden, targets, title, sub, note, t, lang }: {
   title: string; sub: React.ReactNode; note: React.ReactNode;
-  q: ListQuery; report: Report; rate: { rate: number | null; by: string | null; at: Date | null };
+  q: ListQuery; report: Report; fx: RpRate; rate: { rate: number | null; by: string | null; at: Date | null };
   editor: boolean; today: string; msg: { ok?: string; err?: string }; hidden: SalesCard[]; targets: Targets; t: T; lang: Lang;
 }) {
   const on = (c: SalesCard) => !hidden.includes(c);   // members hide cards in /sales/settings
@@ -59,7 +62,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
           { id: "contacted", label: t("sales.g.contacted"), value: fmtInt(m.counts.contacted), foot: vs(m.counts.contacted, T.contacted, fmtInt), fill: share(m.counts.contacted, T.contacted) },
           { id: "leads", label: t("sales.g.leads"), value: fmtInt(m.counts.leads), foot: vs(m.counts.leads, T.leads, fmtInt), fill: share(m.counts.leads, T.leads) },
           { id: "converted", label: t("sales.g.converted"), value: fmtInt(m.counts.converted), foot: vs(m.counts.converted, T.converted, fmtInt), fill: share(m.counts.converted, T.converted) },
-          { id: "value", label: t("sales.g.convertedValue"), value: rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–", foot: vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true)), fill: share(m.convertedKrw, T.convertedKrw) },
+          { id: "value", label: t("sales.g.convertedValue"), value: rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–", foot: [m.convertedKrw ? `≈ ${fmtIdr(m.convertedKrw / fx.rate, lang)}` : "", vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true))].filter(Boolean).join(", "), fill: share(m.convertedKrw, T.convertedKrw) },
         ]} />}
       </Hero>
       {msg.ok === "rate" && <p className="ok" role="status">{t("sales.g.rateOk")}</p>}
@@ -71,7 +74,8 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
             <h2 className="card-title">{t("sales.g.pipeline")}</h2>
             <p className="card-sub">{t("sales.g.pipelineFoot")}</p>
           </div></div>
-          <p className="stat-num">{rate.rate || m.pipelineKrw ? krw(m.pipelineKrw, lang, true) : "–"}</p>
+          <p className="stat-num">{rate.rate || m.pipelineKrw ? krw(m.pipelineKrw, lang, true) : "–"}{m.pipelineKrw > 0 && <Rp n={m.pipelineKrw / fx.rate} lang={lang} />}</p>
+          <p className="card-sub"><RateLine fx={fx} t={t} lang={lang} /></p>
           <ul className="g-facts">
             <li className={m.overdue ? "is-bad" : undefined}>{t("sales.g.overdue", { n: fmtInt(m.overdue) })}</li>
             <li className={m.missingBudget ? "is-warn" : undefined}>{t("sales.g.missingBudget", { n: fmtInt(m.missingBudget), total: fmtInt(inReport) })}</li>
@@ -160,10 +164,11 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
                         </td>
                         <td className="num" data-label={t("sales.g.col.budget")}>
                           {k !== null ? krw(k, lang) : "–"}
-                          {g.budgetLocal !== null && <span className="sales-fill">{idr(g.budgetLocal, lang)}</span>}
+                          {g.budgetLocal !== null ? <span className="sales-fill">{idr(g.budgetLocal, lang)}</span> : k !== null && <span className="sales-fill">≈ {fmtIdr(idrOf({ krw: k, local: null }, fx.rate)!, lang)}</span>}
                         </td>
                         <td className="num" data-label={t("sales.g.col.winRate")}>{g.winRate !== null ? `${g.winRate}%` : "–"}</td>
-                        <td className="num" data-label={t("sales.g.col.leadSales")}>{ls !== null ? krw(ls, lang) : "–"}</td>
+                        <td className="num" data-label={t("sales.g.col.leadSales")}>{ls !== null ? krw(ls, lang) : "–"}
+                          {ls !== null && <span className="sales-fill">{g.budgetLocal === null && "≈ "}{fmtIdr(leadSales(idrOf({ krw: k, local: g.budgetLocal }, fx.rate), g.winRate)!, lang)}</span>}</td>
                         <td data-label={t("sales.g.col.followUp")}>
                           {g.followUpOn ? <span className={late ? "chip st-bad" : undefined}>{g.followUpOn}{late && ` · ${t("sales.g.late")}`}</span> : "–"}
                         </td>

@@ -7,6 +7,7 @@
 // Netra's lifetime count, so every day has one even when nobody opens /admin.
 import { latestRun } from "@/lib/kpi/run";
 import { ensureAdvice } from "@/lib/kpi/advice-store";
+import { rupiahRate } from "@/lib/sales/rupiah-rate";
 import { keyUsage } from "@/lib/ai/usage-store";
 
 export const dynamic = "force-dynamic";
@@ -23,5 +24,6 @@ export async function GET(req: Request) {
     ? await ensureAdvice(run).catch((e) => { console.error("kpi: AI advice failed", e); return "failed" as const; })
     : "off";
   const netra = await keyUsage();
+  await rupiahRate().catch((e) => console.error("sales: rupiah rate failed", e));   // this week's, before anyone opens Sales
   return Response.json({ ok: true, t: run?.snapshot.t ?? null, source: run?.source ?? null, advice, netra: netra ? "read" : "off", ms: Date.now() - started });
 }

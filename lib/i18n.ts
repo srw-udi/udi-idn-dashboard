@@ -1117,6 +1117,9 @@ const en = {
   "sales.c.kindHint": "If the company has an account, the contact follows that account's menu.",
   "sales.ns.back": "Back to Non-Sales",
   "tabs.name.non-sales": "Non-Sales",
+  "sales.rp.week": "₩1 = Rp {idr}, rate of {day}. Read {at} WIB, updated every Monday.",
+  "sales.rp.set": "Rupiah at Rp 1 = ₩{rate}, the rate set on the Global report.",
+  "sales.rp.hq": "Rupiah at Rp 1 = ₩{rate}, the rate in HQ's sheet.",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -2228,6 +2231,9 @@ const id: Dict = {
   "sales.c.kindHint": "Kalau perusahaannya punya akun, kontak ikut menu akun itu.",
   "sales.ns.back": "Kembali ke Non-Sales",
   "tabs.name.non-sales": "Non-Sales",
+  "sales.rp.week": "₩1 = Rp {idr}, kurs {day}. Diambil {at} WIB, diperbarui tiap Senin.",
+  "sales.rp.set": "Rupiah memakai kurs Rp 1 = ₩{rate} dari laporan Global.",
+  "sales.rp.hq": "Rupiah memakai kurs Rp 1 = ₩{rate}, sesuai angka di sheet HQ.",
 };
 
 const ko: Dict = {
@@ -3337,6 +3343,9 @@ const ko: Dict = {
   "sales.c.kindHint": "회사가 고객사 목록에 있으면 연락처는 그 고객사의 메뉴를 따릅니다.",
   "sales.ns.back": "논세일즈로 돌아가기",
   "tabs.name.non-sales": "논세일즈",
+  "sales.rp.week": "₩1 = Rp {idr}, {day} 환율. {at} WIB 조회, 매주 월요일 갱신.",
+  "sales.rp.set": "루피아는 글로벌 리포트에 설정된 Rp 1 = ₩{rate} 환율로 계산했습니다.",
+  "sales.rp.hq": "루피아는 본사 시트 기준 Rp 1 = ₩{rate} 환율로 계산했습니다.",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

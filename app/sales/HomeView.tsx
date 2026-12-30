@@ -8,19 +8,21 @@ import { fmtInt, fmtWon } from "@/lib/format";
 import { UpdateButton } from "@/components/UpdatePanel";
 import { Person } from "@/components/Hero";
 import { daysBetween, followGroups, type BoardLead } from "@/lib/sales/board";
-import { homeNumbers, horizon, hotLeads, potentialOf, type HorizonLead } from "@/lib/sales/home";
-import { Board, OrgName } from "./HomeParts";
+import { homeNumbers, horizon, hotLeads, potentialIdrOf, potentialOf, type HorizonLead } from "@/lib/sales/home";
+import { idrOf, type RpRate } from "@/lib/sales/rupiah";
+import { Board, OrgName, RateLine, Rp } from "./HomeParts";
 import { updateLead } from "./UpdateScope";
 
 type T = ReturnType<typeof translator>;
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const HOT = 6, DUE = 6;
 
-export function HomeView({ leads, before, today, editor, canFollow, note, t, lang }: {
-  leads: BoardLead[]; before: { day: string; potentialKrw: number } | null; today: string; editor: boolean; canFollow: boolean; note: React.ReactNode; t: T; lang: Lang;
+export function HomeView({ leads, fx, before, today, editor, canFollow, note, t, lang }: {
+  leads: BoardLead[]; fx: RpRate; before: { day: string; potentialKrw: number } | null; today: string; editor: boolean; canFollow: boolean; note: React.ReactNode; t: T; lang: Lang;
 }) {
-  const n = homeNumbers(leads, today);
-  const columns = horizon(leads, today);
+  const { rate } = fx;
+  const n = homeNumbers(leads, today, rate);
+  const columns = horizon(leads, today, rate);
   const hot = hotLeads(leads);
   const { groups } = followGroups(leads.filter((l) => l.statusId !== "won"), today);
   const now = groups.filter((g) => g.id === "overdue" || g.id === "today" || g.id === "week");
@@ -33,7 +35,7 @@ export function HomeView({ leads, before, today, editor, canFollow, note, t, lan
 
   const bar = (l: HorizonLead) => (
     <li key={l.id} className={l.late ? "is-late" : undefined}>
-      <div className="hz-name">{name(l)}<span>{l.krw === null ? t("sales.h.noBudget") : fmtWon(l.krw)}</span></div>
+      <div className="hz-name">{name(l)}<span>{l.krw === null ? t("sales.h.noBudget") : <>{fmtWon(l.krw)}<Rp n={idrOf(l, rate)} typed={l.local !== null} lang={lang} /></>}</span></div>
       <div className="hz-bar" style={{ width: l.krw === null ? "100%" : `${l.width}%` }} data-empty={l.krw === null || undefined}>
         <i style={{ width: `${l.krw === null ? 0 : l.winRate ?? 0}%` }} />
       </div>
@@ -44,17 +46,17 @@ export function HomeView({ leads, before, today, editor, canFollow, note, t, lan
   return (
     <>
       {note}
-      <Board title={t("sales.h.potential")} num={fmtWon(n.potential)}
+      <Board title={t("sales.h.potential")} num={<>{fmtWon(n.potential)}{n.counted > 0 && <Rp n={n.potentialIdr} lang={lang} />}</>}
         sub={<>{t("sales.h.from", { n: fmtInt(n.counted), all: fmtInt(n.active) })}
           {before && Math.abs(diff) >= 1000 && <> <b>{t(diff > 0 ? "sales.h.up" : "sales.h.down", { v: fmtWon(Math.abs(diff)), date: short(before.day) })}</b></>}</>}
         facts={[
-          { label: t("sales.h.total"), value: fmtWon(n.total), hint: t("sales.h.budgets", { n: fmtInt(n.withBudget), all: fmtInt(n.active) }) },
+          { label: t("sales.h.total"), value: <>{fmtWon(n.total)}{n.withBudget > 0 && <Rp n={n.totalIdr} lang={lang} />}</>, hint: t("sales.h.budgets", { n: fmtInt(n.withBudget), all: fmtInt(n.active) }) },
           { label: t("sales.h.close"), value: n.closeDays === null ? "–" : t("sales.h.days", { n: fmtInt(n.closeDays) }), hint: t(n.closeDays === null ? "sales.h.closeFew" : "sales.h.closeHint", { n: fmtInt(n.closed) }) },
         ]}
-        hint={<><span className="hz-bar"><i style={{ width: "55%" }} /></span>{t("sales.h.key")}</>}
+        hint={<><span className="hz-bar"><i style={{ width: "55%" }} /></span>{t("sales.h.key")} <RateLine fx={fx} t={t} lang={lang} /></>}
         columns={columns.map((c) => ({
           id: c.id, title: c.id === "later" ? t("sales.h.later") : c.id === "nodate" ? t("sales.h.nodate") : day(`${c.id}-01`, { month: "long" }),
-          tail: c.potential > 0 ? fmtWon(c.potential) : c.leads.length ? "–" : t("sales.h.none"), items: c.leads.map(bar),
+          tail: c.potential > 0 ? <>{fmtWon(c.potential)}<Rp n={c.potentialIdr} lang={lang} /></> : c.leads.length ? "–" : t("sales.h.none"), items: c.leads.map(bar),
         }))}
         more={(x) => t("sales.h.more", { n: x })} />
 
@@ -72,7 +74,7 @@ export function HomeView({ leads, before, today, editor, canFollow, note, t, lan
                     <td data-label={t("sales.u.next")}>{l.nextStep || t("sales.fu.noNext")}</td>
                     <td data-label={t("sales.f.closeOn")} className="hm-date">{l.closeOn ? short(l.closeOn) : "–"}</td>
                     <td data-label={t("sales.u.win")} className="num">{l.winRate}%</td>
-                    <td data-label={t("sales.a.potential")} className="num"><b>{p !== null ? fmtWon(p) : editor ? <Link href={`/sales/${l.id}/edit#money`}>{t("sales.a.addBudget")}</Link> : "–"}</b></td>
+                    <td data-label={t("sales.a.potential")} className="num"><b>{p !== null ? <>{fmtWon(p)}<Rp n={potentialIdrOf(l, rate)} typed={l.local !== null} lang={lang} /></> : editor ? <Link href={`/sales/${l.id}/edit#money`}>{t("sales.a.addBudget")}</Link> : "–"}</b></td>
                   </tr>
                 );
               })}</tbody>

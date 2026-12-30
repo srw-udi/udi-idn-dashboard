@@ -30,3 +30,10 @@ test("the horizon: this month and two more across the new year, later, no date; 
   assert.equal(h[0].leads[0].late, true);
   assert.deepEqual([h[0].leads[0].width, h[2].leads[0].width, h[3].leads[0].width, h[2].potential], [25, 100, 0, 100]);
 });
+
+test("rupiah next to the won: typed amounts as typed, the rest at the rate, and the won stays the same", () => {
+  const l = [lead({ id: "typed", krw: 1000, local: 10_000, winRate: 50 }), lead({ id: "won", krw: 800, winRate: 25 }), lead({ id: "none", winRate: 90 })];
+  const n = homeNumbers(l, T, 0.08);
+  assert.deepEqual([n.totalIdr, n.potentialIdr, n.total, n.potential], [20_000, 7_500, 1800, 700]);
+  assert.equal(horizon(l, T, 0.08).at(-1)!.potentialIdr, 7_500);
+});

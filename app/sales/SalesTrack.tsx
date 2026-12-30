@@ -23,6 +23,8 @@ import { getDeal, globalReport, onTrack, lastApplied, outreachContacted, pipelin
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
 import { HqView, type HqData } from "./HqView";
+import { rpRate, type RpRate } from "@/lib/sales/rupiah";
+import { rupiahRate } from "@/lib/sales/rupiah-rate";
 import { krwRate, salesCards, salesLeader, salesTabs, salesTargets, salesUploadEvery, salesWeekends } from "@/lib/settings";
 import { freshness } from "@/lib/sales/freshness";
 import type { SalesCard } from "@/lib/sales/prefs";
@@ -100,10 +102,10 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
   let failed = hasDashboardDb() && !on;
   let missing = 0;   // active leads without a budget or a win rate
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
-  let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
+  let global: { fx: RpRate; report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
-  let figures: { leads: BoardLead[]; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
+  let figures: { leads: BoardLead[]; fx: RpRate; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
   let board: { leads: BoardLead[]; mine: boolean } | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
@@ -113,9 +115,9 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
       source = await lastApplied();   // the latest upload, shown on every tab
       if (editor && (q.view === "pool" || q.view === "global")) missing = await countMissing(on);
       if (q.view === "home") {
-        const [s0, leads, before] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), lastSnapshot(today)]);
+        const [s0, leads, fx, before] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), sales ? rupiahRate() : rpRate(null, null), lastSnapshot(today)]);
         stats = s0;
-        figures = { leads, before };
+        figures = { leads, fx, before };
       } else if (q.view === "followups") {
         const [s0, leads, leader] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), salesLeader()]);
         stats = s0;
@@ -131,8 +133,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
         stats = s0;
         contacts = { list: list0, members };
       } else if (q.view === "global") {
-        const rate = await krwRate();
-        const load = await loadHq();
+        const [rate, load, fx] = await Promise.all([krwRate(), loadHq(), rupiahRate()]);
         if (load.state === "ok") {
           // Standard v0.4: HQ's country tab is the source; the outreach list gives Contacted
           const period = periodOf(q.period, today, targets.year);
@@ -149,7 +150,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
           hqState = load;
           const [s0, report] = await Promise.all([pipelineStats(q.pipeline, on), globalReport(q, editor, rate.rate, today)]);
           stats = s0;
-          global = { report, rate };
+          global = { report, rate, fx };
         }
       } else {
         [stats, list] = await Promise.all([pipelineStats(q.pipeline, on), searchDeals(q, editor, on)]);
@@ -214,7 +215,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                   </nav>
                 )}
                 {figures && !sales ? <FollowHome leads={figures.leads} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
-                : figures ? <HomeView leads={figures.leads} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
+                : figures ? <HomeView leads={figures.leads} fx={figures.fx} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
                 : board ? <FollowupsView empty={sales ? undefined : t("sales.ns.empty")} leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
                 : contacts ? <ContactsView base={base} weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,
@@ -223,7 +224,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                 : plan ? <PlanView base={base} title={t("sales.view.plan")} sub={asOf} note={note} q={q} plan={plan.list} members={plan.members} today={today} err={typeof sp.err === "string" ? sp.err : undefined} t={t} lang={lang} />
                 : hq ? <HqView title={title} note={both} q={q} hq={hq.data} rate={hq.rate} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} />
-                : global ? <GlobalView title={title} sub={asOf} note={<>{both}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} editor={editor} today={today} hidden={cards} targets={targets}
+                : global ? <GlobalView title={title} sub={asOf} note={<>{both}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} fx={global.fx} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
                 {q.miss ? <Hero title={t(sales ? "sales.acc.need" : "sales.ns.need")} sub={<p className="card-sub">{t(sales ? (missing > 0 ? "sales.acc.needSub" : "sales.acc.needNone") : missing > 0 ? "sales.ns.needSub" : "sales.ns.needNone")}</p>} note={note} />
                   : <PipelineHero money={sales} q={q} stats={stats} hidden={cards} editor={editor} title={pipelineNames(t)[q.pipeline]} sub={asOf} note={note} t={t} lang={lang} />}
