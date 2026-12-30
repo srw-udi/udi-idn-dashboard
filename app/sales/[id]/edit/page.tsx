@@ -8,7 +8,8 @@ import { getLang, translator, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { formatLinks } from "@/lib/sales/deals";
-import { getDeal, suggestionValues } from "@/lib/sales/store";
+import { TRACK_TAB, trackHref, tracksOf } from "@/lib/sales/track";
+import { getDeal, suggestionValues, trackLeads } from "@/lib/sales/store";
 import { archiveDeal, removeDeal } from "../../actions";
 import { formLabels, picMembers, picValue, pipelineNames, statusOptions } from "../../shared";
 
@@ -18,15 +19,16 @@ const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
 export default async function EditDeal({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string }> }) {
   const user = await requireRole("edit");
-  if ((await hiddenTabs()).includes("sales")) notFound();   // tab hidden in /admin
   const lang = await getLang();
   const t = translator(lang);
   if (!hasDashboardDb()) notFound();
   const { id } = await params;
   const { err } = await searchParams;
-  const [found, suggest, members] = await Promise.all([getDeal(id), suggestionValues(), picMembers()]);
+  const [on, hidden, found, suggest, members] = await Promise.all([trackLeads(), hiddenTabs(), getDeal(id), suggestionValues(), picMembers()]);
   if (!found) notFound();
   const { deal: d, row } = found;
+  const track = tracksOf(on).get(id) ?? "non_sales";
+  if (hidden.includes(TRACK_TAB[track])) notFound();   // menu hidden in /admin
 
   const values: Record<string, string> = {
     id: d.id, version: row.updatedAt.toISOString(), pipeline: d.pipeline, org: d.org, statusId: d.statusId,
@@ -39,13 +41,13 @@ export default async function EditDeal({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <Header lang={lang} user={user} />
+      <Header lang={lang} user={user} at={trackHref(track)} />
       <main className="db-main fresh sx">
         <div className="db-inner narrow-wide">
           <Hero title={<>{d.org}{d.archived && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: `/sales/${d.id}`, label: t("sales.a.back") }}
             sub={<p className="mast-lead">{t("sales.f.editSub", { by: row.updatedBy, time: when(row.updatedAt) })}</p>} />
           <article className="db-card">
-            <SalesDealForm values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} members={members} L={formLabels(t)} />
+            <SalesDealForm cancel={`/sales/${d.id}`} values={values} statuses={statusOptions(t)} pipelines={pipelineNames(t)} suggest={suggest} members={members} L={formLabels(t)} />
           </article>
 
           <article className="db-card">

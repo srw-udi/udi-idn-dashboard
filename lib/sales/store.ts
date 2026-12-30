@@ -11,12 +11,50 @@ import { weeklyRows } from "./charts";
 import { ACTIVE, todayJakarta } from "./week";
 import { ACTIVE_STAGES, closing } from "./lead";
 import type { BoardLead, UpdateInput } from "./board";
+import { companyKey, tracksOf, type Track, type TrackLead } from "./track";
 import { globalMetrics, globalRow, krwOf, type GlobalRow, type planGlobalImport } from "./global";
 
 export type SalesDealView = ReturnType<typeof toDeal> & { archived: boolean; krwRate?: number | null };
 
 const jakartaDay = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const json = (v: unknown) => v as Prisma.InputJsonValue;
+
+// ---- Sales or Non-Sales (lib/sales/track.ts) ---------------------------------
+
+/** One menu's leads: every list and count of that menu is limited to these ids. */
+export type OnTrack = { track: Track; ids: string[] };
+
+/** What the rule needs to know of every lead, archived ones included. In HQ's sheet = a Global import touched it. */
+export async function trackLeads(db: Pick<typeof prisma, "$queryRaw"> = prisma): Promise<TrackLead[]> {
+  return db.$queryRaw<TrackLead[]>`
+    SELECT d.id, d.org, d.track, d.lead_type AS "leadType",
+      (d.budget_krw IS NOT NULL OR d.budget_local IS NOT NULL) AND d.win_rate IS NOT NULL AS potential,
+      coalesce(jsonb_typeof(d.hq_base), 'null') <> 'null' OR EXISTS (SELECT 1 FROM sales_events e WHERE e.deal_id = d.id AND e.kind = 'global') AS global
+    FROM sales_deals d`;
+}
+
+export async function onTrack(track: Track): Promise<OnTrack & { any: boolean }> {
+  const all = tracksOf(await trackLeads());
+  return { track, ids: [...all].flatMap(([id, t]) => (t === track ? [id] : [])), any: all.size > 0 };
+}
+
+/**
+ * Moves a company to the other menu: writes the choice on each of its leads
+ * and a line in their history, and nothing else. Returns the leads moved.
+ */
+export async function setTrack(id: string, track: Track, by: string): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const all = await trackLeads(tx);
+    const org = all.find((l) => l.id === id)?.org;
+    if (org === undefined) return 0;
+    const from = tracksOf(all).get(id)!;
+    const ids = all.filter((l) => companyKey(l.org) === companyKey(org) && (from !== track || l.track !== track)).map((l) => l.id);
+    await tx.salesDeal.updateMany({ where: { id: { in: ids } }, data: { track, updatedBy: by } });
+    if (from === track) return 0;   // already there: the choice is kept, nothing moved
+    await tx.salesEvent.createMany({ data: ids.map((dealId) => ({ dealId, by, kind: "track", fromStatus: from, toStatus: track })) });
+    return ids.length;
+  });
+}
 
 // ---- the list: one page of rows, cards counted in the database ---------------
 
@@ -32,21 +70,25 @@ const CONTACT_SEARCH = ["contactName", "contactEmail"] as const;
 
 /** Active leads that still need a budget or a win rate. */
 const MISSING = { statusId: { in: [...ACTIVE_STAGES] }, AND: [{ OR: [{ winRate: null }, { budgetLocal: null, budgetKrw: null }] }] } satisfies Prisma.SalesDealWhereInput;
-export const countMissing = () => prisma.salesDeal.count({ where: { ...MISSING, archivedAt: null } });
+/** On Non-Sales: active leads nobody is named for, or without a follow-up date. */
+const UNPLANNED = { statusId: { in: [...ACTIVE_STAGES] }, AND: [{ OR: [{ picName: "" }, { followUpOn: null }] }] } satisfies Prisma.SalesDealWhereInput;
+const missingOn = (on: OnTrack) => (on.track === "sales" ? MISSING : UNPLANNED);
+export const countMissing = (on: OnTrack) => prisma.salesDeal.count({ where: { ...missingOn(on), archivedAt: null, id: { in: on.ids } } });
 
 /** Contacts are searched only for editors: a viewer could otherwise probe who a deal's contact is. */
-function listWhere(q: ListQuery, withContacts: boolean): Prisma.SalesDealWhereInput {
+function listWhere(q: ListQuery, withContacts: boolean, on: OnTrack): Prisma.SalesDealWhereInput {
   const fields = withContacts ? [...TEXT_SEARCH, ...CONTACT_SEARCH] : TEXT_SEARCH;
   return {
-    ...(q.miss ? MISSING : { pipeline: q.pipeline }),
+    id: { in: on.ids },
+    ...(q.miss ? missingOn(on) : { pipeline: q.pipeline }),
     ...(q.archived ? {} : { archivedAt: null }),
     ...(q.status ? { statusId: q.status } : {}),
     ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
   };
 }
 
-export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<{ deals: SalesDealView[]; total: number }> {
-  const where = listWhere(q, withContacts);
+export async function searchDeals(q: ListQuery, withContacts: boolean, on: OnTrack): Promise<{ deals: SalesDealView[]; total: number }> {
+  const where = listWhere(q, withContacts, on);
   const [rows, total] = await Promise.all([
     prisma.salesDeal.findMany({
       where,
@@ -64,23 +106,23 @@ export async function searchDeals(q: ListQuery, withContacts: boolean): Promise<
  * for the tabs. Partners at 05_Drop are not counted anywhere (members asked),
  * and partners count signed MoUs (lib/sales/partners.ts).
  */
-export async function pipelineStats(pipeline: string) {
-  const live = { pipeline, archivedAt: null, ...(pipeline === "partners" ? { statusId: { not: "drop" } } : {}) };
+export async function pipelineStats(pipeline: string, { ids }: OnTrack) {
+  const live = { id: { in: ids }, pipeline, archivedAt: null, ...(pipeline === "partners" ? { statusId: { not: "drop" } } : {}) };
   const dropSql = pipeline === "partners" ? Prisma.sql`AND status_id <> 'drop'` : Prisma.empty;
   const [byStatus, bySegment, byPic, money, perPipeline, leadsOn, mou] = await Promise.all([
     prisma.salesDeal.groupBy({ by: ["statusId"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["segment"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["picName"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["statusId", "grantCurrency"], where: { ...live, grantAmount: { not: null } }, _sum: { grantAmount: true } }),
-    prisma.salesDeal.groupBy({ by: ["pipeline"], where: { archivedAt: null, NOT: { pipeline: "partners", statusId: "drop" } }, _count: { _all: true } }),
+    prisma.salesDeal.groupBy({ by: ["pipeline"], where: { id: { in: ids }, archivedAt: null, NOT: { pipeline: "partners", statusId: "drop" } }, _count: { _all: true } }),
     // "Leads on" lives in details (JSON), which groupBy cannot reach.
     prisma.$queryRaw<{ label: string; status_id: string; n: number }[]>`
       SELECT coalesce(details->>'leadsOn', '') AS label, status_id, count(*)::int AS n
-      FROM sales_deals WHERE pipeline = ${pipeline} AND archived_at IS NULL ${dropSql} GROUP BY 1, 2`,
+      FROM sales_deals WHERE pipeline = ${pipeline} AND id = ANY(${ids}::text[]) AND archived_at IS NULL ${dropSql} GROUP BY 1, 2`,
     pipeline === "partners"
       ? prisma.$queryRaw<{ mou: string; n: number }[]>`
           SELECT coalesce(details->>'mou', '') AS mou, count(*)::int AS n
-          FROM sales_deals WHERE pipeline = 'partners' AND archived_at IS NULL AND status_id <> 'drop' GROUP BY 1`
+          FROM sales_deals WHERE pipeline = 'partners' AND id = ANY(${ids}::text[]) AND archived_at IS NULL AND status_id <> 'drop' GROUP BY 1`
       : Promise.resolve([]),
   ]);
   const counted = <T,>(rows: T[], label: (r: T) => string, n: (r: T) => number) =>
@@ -351,9 +393,9 @@ const ACTIVE_WHERE = { archivedAt: null, statusId: { in: [...ACTIVE] } } satisfi
  * every active one, prospects and nurture leads once they have a follow-up date,
  * and won deals (for the time to close). No contact details.
  */
-export async function boardLeads(rate: number | null): Promise<BoardLead[]> {
+export async function boardLeads(rate: number | null, { ids }: OnTrack): Promise<BoardLead[]> {
   const rows = await prisma.salesDeal.findMany({
-    where: { archivedAt: null, OR: [{ statusId: { in: [...ACTIVE_STAGES, "won"] } }, { statusId: { in: [...ACTIVE] }, followUpOn: { not: null } }] },
+    where: { id: { in: ids }, archivedAt: null, OR: [{ statusId: { in: [...ACTIVE_STAGES, "won"] } }, { statusId: { in: [...ACTIVE] }, followUpOn: { not: null } }] },
     include: { updates: { orderBy: { at: "desc" }, take: 1 } },
     orderBy: [{ org: "asc" }, { id: "asc" }],
   });
@@ -391,10 +433,11 @@ export async function addUpdate(id: string, u: UpdateInput, by: string): Promise
 }
 
 /** The plan page: active leads, not scheduled first (new ones before the rest), then by date; one page. */
-export async function planList(q: ListQuery, mine: string | null, withContacts: boolean) {
+export async function planList(q: ListQuery, mine: string | null, withContacts: boolean, { ids }: OnTrack) {
   const fields = withContacts ? [...TEXT_SEARCH, ...CONTACT_SEARCH] : TEXT_SEARCH;
   const where: Prisma.SalesDealWhereInput = {
     ...ACTIVE_WHERE,
+    id: { in: ids },
     ...(mine ? { picEmail: mine } : {}),
     ...(q.status ? { statusId: q.status } : {}),
     ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),

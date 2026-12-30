@@ -15,7 +15,7 @@ import { Shell } from "./Shell";
 import { TabNav } from "./TabNav";
 import { AiChat, type ChatStrings } from "./AiChat";
 
-type Props = { lang: Lang; user?: Viewer | null };
+type Props = { lang: Lang; user?: Viewer | null; at?: string };   // at: the tab a page belongs to when its address does not say so
 
 // 16px line icons (sun, moon, screen) in the band's text color.
 const THEME_ICONS: Record<Theme, React.ReactNode> = {
@@ -34,7 +34,7 @@ const THEME_ICONS: Record<Theme, React.ReactNode> = {
   ),
 };
 
-export async function Header({ lang, user }: Props) {
+export async function Header({ lang, user, at }: Props) {
   const t = translator(lang);
   const theme = await getTheme();
   const [hidden, top, caps] = await Promise.all([hiddenTabs(), topTabs(), user && !user.anonymous ? chatCaps() : null]);
@@ -72,7 +72,7 @@ export async function Header({ lang, user }: Props) {
   if (tabs.length === 0) return <header className="topline"><div className="db-inner">{brand}<div className="band-meta">{settings}</div></div></header>;
   return (
       <Shell brand={brand} menu={t("nav.menu")} ask={chatKeep !== null && <AiChat lang={lang} keep={chatKeep} s={chatStrings(t, chatKeep)} />}>
-        <TabNav tabs={tabs} label={t("nav.tabsLabel")} />
+        <TabNav tabs={tabs} at={at} label={t("nav.tabsLabel")} />
         <div className="shell-foot">
           {user && !user.anonymous && <p className="who"><b>{user.email}</b><span>{t(`role.${user.role}`)}</span></p>}
           {user?.anonymous && <p className="who"><b>{t("preview.badge")}</b><Link href="/signin">{t("preview.signIn")}</Link></p>}

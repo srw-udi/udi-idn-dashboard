@@ -8,6 +8,7 @@ import { CHOICES, type ChoiceField } from "@/lib/sales/lead";
 import { PIPELINES, type PipelineKind } from "@/lib/sales/parse";
 
 type Props = {
+  cancel: string;                          // where "Cancel" leads
   values: Record<string, string>;          // id, version, pipeline, org, … (empty for a new deal)
   statuses: { id: string; label: string }[];
   pipelines: Record<PipelineKind, string>;
@@ -18,7 +19,7 @@ type Props = {
 
 const LONG = new Set(["description", "potential", "outcomes", "nextSteps"]);
 
-export function SalesDealForm({ values, statuses, pipelines, suggest, members, L }: Props) {
+export function SalesDealForm({ cancel, values, statuses, pipelines, suggest, members, L }: Props) {
   const [state, action, pending] = useActionState<DealFormState, FormData>(saveDeal, { errors: [] });
   const v = state.values ?? values;
   const [pipeline, setPipeline] = useState<PipelineKind>((v.pipeline as PipelineKind) || "clients");
@@ -62,6 +63,7 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, members, L
       {state.noDb && <p className="alert" role="alert">{L.noDb}</p>}
       {state.errors.length > 0 && <p className="alert" role="alert">{L.fix}</p>}
       <input type="hidden" name="id" value={v.id ?? ""} />
+      {v.track && <input type="hidden" name="track" value={v.track} />}
       <input type="hidden" name="version" value={v.version ?? ""} />
 
       <div className="deal-grid">
@@ -161,7 +163,7 @@ export function SalesDealForm({ values, statuses, pipelines, suggest, members, L
 
       <div className="deal-actions">
         <button className="btn" disabled={pending}>{pending ? L.saving : L.save}</button>
-        <a className="chip-link" href={`/sales${pipeline === "clients" ? "" : `?p=${pipeline}`}`}>{L.cancel}</a>
+        <a className="chip-link" href={cancel}>{L.cancel}</a>
       </div>
     </form>
   );

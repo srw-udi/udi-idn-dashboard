@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { contactsFromDeals, type ContactInput } from "./contacts";
 import type { ListQuery } from "./list";
+import { trackLeads } from "./store";
+import { contactTracks, type Track } from "./track";
 import { weekOf } from "./week";
 
 /** What the week strip's choice (ListQuery.due) means as a filter. */
@@ -19,13 +21,21 @@ function dueWhere(due: string, today: string, end: string): Prisma.SalesContactW
   }
 }
 
-/** One page of the agenda (soonest first), and the counts of the week strip. */
-export async function contactList(q: ListQuery, today: string, mine: string | null) {
+const tracks = async () => {
+  const [contacts, leads] = await Promise.all([prisma.salesContact.findMany({ select: { id: true, org: true, kind: true } }), trackLeads()]);
+  return contactTracks(contacts, leads);
+};
+/** The menu a contact is on. */
+export const contactTrack = async (id: string): Promise<Track> => (await tracks()).get(id) ?? "sales";
+
+/** One page of a menu's agenda (soonest first), and the counts of the week strip. */
+export async function contactList(q: ListQuery, today: string, mine: string | null, track: Track) {
+  const ids = [...(await tracks())].flatMap(([id, t]) => (t === track ? [id] : []));
   const { end } = weekOf(today);
   const scope = {
+    id: { in: ids },
     ...(q.archived ? { archivedAt: { not: null } } : { archivedAt: null }),
     ...(mine ? { ownerEmail: mine } : {}),
-    ...(q.kind ? { kind: q.kind } : {}),
   } satisfies Prisma.SalesContactWhereInput;
   const where: Prisma.SalesContactWhereInput = { AND: [scope, dueWhere(q.due, today, end), q.q
     ? { OR: (["name", "org", "email", "ownerEmail"] as const).map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}] };

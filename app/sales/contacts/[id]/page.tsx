@@ -11,7 +11,8 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { can } from "@/lib/access";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { calendarConfig } from "@/lib/google/calendar";
-import { getContact } from "@/lib/sales/contact-store";
+import { TRACK_TAB, trackHref } from "@/lib/sales/track";
+import { contactTrack, getContact } from "@/lib/sales/contact-store";
 import { waLink } from "@/lib/sales/parse";
 import { memberName, todayJakarta } from "@/lib/sales/week";
 import { archiveContact, removeContact, retryContactEvent } from "../actions";
@@ -24,13 +25,13 @@ const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 
 export default async function ContactPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
   const user = await requireRole("edit");
-  if ((await hiddenTabs()).includes("sales") || !hasDashboardDb()) notFound();
+  if (!hasDashboardDb()) notFound();
   const lang = await getLang();
   const t = translator(lang);
   const { id } = await params;
   const { ok, err } = await searchParams;
-  const [c, members, leader, { on: weekends }] = await Promise.all([getContact(id), picMembers(), salesLeader(), salesWeekends()]);
-  if (!c) notFound();
+  const [track, hidden, c, members, leader, { on: weekends }] = await Promise.all([contactTrack(id), hiddenTabs(), getContact(id), picMembers(), salesLeader(), salesWeekends()]);
+  if (!c || hidden.includes(TRACK_TAB[track])) notFound();   // no such contact, or its menu is hidden in /admin
   const when = (at: Date) => at.toLocaleString(LOCALE[lang], { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
   const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const today = todayJakarta();
@@ -45,10 +46,10 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <Header lang={lang} user={user} />
+      <Header lang={lang} user={user} at={trackHref(track)} />
       <main className="db-main fresh sx">
         <div className="db-inner person">
-          <Hero title={<>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: "/sales?view=contacts", label: t("sales.c.back") }}
+          <Hero title={<>{c.name}{c.archivedAt && <span className="chip plain sales-arch">{t("sales.archived")}</span>}</>} back={{ href: `${trackHref(track)}?view=contacts`, label: t("sales.c.back") }}
             sub={<p className="mast-lead">{[c.role, c.dept, c.org].filter(Boolean).join(", ")}</p>} />
           {ok && <p className="ok" role="status">{t("admin.saved")}</p>}
           {(err === "empty" || err === "date") && <p className="alert" role="alert">{t(`sales.c.err.${err}` as Key)}</p>}

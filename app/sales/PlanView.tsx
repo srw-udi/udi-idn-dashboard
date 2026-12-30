@@ -18,14 +18,14 @@ type Plan = Awaited<ReturnType<typeof planList>>;
 
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
 
-export function PlanView({ q, plan, members, today, err, title, sub, note, t }: {
-  title: string; sub: React.ReactNode; note: React.ReactNode;
+export function PlanView({ base, q, plan, members, today, err, title, sub, note, t }: {
+  base: string; title: string; sub: React.ReactNode; note: React.ReactNode;
   q: ListQuery; plan: Plan; members: { email: string; name: string }[]; today: string; err?: string; t: T; lang: Lang;
 }) {
   const { end } = weekOf(today);
   const from = plan.total === 0 ? 0 : (q.page - 1) * q.per + 1;
   const to = Math.min(q.page * q.per, plan.total);
-  const back = "/sales" + listHref(q, {});
+  const back = base + listHref(q, {});
   const active = statusOptions(t).filter((s) => ["prospect", "contacted", "meeting", "proposal", "nurture"].includes(s.id));
 
   return (<>

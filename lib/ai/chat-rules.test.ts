@@ -1,7 +1,7 @@
 // The chat's history (5 per member, 3 per guest), who may ask, who is asking, and the daily limits.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_THREADS, capCheck, capFor, chatAllowed, keepFor, nameFromEmail, parseCapForm, parseCaps, parseKeepForm, salesScope, threadTitle, threadsToDrop } from "./chat-rules";
+import { MAX_THREADS, capCheck, capFor, chatAllowed, keepFor, nameFromEmail, parseCapForm, parseCaps, parseKeepForm, salesScope, threadTitle, threadsToDrop, tracksFor } from "./chat-rules";
 import { parseSalesTabs } from "@/lib/sales/tabs";
 
 test("a name from the e-mail: the part before @, words capitalised", () => {
@@ -88,6 +88,10 @@ test("a guest's chat gets only the Sales pipelines whose list is open to guests"
   assert.equal(salesScope([], tabs, false), null);
   assert.equal(salesScope(["sales"], tabs, false), null);
   assert.deepEqual(salesScope([], tabs, true), ["clients", "partners", "rfps"]);
-  assert.deepEqual(salesScope(["sales"], tabs, true), []);
+  assert.deepEqual(salesScope(["sales", "non-sales"], tabs, true), []);
+  assert.deepEqual(salesScope(["sales"], tabs, true), ["clients", "partners", "rfps"]);
+  assert.deepEqual(tracksFor(["sales"], true), ["non_sales"]);   // the leads of the hidden menu stay out
+  assert.deepEqual(tracksFor([], true), ["sales", "non_sales"]);
+  assert.equal(tracksFor(["sales"], false), null);
   assert.deepEqual(salesScope([], { ...tabs, membersOnly: ["accounts"] }, true), []);
 });
