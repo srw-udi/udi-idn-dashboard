@@ -10,6 +10,7 @@ import { hiddenFromEnv, parseHidden, parseTopTabs, type ToggleableTab, type TopT
 import { TRACKED_CAMPAIGNS, parseTrackedSetting } from "@/lib/kpi/campaigns";
 import { parsePrices, parseRate, type Price, type Prices } from "@/lib/ai/usage";
 import { parseCaps, type Caps } from "@/lib/ai/chat-rules";
+import { parseWeekly, type Weekly } from "@/lib/sales/rupiah";
 import { parseEvery } from "@/lib/sales/freshness";
 
 // A page needs up to ten settings: all rows in one query, once per request.
@@ -61,6 +62,14 @@ export async function krwRate(): Promise<{ rate: number | null; by: string | nul
 export async function saveKrwRate(rate: number, by: string) {
   const value = String(rate);
   await prisma.setting.upsert({ where: { key: KRW_RATE }, create: { key: KRW_RATE, value, updatedBy: by }, update: { value, updatedBy: by } });
+}
+
+// Monday's won → rupiah rate, for the rupiah next to won amounts (lib/sales/rupiah-rate.ts).
+const WEEKLY_RATE = "sales_rupiah_rate";
+export const weeklyRate = async (): Promise<Weekly | null> => (hasDashboardDb() ? parseWeekly((await setting(WEEKLY_RATE))?.value) : null);
+export async function saveWeeklyRate(w: Weekly) {
+  const value = JSON.stringify(w);
+  await prisma.setting.upsert({ where: { key: WEEKLY_RATE }, create: { key: WEEKLY_RATE, value }, update: { value } });
 }
 
 // The order and names of the tabs inside Sales (lib/sales/tabs.ts). Members set them.

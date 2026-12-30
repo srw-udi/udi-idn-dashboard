@@ -606,7 +606,7 @@ const en = {
   "sales.g.overdue": "{n} follow-ups past their date",
   "sales.g.missingBudget": "{n} of {total} leads without a budget",
   "sales.g.rate": "Exchange rate",
-  "sales.g.rateNone": "No rate yet: KRW is shown only where it was typed by hand, and rupiah next to it uses 0.079, the rate in HQ's sheet. Any member can set it.",
+  "sales.g.rateNone": "No rate yet: KRW is shown only where it was typed by hand. Any member can set it.",
   "sales.g.rateBy": "1 IDR = {rate} KRW · set by {by}, {time}. Any member can change it.",
   "sales.g.rateLabel": "KRW per 1 IDR",
   "sales.g.rateSave": "Save rate",
@@ -1117,8 +1117,9 @@ const en = {
   "sales.c.kindHint": "If the company has an account, the contact follows that account's menu.",
   "sales.ns.back": "Back to Non-Sales",
   "tabs.name.non-sales": "Non-Sales",
-  "sales.h.rate": "Rupiah at Rp 1 = ₩{rate}.",
-  "sales.h.rateHq": "Rupiah at Rp 1 = ₩{rate}, the rate in HQ's sheet. Set another on the Global report.",
+  "sales.rp.week": "₩1 = Rp {idr}, rate of {day}. Read {at} WIB, updated every Monday.",
+  "sales.rp.set": "Rupiah at Rp 1 = ₩{rate}, the rate set on the Global report.",
+  "sales.rp.hq": "Rupiah at Rp 1 = ₩{rate}, the rate in HQ's sheet.",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -1719,7 +1720,7 @@ const id: Dict = {
   "sales.g.overdue": "{n} follow-up lewat tanggal",
   "sales.g.missingBudget": "{n} dari {total} lead belum ada budget",
   "sales.g.rate": "Kurs",
-  "sales.g.rateNone": "Kurs belum diatur: KRW hanya tampil kalau diketik manual, dan rupiah di sampingnya memakai 0,079, sesuai angka di sheet HQ. Semua member bisa mengaturnya.",
+  "sales.g.rateNone": "Kurs belum diatur: KRW hanya tampil kalau diketik manual. Semua member bisa mengaturnya.",
   "sales.g.rateBy": "1 IDR = {rate} KRW · diatur oleh {by}, {time}. Semua member bisa mengubahnya.",
   "sales.g.rateLabel": "KRW per 1 IDR",
   "sales.g.rateSave": "Simpan kurs",
@@ -2230,8 +2231,9 @@ const id: Dict = {
   "sales.c.kindHint": "Kalau perusahaannya punya akun, kontak ikut menu akun itu.",
   "sales.ns.back": "Kembali ke Non-Sales",
   "tabs.name.non-sales": "Non-Sales",
-  "sales.h.rate": "Rupiah memakai kurs Rp 1 = ₩{rate}.",
-  "sales.h.rateHq": "Rupiah memakai kurs Rp 1 = ₩{rate}, sesuai angka di sheet HQ. Bisa diubah di laporan Global.",
+  "sales.rp.week": "₩1 = Rp {idr}, kurs {day}. Diambil {at} WIB, diperbarui tiap Senin.",
+  "sales.rp.set": "Rupiah memakai kurs Rp 1 = ₩{rate} dari laporan Global.",
+  "sales.rp.hq": "Rupiah memakai kurs Rp 1 = ₩{rate}, sesuai angka di sheet HQ.",
 };
 
 const ko: Dict = {
@@ -2830,7 +2832,7 @@ const ko: Dict = {
   "sales.g.overdue": "후속 조치일이 지난 리드 {n}개",
   "sales.g.missingBudget": "리드 {total}개 중 {n}개 예산 없음",
   "sales.g.rate": "환율",
-  "sales.g.rateNone": "아직 환율이 없습니다. 직접 입력한 KRW만 표시되며, 옆의 루피아는 본사 시트 기준 0.079로 계산합니다. 멤버 누구나 설정할 수 있습니다.",
+  "sales.g.rateNone": "아직 환율이 없습니다. 직접 입력한 KRW만 표시됩니다. 멤버 누구나 설정할 수 있습니다.",
   "sales.g.rateBy": "1 IDR = {rate} KRW · {by}, {time} 설정. 멤버 누구나 바꿀 수 있습니다.",
   "sales.g.rateLabel": "1 IDR당 KRW",
   "sales.g.rateSave": "환율 저장",
@@ -3341,8 +3343,9 @@ const ko: Dict = {
   "sales.c.kindHint": "회사가 고객사 목록에 있으면 연락처는 그 고객사의 메뉴를 따릅니다.",
   "sales.ns.back": "논세일즈로 돌아가기",
   "tabs.name.non-sales": "논세일즈",
-  "sales.h.rate": "루피아는 Rp 1 = ₩{rate} 환율로 계산했습니다.",
-  "sales.h.rateHq": "루피아는 본사 시트 기준 Rp 1 = ₩{rate} 환율로 계산했습니다. 글로벌 리포트에서 바꿀 수 있습니다.",
+  "sales.rp.week": "₩1 = Rp {idr}, {day} 환율. {at} WIB 조회, 매주 월요일 갱신.",
+  "sales.rp.set": "루피아는 글로벌 리포트에 설정된 Rp 1 = ₩{rate} 환율로 계산했습니다.",
+  "sales.rp.hq": "루피아는 본사 시트 기준 Rp 1 = ₩{rate} 환율로 계산했습니다.",
 };
 
 const DICTS: Record<Lang, Dict> = { en, id, ko };

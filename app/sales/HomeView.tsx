@@ -9,17 +9,18 @@ import { UpdateButton } from "@/components/UpdatePanel";
 import { Person } from "@/components/Hero";
 import { daysBetween, followGroups, type BoardLead } from "@/lib/sales/board";
 import { homeNumbers, horizon, hotLeads, potentialIdrOf, potentialOf, type HorizonLead } from "@/lib/sales/home";
-import { idrOf, shownRate } from "@/lib/sales/rupiah";
-import { Board, OrgName, Rp } from "./HomeParts";
+import { idrOf, type RpRate } from "@/lib/sales/rupiah";
+import { Board, OrgName, RateLine, Rp } from "./HomeParts";
 import { updateLead } from "./UpdateScope";
 
 type T = ReturnType<typeof translator>;
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const HOT = 6, DUE = 6;
 
-export function HomeView({ leads, rate, before, today, editor, canFollow, note, t, lang }: {
-  leads: BoardLead[]; rate: number | null; before: { day: string; potentialKrw: number } | null; today: string; editor: boolean; canFollow: boolean; note: React.ReactNode; t: T; lang: Lang;
+export function HomeView({ leads, fx, before, today, editor, canFollow, note, t, lang }: {
+  leads: BoardLead[]; fx: RpRate; before: { day: string; potentialKrw: number } | null; today: string; editor: boolean; canFollow: boolean; note: React.ReactNode; t: T; lang: Lang;
 }) {
+  const { rate } = fx;
   const n = homeNumbers(leads, today, rate);
   const columns = horizon(leads, today, rate);
   const hot = hotLeads(leads);
@@ -52,7 +53,7 @@ export function HomeView({ leads, rate, before, today, editor, canFollow, note, 
           { label: t("sales.h.total"), value: <>{fmtWon(n.total)}{n.withBudget > 0 && <Rp n={n.totalIdr} lang={lang} />}</>, hint: t("sales.h.budgets", { n: fmtInt(n.withBudget), all: fmtInt(n.active) }) },
           { label: t("sales.h.close"), value: n.closeDays === null ? "–" : t("sales.h.days", { n: fmtInt(n.closeDays) }), hint: t(n.closeDays === null ? "sales.h.closeFew" : "sales.h.closeHint", { n: fmtInt(n.closed) }) },
         ]}
-        hint={<><span className="hz-bar"><i style={{ width: "55%" }} /></span>{t("sales.h.key")} {t(rate ? "sales.h.rate" : "sales.h.rateHq", { rate: shownRate(rate).toLocaleString(LOCALE[lang], { maximumFractionDigits: 6 }) })}</>}
+        hint={<><span className="hz-bar"><i style={{ width: "55%" }} /></span>{t("sales.h.key")} <RateLine fx={fx} t={t} lang={lang} /></>}
         columns={columns.map((c) => ({
           id: c.id, title: c.id === "later" ? t("sales.h.later") : c.id === "nodate" ? t("sales.h.nodate") : day(`${c.id}-01`, { month: "long" }),
           tail: c.potential > 0 ? <>{fmtWon(c.potential)}<Rp n={c.potentialIdr} lang={lang} /></> : c.leads.length ? "–" : t("sales.h.none"), items: c.leads.map(bar),

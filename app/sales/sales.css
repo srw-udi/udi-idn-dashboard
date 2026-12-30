@@ -28,6 +28,7 @@
 .hz-cols details { margin-top: 14px; font-size: 13px; } .hz-cols summary { color: var(--on-deep-2); cursor: pointer; } .hz-cols details ul { margin-top: 14px; }
 /* rupiah next to a won amount: the won leads */
 .sx-rp { display: inline-block; font-size: max(.42em, 12.5px); font-weight: 500; letter-spacing: 0; white-space: nowrap; opacity: .8; }
+.sx-rate { margin: 12px 0 0; color: var(--on-deep-2); font-size: 13px; }
 .hz-num .sx-rp { font-size: .36em; } .hz-facts dd .sx-rp, .sx-nums dd .sx-rp { font-size: .55em; }
 .hm-hot .num .sx-rp { display: block; margin-top: 2px; color: var(--muted); opacity: 1; font-size: 13px; }
 .hz :focus-visible { outline-color: #FFFFFF; }
