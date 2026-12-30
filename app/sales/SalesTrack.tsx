@@ -103,7 +103,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
   let global: { report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
-  let figures: { leads: BoardLead[]; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
+  let figures: { leads: BoardLead[]; rate: number | null; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
   let board: { leads: BoardLead[]; mine: boolean } | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
@@ -113,9 +113,9 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
       source = await lastApplied();   // the latest upload, shown on every tab
       if (editor && (q.view === "pool" || q.view === "global")) missing = await countMissing(on);
       if (q.view === "home") {
-        const [s0, leads, before] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), lastSnapshot(today)]);
+        const [s0, { leads, rate }, before] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then(async ({ rate }) => ({ rate, leads: await boardLeads(rate, on) })), lastSnapshot(today)]);
         stats = s0;
-        figures = { leads, before };
+        figures = { leads, rate, before };
       } else if (q.view === "followups") {
         const [s0, leads, leader] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), salesLeader()]);
         stats = s0;
@@ -214,7 +214,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                   </nav>
                 )}
                 {figures && !sales ? <FollowHome leads={figures.leads} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
-                : figures ? <HomeView leads={figures.leads} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
+                : figures ? <HomeView leads={figures.leads} rate={figures.rate} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
                 : board ? <FollowupsView empty={sales ? undefined : t("sales.ns.empty")} leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
                 : contacts ? <ContactsView base={base} weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{
                     taken: typeof sp.taken === "string" && /^\d+$/.test(sp.taken) ? Number(sp.taken) : undefined,

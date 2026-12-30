@@ -14,6 +14,9 @@ import type { SalesCard, Targets } from "@/lib/sales/prefs";
 import { listHref, type ListQuery } from "@/lib/sales/list";
 import type { Outcome } from "@/lib/sales/parse";
 import type { globalReport } from "@/lib/sales/store";
+import { idrOf, shownRate } from "@/lib/sales/rupiah";
+import { fmtIdr } from "@/lib/format";
+import { Rp } from "./HomeParts";
 import { setKrwRate } from "./actions";
 import { Cols, Hero } from "@/components/Hero";
 import { Pager } from "./Pager";
@@ -59,7 +62,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
           { id: "contacted", label: t("sales.g.contacted"), value: fmtInt(m.counts.contacted), foot: vs(m.counts.contacted, T.contacted, fmtInt), fill: share(m.counts.contacted, T.contacted) },
           { id: "leads", label: t("sales.g.leads"), value: fmtInt(m.counts.leads), foot: vs(m.counts.leads, T.leads, fmtInt), fill: share(m.counts.leads, T.leads) },
           { id: "converted", label: t("sales.g.converted"), value: fmtInt(m.counts.converted), foot: vs(m.counts.converted, T.converted, fmtInt), fill: share(m.counts.converted, T.converted) },
-          { id: "value", label: t("sales.g.convertedValue"), value: rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–", foot: vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true)), fill: share(m.convertedKrw, T.convertedKrw) },
+          { id: "value", label: t("sales.g.convertedValue"), value: rate.rate || m.convertedKrw ? krw(m.convertedKrw, lang, true) : "–", foot: [m.convertedKrw ? `≈ ${fmtIdr(m.convertedKrw / shownRate(rate.rate), lang)}` : "", vs(m.convertedKrw, T.convertedKrw, (x) => krw(x, lang, true))].filter(Boolean).join(", "), fill: share(m.convertedKrw, T.convertedKrw) },
         ]} />}
       </Hero>
       {msg.ok === "rate" && <p className="ok" role="status">{t("sales.g.rateOk")}</p>}
@@ -71,7 +74,7 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
             <h2 className="card-title">{t("sales.g.pipeline")}</h2>
             <p className="card-sub">{t("sales.g.pipelineFoot")}</p>
           </div></div>
-          <p className="stat-num">{rate.rate || m.pipelineKrw ? krw(m.pipelineKrw, lang, true) : "–"}</p>
+          <p className="stat-num">{rate.rate || m.pipelineKrw ? krw(m.pipelineKrw, lang, true) : "–"}{m.pipelineKrw > 0 && <Rp n={m.pipelineKrw / shownRate(rate.rate)} lang={lang} />}</p>
           <ul className="g-facts">
             <li className={m.overdue ? "is-bad" : undefined}>{t("sales.g.overdue", { n: fmtInt(m.overdue) })}</li>
             <li className={m.missingBudget ? "is-warn" : undefined}>{t("sales.g.missingBudget", { n: fmtInt(m.missingBudget), total: fmtInt(inReport) })}</li>
@@ -160,10 +163,11 @@ export function GlobalView({ q, report, rate, editor, today, msg, hidden, target
                         </td>
                         <td className="num" data-label={t("sales.g.col.budget")}>
                           {k !== null ? krw(k, lang) : "–"}
-                          {g.budgetLocal !== null && <span className="sales-fill">{idr(g.budgetLocal, lang)}</span>}
+                          {g.budgetLocal !== null ? <span className="sales-fill">{idr(g.budgetLocal, lang)}</span> : k !== null && <span className="sales-fill">≈ {fmtIdr(idrOf({ krw: k, local: null }, rate.rate)!, lang)}</span>}
                         </td>
                         <td className="num" data-label={t("sales.g.col.winRate")}>{g.winRate !== null ? `${g.winRate}%` : "–"}</td>
-                        <td className="num" data-label={t("sales.g.col.leadSales")}>{ls !== null ? krw(ls, lang) : "–"}</td>
+                        <td className="num" data-label={t("sales.g.col.leadSales")}>{ls !== null ? krw(ls, lang) : "–"}
+                          {ls !== null && <span className="sales-fill">{g.budgetLocal === null && "≈ "}{fmtIdr(leadSales(idrOf({ krw: k, local: g.budgetLocal }, rate.rate), g.winRate)!, lang)}</span>}</td>
                         <td data-label={t("sales.g.col.followUp")}>
                           {g.followUpOn ? <span className={late ? "chip st-bad" : undefined}>{g.followUpOn}{late && ` · ${t("sales.g.late")}`}</span> : "–"}
                         </td>
