@@ -3,6 +3,7 @@
 // cards are counted there (GROUP BY). Pure.
 import { PIPELINES, type Money, type PipelineKind } from "./parse";
 import { STATUSES, isStatusId, type StatusId } from "./deals";
+import { isDeadline, type Deadline } from "./deadline";
 import type { Summary } from "./summary";
 import { isContactKind, isDue, type ContactKind } from "./contacts";
 
@@ -20,14 +21,17 @@ export const PERIODS = ["week", "month", "year"] as const;
 export type PeriodKind = (typeof PERIODS)[number];
 const MAX_Q = 100;
 
-export const SORTS = ["complete", "incomplete", "org", "recent"] as const;   // the first is the default
+export const SORTS = ["deadline", "complete", "incomplete", "org", "recent"] as const;   // the first is the default
 export type Sort = (typeof SORTS)[number];
 
 /** home = the figures (the first page); followups = who to contact when; plan = members set dates and PICs; contacts = the directory (members only); pool = one pipeline; global = HQ report. */
 export const VIEWS = ["home", "followups", "plan", "contacts", "pool", "global"] as const;
 export type View = (typeof VIEWS)[number];
 
-export type ListQuery = { pipeline: PipelineKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string; miss: boolean };
+/** One pipeline on Accounts, or all of them (the default). */
+export type ListKind = PipelineKind | "all";
+
+export type ListQuery = { pipeline: ListKind; q: string; status: StatusId | ""; sort: Sort; page: number; archived: boolean; view: View; mine: boolean; per: PerPage; gsort: GlobalSort; period: PeriodKind; kind: ContactKind | ""; due: string; miss: boolean; deadline: Deadline };
 
 type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -36,10 +40,10 @@ export function parseListQuery(sp: Params): ListQuery {
   const p = first(sp.p), status = first(sp.status), sort = first(sp.sort);
   const page = Math.floor(Number(first(sp.page)));
   return {
-    pipeline: (PIPELINES as readonly string[]).includes(p) ? (p as PipelineKind) : "clients",
+    pipeline: (PIPELINES as readonly string[]).includes(p) ? (p as PipelineKind) : "all",
     q: first(sp.q).replace(/\s+/g, " ").trim().slice(0, MAX_Q),
     status: isStatusId(status) ? status : "",
-    sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "complete",
+    sort: (SORTS as readonly string[]).includes(sort) ? (sort as Sort) : "deadline",
     page: Number.isFinite(page) && page > 1 ? page : 1,
     archived: first(sp.archived) === "1",
     view: (VIEWS as readonly string[]).includes(first(sp.view)) ? (first(sp.view) as View) : "followups",
@@ -50,6 +54,7 @@ export function parseListQuery(sp: Params): ListQuery {
     kind: isContactKind(first(sp.kind)) ? (first(sp.kind) as ContactKind) : "",
     due: isDue(first(sp.due)) ? first(sp.due) : "",
     miss: first(sp.miss) === "1",
+    deadline: isDeadline(first(sp.deadline)) ? (first(sp.deadline) as Deadline) : "",
   };
 }
 
@@ -58,10 +63,10 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   const v = { ...q, ...change };
   const u = new URLSearchParams();
   u.set("view", v.view);   // always: /sales with no view opens the first tab, which members can reorder
-  if (v.pipeline !== "clients") u.set("p", v.pipeline);
+  if (v.pipeline !== "all") u.set("p", v.pipeline);
   if (v.q) u.set("q", v.q);
   if (v.status) u.set("status", v.status);
-  if (v.sort !== "complete") u.set("sort", v.sort);
+  if (v.sort !== "deadline") u.set("sort", v.sort);
   if (v.archived) u.set("archived", "1");
   if (v.mine) u.set("mine", "1");
   if (v.per !== PAGE_SIZE) u.set("per", String(v.per));
@@ -70,6 +75,7 @@ export function listHref(q: ListQuery, change: Partial<ListQuery>): string {
   if (v.kind) u.set("kind", v.kind);
   if (v.due) u.set("due", v.due);
   if (v.miss) u.set("miss", "1");   // active leads without a budget or a win rate, from every list
+  if (v.deadline) u.set("deadline", v.deadline);
   if (v.page > 1) u.set("page", String(v.page));
   return `?${u}`;
 }

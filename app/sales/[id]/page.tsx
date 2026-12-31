@@ -82,7 +82,7 @@ export default async function Account({ params, searchParams }: { params: Promis
       <Header lang={lang} user={user} at={trackHref(track)} />
       <main className="db-main fresh sx">
         <div className="db-inner"><UpdateScope editor today={today} weekends={weekends} t={t} lang={lang}>
-          <Link className="sx-back" href={`${trackHref(track)}?view=pool${d.pipeline === "clients" ? "" : `&p=${d.pipeline}`}`}>‹ {t("sales.a.toList")}</Link>
+          <Link className="sx-back" href={`${trackHref(track)}?view=pool`}>‹ {t("sales.a.toList")}</Link>
           <header className="sx-head">
             <div className="sx-name">
               <h1>{d.org}</h1>
