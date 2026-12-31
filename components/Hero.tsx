@@ -74,12 +74,16 @@ export function weekCols({ today, weekends, due, late, byDay, later, noDate, hre
 }
 
 /** A person's initials; the same name always gets the same color. */
-export function Person({ name, none }: { name: string; none: string }) {
-  if (!name) return <span className="pic-tag is-none">{none}</span>;
+export function Initials({ name }: { name: string }) {
   const words = name.trim().split(/\s+/);
   const initials = (words[0][0] + (words.length > 1 ? words.at(-1)![0] : words[0][1] ?? "")).toUpperCase();
   const tone = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7) % 5;
-  return <span className="pic-tag"><span className={`pic-tag-dot p-${tone}`} aria-hidden="true">{initials}</span>{name}</span>;
+  return <span className={`pic-tag-dot p-${tone}`} aria-hidden="true">{initials}</span>;
+}
+
+export function Person({ name, none }: { name: string; none: string }) {
+  if (!name) return <span className="pic-tag is-none">{none}</span>;
+  return <span className="pic-tag"><Initials name={name} />{name}</span>;
 }
 
 /** WhatsApp and e-mail as buttons; the number and address are in the title. */

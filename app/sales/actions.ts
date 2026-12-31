@@ -118,22 +118,35 @@ export async function setKrwRate(fd: FormData) {
   redirect("/sales?view=global&ok=rate");
 }
 
-/** The plan page: next contact date and PIC for one lead (members only). */
-export async function scheduleLead(fd: FormData) {
-  const user = await requireRole("edit");
+/** Saves the next contact date and PIC of one lead; false when either is not valid. */
+async function schedule(fd: FormData, by: string): Promise<boolean> {
   const id = String(fd.get("id") ?? "");
   const day = String(fd.get("followUpOn") ?? "").trim();
   const picked = day ? parseDay(day) : null;
   const followUpOn = picked ? planDay(picked, (await salesWeekends()).on) : picked;
   const pic = String(fd.get("pic") ?? "").trim().toLowerCase();
-  const raw = String(fd.get("back") ?? "");
-  const back = listOf(raw) ?? "/sales?view=plan";
   const members = (await listMembers()).map((m) => m.email);
   const keep = pic.startsWith("text:") ? { email: "", name: pic.slice(5) } : null;
-  if (!hasDashboardDb() || !id || (day && !followUpOn) || (pic && !keep && !members.includes(pic))) redirect(`${back}${back.includes("?") ? "&" : "?"}err=schedule`);
-  await setSchedule(id, followUpOn, keep ?? (pic ? { email: pic, name: memberName(pic) } : { email: "", name: "" }), user.email);
+  if (!hasDashboardDb() || !id || (day && !followUpOn) || (pic && !keep && !members.includes(pic))) return false;
+  await setSchedule(id, followUpOn, keep ?? (pic ? { email: pic, name: memberName(pic) } : { email: "", name: "" }), by);
+  return true;
+}
+
+/** The plan page (members only). */
+export async function scheduleLead(fd: FormData) {
+  const user = await requireRole("edit");
+  const back = listOf(String(fd.get("back") ?? "")) ?? "/sales?view=plan";
+  if (!await schedule(fd, user.email)) redirect(`${back}${back.includes("?") ? "&" : "?"}err=schedule`);
   refresh();
   redirect(back);
+}
+
+/** The same from the Non-Sales home page, which stays where it is. */
+export async function assignLead(fd: FormData): Promise<boolean> {
+  const user = await requireRole("edit");
+  const ok = await schedule(fd, user.email);
+  if (ok) refresh();
+  return ok;
 }
 
 export type UpdateState = { ok: true; nextOn: string | null } | { ok: false; errors: UpdateField[]; reason?: "no_db" | "missing" };
