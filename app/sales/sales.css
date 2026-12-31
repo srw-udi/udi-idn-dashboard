@@ -96,6 +96,8 @@
 
 /* ---- Accounts: which list ---- */
 .sx-lists { margin-bottom: 24px; }
+.sx-deadline { margin-bottom: 16px; }
+.sx-dl { display: inline-grid; justify-items: start; gap: 6px; white-space: nowrap; }
 
 /* ---- One account ---- */
 .sx-back { display: inline-block; margin: 20px 0 12px; color: var(--sx-teal-ink); font-size: 14px; font-weight: 600; text-decoration: none; } .sx-back:hover { text-decoration: underline; }

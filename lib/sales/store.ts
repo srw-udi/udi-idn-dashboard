@@ -7,6 +7,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { EMPTY_GLOBAL, GLOBAL_KEYS, changedFields, completeness, fillTier, nextPeak, planPoolUpdate, stageRank, toDeal, type DealRow, type GlobalPart, type PoolRow, type StoredDeal } from "./deals";
 import type { SalesData } from "./parse";
 import { summaryFromGroups, type ListQuery } from "./list";
+import { byDeadline, deadlineCounts, inDeadline, type Deadline } from "./deadline";
 import { weeklyRows } from "./charts";
 import { ACTIVE, todayJakarta } from "./week";
 import { ACTIVE_STAGES, closing, type Pillar } from "./lead";
@@ -58,7 +59,7 @@ export async function setTrack(id: string, track: Track, by: string): Promise<nu
 
 // ---- the list: one page of rows, cards counted in the database ---------------
 
-const ORDER: Record<ListQuery["sort"], Prisma.SalesDealOrderByWithRelationInput[]> = {
+const ORDER: Record<Exclude<ListQuery["sort"], "deadline">, Prisma.SalesDealOrderByWithRelationInput[]> = {
   org: [{ org: "asc" }, { id: "asc" }],
   recent: [{ updatedAt: "desc" }, { id: "asc" }],
   complete: [{ fillTier: "desc" }, { completeness: "desc" }, { org: "asc" }, { id: "asc" }],
@@ -80,45 +81,52 @@ function listWhere(q: ListQuery, withContacts: boolean, on: OnTrack): Prisma.Sal
   const fields = withContacts ? [...TEXT_SEARCH, ...CONTACT_SEARCH] : TEXT_SEARCH;
   return {
     id: { in: on.ids },
-    ...(q.miss ? missingOn(on) : { pipeline: q.pipeline }),
+    ...(q.miss ? missingOn(on) : q.pipeline === "all" ? {} : { pipeline: q.pipeline }),
     ...(q.archived ? {} : { archivedAt: null }),
     ...(q.status ? { statusId: q.status } : {}),
     ...(q.q ? { OR: fields.map((f) => ({ [f]: { contains: q.q, mode: "insensitive" as const } })) } : {}),
   };
 }
 
-export async function searchDeals(q: ListQuery, withContacts: boolean, on: OnTrack): Promise<{ deals: SalesDealView[]; total: number }> {
-  const where = listWhere(q, withContacts, on);
-  const [rows, total] = await Promise.all([
-    prisma.salesDeal.findMany({
-      where,
-      orderBy: ORDER[q.sort],
-      skip: (q.page - 1) * q.per,
-      take: q.per,
-    }),
-    prisma.salesDeal.count({ where }),
-  ]);
-  return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), krwRate: r.krwRate, archived: !!r.archivedAt })), total };
+/**
+ * One page of the list, and how many leads each deadline filter has within the
+ * same search. The ids come first, already in order: "longest overdue, closed
+ * leads after the open ones, no deadline last" is a rule (lib/sales/deadline.ts),
+ * not a column to sort by.
+ */
+export async function searchDeals(q: ListQuery, withContacts: boolean, on: OnTrack, today: string): Promise<{ deals: SalesDealView[]; total: number; due: Record<Deadline, number> }> {
+  const found = await prisma.salesDeal.findMany({
+    where: listWhere(q, withContacts, on),
+    select: { id: true, org: true, statusId: true, followUpOn: true },
+    orderBy: q.sort === "deadline" ? undefined : ORDER[q.sort],
+  });
+  const kept = found.filter((l) => inDeadline(l, q.deadline, today));
+  const ids = (q.sort === "deadline" ? byDeadline(kept) : kept).slice((q.page - 1) * q.per, q.page * q.per).map((l) => l.id);
+  const rows = await prisma.salesDeal.findMany({ where: { id: { in: ids } } });
+  rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  return { deals: rows.map((r) => ({ ...toDeal(r as StoredDeal), krwRate: r.krwRate, archived: !!r.archivedAt })), total: kept.length, due: deadlineCounts(found, today) };
 }
 
 /**
  * The cards and counts of one pipeline (not archived), plus deals per pipeline
  * for the tabs. Partners at 05_Drop are not counted anywhere (members asked),
- * and partners count signed MoUs (lib/sales/partners.ts).
+ * and partners count signed MoUs (lib/sales/partners.ts). "all" is every lead,
+ * whatever its status, dropped partners included.
  */
 export async function pipelineStats(pipeline: string, { ids }: OnTrack) {
-  const live = { id: { in: ids }, pipeline, archivedAt: null, ...(pipeline === "partners" ? { statusId: { not: "drop" } } : {}) };
-  const dropSql = pipeline === "partners" ? Prisma.sql`AND status_id <> 'drop'` : Prisma.empty;
-  const [byStatus, bySegment, byPic, money, perPipeline, leadsOn, mou] = await Promise.all([
+  const live = { id: { in: ids }, ...(pipeline === "all" ? {} : { pipeline }), archivedAt: null, ...(pipeline === "partners" ? { statusId: { not: "drop" } } : {}) };
+  const listSql = pipeline === "all" ? Prisma.empty : pipeline === "partners" ? Prisma.sql`AND pipeline = 'partners' AND status_id <> 'drop'` : Prisma.sql`AND pipeline = ${pipeline}`;
+  const [byStatus, bySegment, byPic, money, perPipeline, all, leadsOn, mou] = await Promise.all([
     prisma.salesDeal.groupBy({ by: ["statusId"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["segment"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["picName"], where: live, _count: { _all: true } }),
     prisma.salesDeal.groupBy({ by: ["statusId", "grantCurrency"], where: { ...live, grantAmount: { not: null } }, _sum: { grantAmount: true } }),
     prisma.salesDeal.groupBy({ by: ["pipeline"], where: { id: { in: ids }, archivedAt: null, NOT: { pipeline: "partners", statusId: "drop" } }, _count: { _all: true } }),
+    prisma.salesDeal.count({ where: { id: { in: ids }, archivedAt: null } }),
     // "Leads on" lives in details (JSON), which groupBy cannot reach.
     prisma.$queryRaw<{ label: string; status_id: string; n: number }[]>`
       SELECT coalesce(details->>'leadsOn', '') AS label, status_id, count(*)::int AS n
-      FROM sales_deals WHERE pipeline = ${pipeline} AND id = ANY(${ids}::text[]) AND archived_at IS NULL ${dropSql} GROUP BY 1, 2`,
+      FROM sales_deals WHERE id = ANY(${ids}::text[]) AND archived_at IS NULL ${listSql} GROUP BY 1, 2`,
     pipeline === "partners"
       ? prisma.$queryRaw<{ mou: string; n: number }[]>`
           SELECT coalesce(details->>'mou', '') AS mou, count(*)::int AS n
@@ -136,7 +144,7 @@ export async function pipelineStats(pipeline: string, { ids }: OnTrack) {
     segments: counted(bySegment, (g) => g.segment, (g) => g._count._all),
     pics: counted(byPic, (g) => g.picName, (g) => g._count._all),
     weeks: weeklyRows(leadsOn.map((g) => ({ label: g.label, statusId: g.status_id, n: g.n }))),
-    perPipeline: Object.fromEntries(perPipeline.map((g) => [g.pipeline, g._count._all])) as Record<string, number>,
+    perPipeline: { all, ...Object.fromEntries(perPipeline.map((g) => [g.pipeline, g._count._all])) } as Record<string, number>,
     mouSigned: pipeline === "partners" ? countSigned(mou) : null,
   };
 }

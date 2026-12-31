@@ -17,8 +17,10 @@ import { getLang, translator, type Key, type Lang } from "@/lib/i18n";
 import { hasDashboardDb, requireRole } from "@/lib/session";
 import { can } from "@/lib/access";
 import { fmtInt } from "@/lib/format";
-import { PIPELINES, type Outcome, type Money, type PipelineKind } from "@/lib/sales/parse";
-import { SORTS, listHref, parseListQuery, type ListQuery } from "@/lib/sales/list";
+import { PIPELINES, type Outcome, type Money } from "@/lib/sales/parse";
+import { SORTS, listHref, parseListQuery, type ListKind, type ListQuery } from "@/lib/sales/list";
+import { DEADLINES, deadlineOf, type Deadline } from "@/lib/sales/deadline";
+import { daysBetween } from "@/lib/sales/board";
 import { getDeal, globalReport, onTrack, lastApplied, outreachContacted, pipelineStats, boardLeads, countMissing, lastSnapshot, planList, repliedOutreach, searchDeals, type SalesDealView } from "@/lib/sales/store";
 import { loadHq, type HqLoad } from "@/lib/sales/hq";
 import { hqChecks, hqMetrics, missingFromHq, periodOf } from "@/lib/sales/standard";
@@ -49,23 +51,26 @@ import { pipelineNames, statusName, statusOptions } from "./shared";
 
 type T = ReturnType<typeof translator>;
 type Stats = Awaited<ReturnType<typeof pipelineStats>>;
+type List = Awaited<ReturnType<typeof searchDeals>>;
 
 const LOCALE: Record<Lang, string> = { en: "en-GB", id: "id-ID", ko: "ko-KR" };
 const CHIP: Record<Outcome, string> = { open: "chip", won: "chip st-ok", dropped: "chip st-bad", none: "chip st-warn" };
 const PATH: string[] = ["prospect", "contacted", "meeting", "proposal", "won"];   // the way a lead moves; always shown
-/** The list on Non-Sales: who follows up and when, and no amounts. */
-const FOLLOW_COLS: Record<PipelineKind, string[]> = {
-  clients: ["pic", "followUp", "nextSteps", "segment"],
-  partners: ["pic", "followUp", "nextSteps", "mou"],
-  rfps: ["pic", "followUp", "nextSteps", "timeline"],
+/** What each list adds to the account, its status, the deadline and the PIC. Non-Sales has no amounts. */
+const FOLLOW_COLS: Record<ListKind, string[]> = {
+  all: ["kind", "nextSteps"],
+  clients: ["nextSteps", "segment"],
+  partners: ["nextSteps", "mou"],
+  rfps: ["nextSteps", "timeline"],
 };
-const COLUMNS: Record<PipelineKind, string[]> = {
-  clients: ["segment", "pic", "leadsOn", "nextSteps", "proposal"],
-  partners: ["segment", "pic", "mou", "nextSteps", "proposal"],
+const COLUMNS: Record<ListKind, string[]> = {
+  all: ["kind", "nextSteps"],
+  clients: ["segment", "leadsOn", "nextSteps", "proposal"],
+  partners: ["segment", "mou", "nextSteps", "proposal"],
   rfps: ["segment", "grant", "timeline", "nextSteps", "proposal"],
 };
 const TOP = 10;   // rows shown in the segment and PIC counts
-const CLEAR = { q: "", status: "", kind: "", due: "", miss: false, page: 1, archived: false } as const;   // another list starts without the filters of this one
+const CLEAR = { q: "", status: "", kind: "", due: "", miss: false, deadline: "", page: 1, archived: false } as const;   // another list starts without the filters of this one
 const TAB_KEY: Record<SalesTab, Key> = {
   home: "sales.view.home", followups: "sales.view.followups", accounts: "sales.view.accounts", contacts: "sales.view.contacts", global: "sales.view.global",
 };
@@ -91,14 +96,17 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
   const home = phone && canSeeTab(tabs, "followups", editor) ? "followups" : homeOf(tabs, editor);
   const asked = parseListQuery(sp);
   const parsed = typeof sp.view === "string" && (sales || asked.view !== "global") && canSeeTab(tabs, tabOf(asked), editor) ? asked : { ...asked, ...(home ? tabQuery(home) : {}) };
-  const q: ListQuery = editor ? parsed : { ...parsed, archived: false, miss: false };
+  // Members may keep the follow-up dates from HQ's viewers (Follow-ups members-only); Non-Sales shows them to everyone
+  const dates = !sales || canSeeTab(tabs, "followups", editor);
+  const mayList: ListQuery = dates ? parsed : { ...parsed, deadline: "", sort: parsed.sort === "deadline" ? "complete" : parsed.sort };
+  const q: ListQuery = editor ? mayList : { ...mayList, archived: false, miss: false };
   if (q.view === "plan" && !editor) notFound();   // setting dates and owners is for members
   if (!home) return <NoTabs lang={lang} user={user} at={base} t={t} />;   // every tab is members-only
   const canMine = editor;   // PICs are members, so only they have "my leads"
   const mine = canMine && q.mine ? user.email : null;
 
   let stats: Stats | null = null;
-  let list: { deals: SalesDealView[]; total: number } = { deals: [], total: 0 };
+  let list: List = { deals: [], total: 0, due: { "": 0, overdue: 0, today: 0, next7: 0, none: 0 } };
   let failed = hasDashboardDb() && !on;
   let missing = 0;   // active leads without a budget or a win rate
   let source: Awaited<ReturnType<typeof lastApplied>> = null;
@@ -153,7 +161,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
           global = { report, rate, fx };
         }
       } else {
-        [stats, list] = await Promise.all([pipelineStats(q.pipeline, on), searchDeals(q, editor, on)]);
+        [stats, list] = await Promise.all([pipelineStats(q.pipeline, on), searchDeals(q, editor, on, today)]);
       }
     } catch (e) {
       console.error("sales: load failed", e);
@@ -193,7 +201,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                     const here = q.view === to.view || (q.view === "plan" && to.view === "followups") || (q.view === "global" && tab === "accounts" && !navTabs(tabs, editor).includes("global"));
                     const label = tabLabel(tabs, tab, lang) ?? t(TAB_KEY[tab]);
                     return (
-                      <a key={tab} href={listHref(q, { ...to, q: "", status: "", kind: "", due: "", miss: false, page: 1, archived: false })} aria-current={here ? "page" : undefined}>
+                      <a key={tab} href={listHref(q, { ...CLEAR, ...to })} aria-current={here ? "page" : undefined}>
                         {label}
                       </a>
                     );
@@ -201,14 +209,14 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                   </nav>
                   {editor && <span className="sx-tools">
                     <Link href="/sales/settings" title={t("sales.set.title")}>{t("sales.set.link")}</Link>
-                    <Link className="sx-new" href={`/sales/new?track=${track}${q.view === "pool" && !q.miss ? `&p=${q.pipeline}` : ""}`}>{t("sales.newLead")}</Link>
+                    <Link className="sx-new" href={`/sales/new?track=${track}${q.view === "pool" && !q.miss && q.pipeline !== "all" ? `&p=${q.pipeline}` : ""}`}>{t("sales.newLead")}</Link>
                   </span>}
                 </div>
                 {(q.view === "pool" || q.view === "global") && canSeeTab(tabs, "accounts", editor) && (
                   <nav className="sx-filters sx-lists" aria-label={t("sales.acc.lists")}>
-                    {PIPELINES.map((p) => (
+                    {(["all", ...PIPELINES] as const).map((p) => (
                       <Link key={p} href={listHref(q, { ...CLEAR, view: "pool", pipeline: p })} aria-current={q.view === "pool" && !q.miss && q.pipeline === p ? "page" : undefined}>
-                        {pipelineNames(t)[p]} {fmtInt(stats.perPipeline[p] ?? 0)}</Link>
+                        {listName(t, p)} {fmtInt(stats.perPipeline[p] ?? 0)}</Link>
                     ))}
                     {editor && <Link href={listHref(q, { ...CLEAR, view: "pool", miss: true })} aria-current={q.miss ? "page" : undefined}>{t(sales ? "sales.acc.need" : "sales.ns.need")} {fmtInt(missing)}</Link>}
                     {sales && canSeeTab(tabs, "global", editor) && <Link href={listHref(q, { ...CLEAR, view: "global" })} aria-current={q.view === "global" ? "page" : undefined}>{tabLabel(tabs, "global", lang) ?? t("sales.view.global")}</Link>}
@@ -227,8 +235,8 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                 : global ? <GlobalView title={title} sub={asOf} note={<>{both}{hqState && <HqNote s={hqState} admin={can(user.role, "admin")} t={t} />}</>} q={q} report={global.report} rate={global.rate} fx={global.fx} editor={editor} today={today} hidden={cards} targets={targets}
                     msg={{ ok: typeof sp.ok === "string" ? sp.ok : undefined, err: typeof sp.err === "string" ? sp.err : undefined }} t={t} lang={lang} /> : <>
                 {q.miss ? <Hero title={t(sales ? "sales.acc.need" : "sales.ns.need")} sub={<p className="card-sub">{t(sales ? (missing > 0 ? "sales.acc.needSub" : "sales.acc.needNone") : missing > 0 ? "sales.ns.needSub" : "sales.ns.needNone")}</p>} note={note} />
-                  : <PipelineHero money={sales} q={q} stats={stats} hidden={cards} editor={editor} title={pipelineNames(t)[q.pipeline]} sub={asOf} note={note} t={t} lang={lang} />}
-                <DealsCard track={track} q={q} list={list} editor={editor} t={t} lang={lang} />
+                  : <PipelineHero money={sales} q={q} stats={stats} hidden={cards} editor={editor} title={listName(t, q.pipeline)} sub={asOf} note={note} t={t} lang={lang} />}
+                <DealsCard track={track} q={q} list={list} dates={dates} today={today} editor={editor} t={t} lang={lang} />
                 {!q.miss && <Breakdown q={q} stats={stats} hidden={cards} t={t} />}
                 </>}
               </>}
@@ -322,14 +330,16 @@ function Breakdown({ q, stats, hidden, t }: { q: ListQuery; stats: Stats; hidden
   );
 }
 
-function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQuery; list: { deals: SalesDealView[]; total: number }; editor: boolean; t: T; lang: Lang }) {
+const listName = (t: T, p: ListKind) => (p === "all" ? t("sales.p.all") : pipelineNames(t)[p]);
+
+function DealsCard({ track, q, list, dates, today, editor, t, lang }: { track: Track; q: ListQuery; list: List; dates: boolean; today: string; editor: boolean; t: T; lang: Lang }) {
   const cols = (track === "sales" ? COLUMNS : FOLLOW_COLS)[q.pipeline];
   const empty = track === "sales" ? "–" : t("sales.ns.empty");
   const back = trackHref(track) + listHref(q, {});
   const statuses = statusOptions(t);
   const from = list.total === 0 ? 0 : (q.page - 1) * q.per + 1;
   const to = Math.min(q.page * q.per, list.total);
-  const filtered = !!(q.q || q.status);
+  const filtered = !!(q.q || q.status || q.deadline);
 
   return (
     <section className="db-section">
@@ -342,7 +352,8 @@ function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQ
         <form className="sales-search" role="search" method="get">
           <input type="hidden" name="view" value="pool" />
           {q.miss && <input type="hidden" name="miss" value="1" />}
-          {q.pipeline !== "clients" && <input type="hidden" name="p" value={q.pipeline} />}
+          {q.deadline && <input type="hidden" name="deadline" value={q.deadline} />}
+          {q.pipeline !== "all" && <input type="hidden" name="p" value={q.pipeline} />}
           {q.archived && <input type="hidden" name="archived" value="1" />}
           <label className="field sales-q">
             <span className="filter-label">{t("sales.search.label")}</span>
@@ -361,13 +372,19 @@ function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQ
             <span className="filter-label">{t("sales.search.sort")}</span>
             <span className="select-wrap">
               <select name="sort" defaultValue={q.sort}>
-                {SORTS.map((s) => <option key={s} value={s}>{t(`sales.sort.${s}` as Key)}</option>)}
+                {SORTS.filter((s) => dates || s !== "deadline").map((s) => <option key={s} value={s}>{t(`sales.sort.${s}` as Key)}</option>)}
               </select>
             </span>
           </label>
           <button className="btn btn-inline">{t("sales.search.go")}</button>
-          {filtered && <Link className="chip-link" href={listHref(q, { q: "", status: "", page: 1 })}>{t("sales.search.reset")}</Link>}
+          {filtered && <Link className="chip-link" href={listHref(q, { q: "", status: "", deadline: "", page: 1 })}>{t("sales.search.reset")}</Link>}
         </form>
+
+        {dates && <nav className="sx-filters sx-deadline" aria-label={t("sales.dl.filter")}>
+          {DEADLINES.map((d) => (
+            <Link key={d} href={listHref(q, { deadline: d, page: 1 })} scroll={false} aria-current={q.deadline === d ? "page" : undefined}>{t(DL_KEY[d])} {fmtInt(list.due[d])}</Link>
+          ))}
+        </nav>}
 
         <p className="card-sub sales-count" aria-live="polite">
           {list.total === 0
@@ -383,6 +400,8 @@ function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQ
               <thead><tr>
                 <th>{t("sales.col.org")}</th>
                 <th>{t("sales.col.status")}</th>
+                {dates && <th>{t("sales.col.followUp")}</th>}
+                <th>{t("sales.col.pic")}</th>
                 {editor && <th>{t("sales.col.contact")}</th>}
                 {cols.map((c) => <th key={c} className={c === "grant" ? "num" : undefined}>{t(`sales.col.${c}` as Key)}</th>)}
               </tr></thead>
@@ -400,8 +419,10 @@ function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQ
                         ? <SalesStatusSelect key={d.statusId} id={d.id} value={d.statusId} statuses={statuses} label={t("sales.col.status")} />
                         : <span className={CHIP[d.status.outcome]}>{statusName(t, d.statusId)}</span>}
                     </td>
+                    {dates && <td data-label={t("sales.col.followUp")}><DeadlineCell d={d} today={today} t={t} lang={lang} /></td>}
+                    <td data-label={t("sales.col.pic")}><Person name={d.pic?.name ?? ""} none={empty} /></td>
                     {editor && <td data-label={t("sales.col.contact")}><ContactCell d={d} mail={t("sales.c.mail")} /></td>}
-                    {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{cell(d, c, lang, empty)}</td>)}
+                    {cols.map((c) => <td key={c} className={c === "nextSteps" ? "sales-long" : c === "grant" ? "num" : undefined} data-label={t(`sales.col.${c}` as Key)}>{c === "kind" ? listName(t, d.pipeline) : cell(d, c, lang, empty)}</td>)}
                   </tr>
                 ))}
               </tbody>
@@ -415,10 +436,24 @@ function DealsCard({ track, q, list, editor, t, lang }: { track: Track; q: ListQ
   );
 }
 
+const DL_KEY: Record<Deadline, Key> = { "": "sales.w.all", overdue: "sales.dl.overdue", today: "sales.dl.today", next7: "sales.dl.next7", none: "sales.dl.none" };
+
+/** The date, and in words when it is overdue or today; a closed lead shows only its date. */
+function DeadlineCell({ d, today, t, lang }: { d: SalesDealView; today: string; t: T; lang: Lang }) {
+  const on = d.global.followUpOn, state = deadlineOf({ statusId: d.statusId, followUpOn: on }, today);
+  if (!on) return <span className="muted">{t("sales.dl.none")}</span>;
+  const late = daysBetween(on, today);
+  return (
+    <span className="sx-dl">
+      <span>{new Date(on + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", dateStyle: "medium" })}</span>
+      {state === "overdue" && <span className="chip st-bad">{t(late === 1 ? "sales.dl.late1" : "sales.dl.late", { n: fmtInt(late) })}</span>}
+      {state === "today" && <span className="chip st-warn">{t("sales.dl.today")}</span>}
+    </span>
+  );
+}
+
 function cell(d: SalesDealView, c: string, lang: Lang, empty: string): React.ReactNode {
   if (c === "segment") return d.segment || "–";
-  if (c === "pic") return <Person name={d.pic?.name ?? ""} none={empty} />;
-  if (c === "followUp") return d.global.followUpOn ? new Date(d.global.followUpOn + "T00:00:00Z").toLocaleDateString(LOCALE[lang], { timeZone: "UTC", dateStyle: "medium" }) : empty;
   if (c === "nextSteps") return d.fields.nextSteps || empty;
   if (c === "grant") return d.money ? money(d.money, d.money.amount, lang) : d.fields.grant || "–";
   if (c === "proposal") return d.links.length
