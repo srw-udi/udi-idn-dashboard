@@ -3,7 +3,8 @@
 // A number on the radar is the same number in the list; pointing at one lights
 // the other. The three lamps blink while something is on, and filter on a click.
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
+import { BlinkSwitch, useBlink } from "./Blink";
 
 export type WarRow = {
   id: string; org: string; href: string | null; stage: string; next: string; win: string; money: React.ReactNode;
@@ -13,16 +14,12 @@ type Lamp = "hot" | "late" | "soon";
 type Props = { rows: WarRow[]; rings: { label: string; r: number }[]; lamps: Lamp[]; L: Record<string, string> };
 
 const ROWS = 7, SWEEP = 6;   // seconds for one turn of the radar
-const KEY = "sales-blink";
-const listen = (f: () => void) => { addEventListener("storage", f); return () => removeEventListener("storage", f); };
-const stored = () => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } };
 
 export function WarRoom({ rows, rings, lamps, L }: Props) {
   const [only, setOnly] = useState<Lamp | null>(null);
   const [at, setAt] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const blink = useSyncExternalStore(listen, stored, () => true);
-  const toggle = () => { try { localStorage.setItem(KEY, blink ? "off" : "on"); } catch {} dispatchEvent(new Event("storage")); };
+  const blink = useBlink();
 
   const is = (r: WarRow, l: Lamp) => !!r[l];
   const shown = rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !only || is(r, only));
@@ -42,7 +39,7 @@ export function WarRoom({ rows, rings, lamps, L }: Props) {
           );
         })}
         {only && <button type="button" className="wr-text" onClick={() => setOnly(null)}>{L.all}</button>}
-        <button type="button" className="wr-text wr-blink" role="switch" aria-checked={blink} onClick={toggle}><i aria-hidden />{L.blink}</button>
+        <BlinkSwitch on={blink} label={L.blink} />
       </div>
 
       <div className="wr-body">

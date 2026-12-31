@@ -105,7 +105,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
   let global: { fx: RpRate; report: Awaited<ReturnType<typeof globalReport>>; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hq: { data: HqData; rate: Awaited<ReturnType<typeof krwRate>> } | null = null;
   let hqState: Exclude<HqLoad, { state: "ok" }> | null = null;
-  let figures: { leads: BoardLead[]; fx: RpRate; before: Awaited<ReturnType<typeof lastSnapshot>> } | null = null;
+  let figures: { leads: BoardLead[]; fx: RpRate; before: Awaited<ReturnType<typeof lastSnapshot>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let board: { leads: BoardLead[]; mine: boolean } | null = null;
   let plan: { list: Awaited<ReturnType<typeof planList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
   let contacts: { list: Awaited<ReturnType<typeof contactList>>; members: Awaited<ReturnType<typeof picMembers>> } | null = null;
@@ -115,9 +115,9 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
       source = await lastApplied();   // the latest upload, shown on every tab
       if (editor && (q.view === "pool" || q.view === "global")) missing = await countMissing(on);
       if (q.view === "home") {
-        const [s0, leads, fx, before] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), sales ? rupiahRate() : rpRate(null, null), lastSnapshot(today)]);
+        const [s0, leads, fx, before, members] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), sales ? rupiahRate() : rpRate(null, null), lastSnapshot(today), editor && !sales ? picMembers() : []]);
         stats = s0;
-        figures = { leads, fx, before };
+        figures = { leads, fx, before, members };
       } else if (q.view === "followups") {
         const [s0, leads, leader] = await Promise.all([pipelineStats(q.pipeline, on), krwRate().then((r) => boardLeads(r.rate, on)), salesLeader()]);
         stats = s0;
@@ -214,7 +214,7 @@ export async function SalesTrack({ track, searchParams }: { track: Track; search
                     {sales && canSeeTab(tabs, "global", editor) && <Link href={listHref(q, { ...CLEAR, view: "global" })} aria-current={q.view === "global" ? "page" : undefined}>{tabLabel(tabs, "global", lang) ?? t("sales.view.global")}</Link>}
                   </nav>
                 )}
-                {figures && !sales ? <FollowHome leads={figures.leads} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
+                {figures && !sales ? <FollowHome leads={figures.leads} members={figures.members} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
                 : figures ? <HomeView leads={figures.leads} fx={figures.fx} before={figures.before} today={today} editor={editor} canFollow={canSeeTab(tabs, "followups", editor)} note={note} t={t} lang={lang} />
                 : board ? <FollowupsView empty={sales ? undefined : t("sales.ns.empty")} leads={board.leads} mine={board.mine} quiet={editor && sp.quiet === "1"} me={user.email} today={today} editor={editor} note={note} t={t} lang={lang} />
                 : contacts ? <ContactsView base={base} weekends={weekends} title={title} note={note} q={q} list={contacts.list} members={contacts.members} today={today} t={t} lang={lang} notice={{

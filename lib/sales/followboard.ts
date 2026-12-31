@@ -23,6 +23,10 @@ export function followBoard(all: BoardLead[], today: string) {
     columns, total: leads.length,
     active: leads.filter((l) => isActive(l.statusId)).length,
     noPic: leads.filter((l) => !l.picName).length,
+    /** Has both a PIC and a date. */
+    ready: leads.filter((l) => l.picName && l.followUpOn).length,
+    /** What cannot wait: overdue or due today, the longest wait first. */
+    first: columns.slice(0, 2).flatMap((c) => c.leads).slice(0, 3),
     /** Overdue, today and this week. */
     urgent: columns.slice(0, 3).flatMap((c) => c.leads),
     people: [...people.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || b.late - a.late || b.n - a.n || a.name.localeCompare(b.name)),
