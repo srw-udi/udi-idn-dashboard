@@ -9,7 +9,7 @@ import type { SalesData } from "./parse";
 import { summaryFromGroups, type ListQuery } from "./list";
 import { weeklyRows } from "./charts";
 import { ACTIVE, todayJakarta } from "./week";
-import { ACTIVE_STAGES, closing } from "./lead";
+import { ACTIVE_STAGES, closing, type Pillar } from "./lead";
 import type { BoardLead, UpdateInput } from "./board";
 import { companyKey, tracksOf, type Track, type TrackLead } from "./track";
 import { globalMetrics, globalRow, krwOf, type GlobalRow, type planGlobalImport } from "./global";
@@ -259,6 +259,14 @@ export async function setStatus(id: string, statusId: string, by: string, dropRe
       peakRank: nextPeak(before.peakRank, statusId), updatedBy: by } });
     await tx.salesEvent.create({ data: { dealId: id, by, kind: "status", fromStatus: before.statusId, toStatus: statusId } });
     return "ok";
+  });
+}
+
+/** One press on the Sales home page: the pillar of one lead. */
+export async function setPillar(id: string, pillar: Pillar, by: string) {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.salesDeal.updateMany({ where: { id, NOT: { pillar } }, data: { pillar, updatedBy: by } });
+    if (count) await tx.salesEvent.create({ data: { dealId: id, by, kind: "edited", fields: ["pillar"] } });
   });
 }
 

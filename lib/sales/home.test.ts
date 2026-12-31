@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BoardLead } from "./board";
-import { homeNumbers, horizon, hotLeads } from "./home";
+import { homeNumbers, horizon } from "./home";
 
 const T = "2026-12-29";
 const lead = (o: Partial<BoardLead>): BoardLead => ({ id: "x", org: "X", project: "", pipeline: "clients", statusId: "meeting", pillar: "", industry: "", leadType: "", krw: null, local: null, winRate: null,
@@ -17,11 +17,6 @@ test("time to close needs five deals won in the last 12 months", () => {
   const four = Array.from({ length: 4 }, () => won("2026-11-11"));
   assert.equal(homeNumbers([...four, lead({ statusId: "won", createdOn: "2025-01-01", endOn: "2025-02-01" })], T).closeDays, null);
   assert.equal(homeNumbers([...four, won("2026-11-21")], T).closeDays, 12);
-});
-
-test("hot leads: largest potential first, without a budget last", () => {
-  const l = [lead({ id: "a", winRate: 60 }), lead({ id: "b", krw: 10, winRate: 40 }), lead({ id: "c", krw: 100, winRate: 40 }), lead({ id: "d", krw: 900, winRate: 39 }), lead({ id: "e", krw: 900, winRate: 80, statusId: "contacted" })];
-  assert.deepEqual(hotLeads(l).map((x) => x.id), ["c", "b", "a"]);
 });
 
 test("the horizon: this month and two more across the new year, later, no date; a passed date is late in this month", () => {

@@ -6,9 +6,10 @@ import { refresh, revalidateTag } from "next/cache";
 import { HQ_TAG } from "@/lib/sales/hq";
 import { hasDashboardDb, listMembers, requireRole } from "@/lib/session";
 import { STATUSES, isStatusId, parseDealForm, type FormField } from "@/lib/sales/deals";
-import { addUpdate, createDeal, deleteDeal, setArchived, setSchedule, setStatus, setTrack, trackLeads, updateDeal } from "@/lib/sales/store";
+import { addUpdate, createDeal, deleteDeal, setArchived, setPillar, setSchedule, setStatus, setTrack, trackLeads, updateDeal } from "@/lib/sales/store";
 import { isTrack, listOf, trackHref, tracksOf } from "@/lib/sales/track";
 import { DROP_REASONS } from "@/lib/sales/lead";
+import { isPillar } from "@/lib/sales/pillars";
 import { parseUpdate, type UpdateField } from "@/lib/sales/board";
 import { memberName, planDay, todayJakarta } from "@/lib/sales/week";
 import { parseDay, parseRate } from "@/lib/sales/global";
@@ -51,6 +52,14 @@ export async function changeStatus(fd: FormData) {
   const statusId = String(fd.get("statusId") ?? "");
   if (id && statusId === "drop") redirect(`/sales/${id}?ask=drop`);   // a drop needs its reason: the account page asks
   if (hasDashboardDb() && id && isStatusId(statusId)) await setStatus(id, statusId, user.email);
+  refresh();
+}
+
+/** A pillar for a lead that has none, on the Sales home page. */
+export async function choosePillar(fd: FormData) {
+  const user = await requireRole("edit");
+  const id = String(fd.get("id") ?? ""), pillar = fd.get("pillar");
+  if (hasDashboardDb() && id && isPillar(pillar)) await setPillar(id, pillar, user.email);
   refresh();
 }
 
