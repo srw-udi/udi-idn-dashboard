@@ -1,8 +1,8 @@
 // lib/sales/home.ts — the numbers on the Sales home page: what the active leads
-// are worth, when they should close, and which ones are hot. Pure.
+// are worth and when they should close (which are hot: war.ts). Pure.
 import { addDays, daysBetween, type BoardLead } from "./board";
 import { leadSales } from "./global";
-import { isActive, tempOf } from "./lead";
+import { isActive } from "./lead";
 import { idrOf } from "./rupiah";
 
 export const potentialOf = (l: Pick<BoardLead, "krw" | "winRate">) => leadSales(l.krw, l.winRate);
@@ -29,10 +29,6 @@ export function homeNumbers(leads: BoardLead[], today: string, rate: number | nu
     closed: days.length,
   };
 }
-
-/** Hot leads, the largest potential revenue first; without a budget last. */
-export const hotLeads = (leads: BoardLead[]) =>
-  leads.filter((l) => tempOf(l) === "hot").sort((a, b) => (potentialOf(b) ?? -1) - (potentialOf(a) ?? -1) || a.org.localeCompare(b.org));
 
 export const HORIZON_MONTHS = 3;
 export type HorizonLead = { id: string; org: string; krw: number | null; local: number | null; winRate: number | null; closeOn: string | null; late: boolean; width: number };
